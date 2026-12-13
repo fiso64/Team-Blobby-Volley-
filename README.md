@@ -101,6 +101,7 @@ Each script writes its output to `build/<platform>/`.
     ./run.sh --test          # build and run team-test
     ./run.sh --build-only
     ./run.sh --profile test  # own settings in build/dev/profiles/test, not ~/.local/share/blobby
+    ./run.sh --hidden        # on a virtual display (Xvfb), no window and no sound
 
 Needs only g++, cmake, ninja, curl and the SDL2 runtime library: Lua, PhysFS and TinyXML2 are
 built from the pinned sources (`platforms/fetch-deps.sh`, `platforms/dev/CMakeLists.txt`), and

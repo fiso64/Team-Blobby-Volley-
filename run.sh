@@ -7,6 +7,9 @@
 #     --build-only  build blobby, blobby-server and team-test, start nothing
 #     --profile NAME  own settings and replays in build/dev/profiles/NAME instead of
 #                   ~/.local/share/blobby, so two people testing do not change each other's options
+#     --hidden      run the game on its own virtual display (Xvfb, 800x600) without sound: no window
+#                   on the desktop. The display is written to the run folder's "display" file:
+#                   DISPLAY=$(cat build/dev/run-NAME/display) import -window root shot.png / xdotool key Down
 #   BUILD_TYPE=Debug ./run.sh     a debug build (default: RelWithDebInfo)
 # Needs g++, cmake, ninja, curl and the SDL2 runtime library. The other libraries are downloaded
 # as source by platforms/fetch-deps.sh and built into build/dev. The Boost headers come from the
@@ -16,15 +19,16 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")" && pwd)
 B=$ROOT/build/dev
 DEPS=$ROOT/platforms/deps
-WHAT=game; BUILD_ONLY=0; PROFILE=
+WHAT=game; BUILD_ONLY=0; PROFILE=; HIDDEN=0
 while [ $# -gt 0 ]; do
   case $1 in
     --server) WHAT=server ;;
     --test) WHAT=test ;;
     --build-only) BUILD_ONLY=1 ;;
     --profile) PROFILE=${2:?--profile needs a name}; shift ;;
+    --hidden) HIDDEN=1 ;;
     --) shift; break ;;
-    -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1 (see --help)"; exit 2 ;;
   esac
   shift
@@ -66,6 +70,19 @@ if [ -n "$PROFILE" ]; then
   export XDG_DATA_HOME=$B/profiles/$PROFILE
   mkdir -p "$XDG_DATA_HOME"
   echo "profile $PROFILE: settings in $XDG_DATA_HOME/blobby"
+fi
+if [ "$WHAT" = game ] && [ "$HIDDEN" = 1 ]; then
+  command -v Xvfb >/dev/null || { echo "missing: Xvfb (xorg-x11-server-Xvfb or xvfb)"; exit 1; }
+  N=90
+  while [ -e "/tmp/.X11-unix/X$N" ] || [ -e "/tmp/.X$N-lock" ]; do N=$((N + 1)); done
+  Xvfb ":$N" -screen 0 800x600x24 -nolisten tcp >/dev/null 2>&1 &
+  XPID=$!
+  trap 'kill $XPID 2>/dev/null; rm -f "$R/display"' EXIT
+  for _ in $(seq 50); do [ -e "/tmp/.X11-unix/X$N" ] && break; sleep 0.1; done
+  echo ":$N" > "$R/display"
+  echo "hidden: display :$N (also in $R/display)"
+  DISPLAY=":$N" SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy WAYLAND_DISPLAY= "$B/blobby/blobby" "$@"
+  exit $?
 fi
 case $WHAT in
   game) exec "$B/blobby/blobby" "$@" ;;
