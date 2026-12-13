@@ -103,7 +103,7 @@ void RulesEditor::load()
 	setDashModes(std::max(0, std::min(2, cfg->getInteger("dash_mode_left", 0))),
 	             std::max(0, std::min(2, cfg->getInteger("dash_mode_right", 0))));
 	dashBoost = cfg->getBool("dash_boost", true);
-	dashDelay = std::max(0, std::min(2, cfg->getInteger("dash_delay", 0)));
+	dashDelay = std::max(0, std::min(2, cfg->getInteger("dash_delay", team::DELAY_SHORT)));
 	mShownWidth = mShownTouches = -1;
 }
 
@@ -318,7 +318,7 @@ void RulesState::step_impl()
 		mEditor.dashSides = RulesEditor::SIDES_OFF;
 		mEditor.dashWays = team::DASH_SIDEWAYS;
 		mEditor.dashBoost = true;
-		mEditor.dashDelay = team::DELAY_NORMAL;
+		mEditor.dashDelay = team::DELAY_SHORT;
 		auto it = std::find(mRuleSets.begin(), mRuleSets.end(), std::string("default"));
 		if (it != mRuleSets.end())
 			mRuleSet = (int)(it - mRuleSets.begin());

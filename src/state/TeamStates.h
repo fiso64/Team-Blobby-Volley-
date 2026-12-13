@@ -30,7 +30,7 @@ public:
 	int dashSides = SIDES_OFF;
 	int dashWays = 1;           // team::DASH_SIDEWAYS or DASH_ALL, for the sides that dash
 	bool dashBoost = true;      // a hit during or just after a dash is faster
-	int dashDelay = 0;          // team::DashDelay
+	int dashDelay = 1;          // team::DashDelay (SHORT)
 	/// team::DashMode of a side (0 = left)
 	int dashMode(int side) const;
 	void setDashModes(int left, int right);

@@ -9,7 +9,7 @@ namespace MatchSettings
 	static int gTouches = DEFAULT_TOUCHES;
 	static int gDashMode[2] = {0, 0};
 	static bool gDashBoost = false;
-	static int gDashDelay = 0;
+	static int gDashDelay = 1;   // team::DELAY_SHORT
 
 	float courtWidth() { return gWidth; }
 	void setCourtWidth(float w) { gWidth = std::max(MIN_WIDTH, std::min(MAX_WIDTH, w)); }
@@ -28,7 +28,7 @@ namespace MatchSettings
 		gTouches = DEFAULT_TOUCHES;
 		gDashMode[0] = gDashMode[1] = 0;
 		gDashBoost = false;
-		gDashDelay = 0;
+		gDashDelay = 1;
 	}
 
 	void loadForLocalGame(bool nightly)
@@ -42,6 +42,6 @@ namespace MatchSettings
 		setDashMode(0, cfg->getInteger("dash_mode_left", 0));
 		setDashMode(1, cfg->getInteger("dash_mode_right", 0));
 		setDashBoost(cfg->getBool("dash_boost", true));
-		setDashDelay(cfg->getInteger("dash_delay", 0));
+		setDashDelay(cfg->getInteger("dash_delay", 1));
 	}
 }

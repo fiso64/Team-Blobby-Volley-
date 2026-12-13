@@ -160,6 +160,7 @@ Dash hits (team protocol 11): the boost now applies to the serve too (it was lef
 running, which made every first touch plain), and every dash hit goes halfway between the hit's own direction
 (contact point to ball centre) and the dash direction (`dashHitDirection`), so a diagonal dash serve flies
 diagonally. The tilt comes with every dash hit; FAST DASH HITS only switches the speed.
+The default dash cooldown is SHORT (`Settings::dashDelay`, `MatchSettings`, config.xml `dash_delay` 1).
 Build 23: CPU strength levels (`state/BotLevels.h`): BEGINNER 40, EASY 24, MEDIUM 15, HARD 7, EXPERT 0, stored as
 the reaction delay in `left/right_script_strength` (the original slider went to 25). The options screen labels its
 columns (you / opponent, name, played by, CPU strength only for a CPU); the rules screen before a local match sets
