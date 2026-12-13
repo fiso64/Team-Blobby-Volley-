@@ -1,0 +1,110 @@
+# Technical notes
+
+How the changes in this fork work. The code is in `src/`; the main parts are listed in the README.
+These notes were written along the builds, so they mention the build in which a feature came.
+
+## Client changes (all platforms)
+- Touch input reads fingers from every touch device (Android's first device is often not the screen, so touch did nothing)
+- The accelerometer is no longer exposed as a joystick (`SDL_HINT_ACCELEROMETER_AS_JOYSTICK=0`). Otherwise holding the phone slightly tilted sent a stream of arrow-key presses, and lobby selections snapped back to "Open game". The double-tap flag is also reset every frame now.
+- Main menu "Online game" opens the normal server browser (official servers, LAN, direct connect); prediction works on every server. Only the bot (`network_bot_script` set) connects straight to `additional_network_server`
+- Defaults: you on the left with touch (online name "Player", so opponents never see "CPU"), CPU (`reduced`) on the right, FPS counter off
+- Online names: a default name ("CPU", "Player", empty) is never sent. The other side's name is used, else a fixed per-device name like "Blob417" (`netname.xml`). Set your own in Options.
+- Touch screens get a BACK button on every menu (top right; on the server browser next to HOST GAME). A tap on it is taken from the screen below and acts as Esc/Back. `BLOBBY_FORCE_BACK=1` shows it on desktop for testing.
+- Nightly HUD: one small score panel at the top (yellow block = serving side, time below), names in small font.
+- `BlobbyActivity` forces landscape (SDL would otherwise choose portrait)
+- Bot mode (`BotMode.h`): with `network_bot_script` set in `config.xml`, the client plays online with that CPU script, keeps an open game in the lobby, starts when someone joins and returns afterwards. The script gets latency compensation (it sees its blob and the ball where they will be when its input reaches the server).
+
+
+## Netcode: client-side prediction (classic 1 vs 1 online)
+Stock Blobby shows only what the server sends back, so your own blob reacts a full round trip late.
+The port predicts instead (`NetworkState.cpp`, `predictionStep`):
+- every input is sent with a strictly increasing timestamp, and kept in a short history
+- the stock server already echoes the newest timestamp it applied, so the client knows which inputs are confirmed
+- each server state is applied, then the unconfirmed inputs are replayed on top, so your blob reacts immediately and the ball is shown where it will be
+- corrections (mostly the opponent's moves and hits arriving late) fade in over a few frames instead of jumping (`displayState`)
+- the opponent is never guessed: server states are put on an even clock and played back ~40 ms late (adapts to jitter), so bunched or late packets still move smoothly. Replaying their last key ahead made a bot or player twitch left and right several times a second at higher ping (measured at ~240 ms: 8.8 direction changes/s drawn vs 3.6 real)
+- the ball follows the prediction on your side and the server on theirs (blended over the net), so it meets each blob where that blob is drawn. An incoming ball switches to the prediction only after the server's ball has crossed, so an opponent hit near the net no longer makes it jump on your side
+- hit and whistle sounds from the server are kept across the replay steps (they were dropped before, so online games were silent)
+- an on-screen pause button (II under the clock) opens Continue / Quit / Save replay, besides Esc / Back
+
+It needs no server change and stays compatible with the official server and clients.
+Turn it off with `<var name="network_prediction" value="false"/>` in `config.xml` (or `BLOBBY_NO_PREDICT=1`).
+
+Lag test with bots (`tools/lagproxy.py`): the relay must use the server's port on another address, because this
+RakNet switches to the port the server reports. On Linux, run the test server with an `LD_PRELOAD` `bind()` shim
+that moves `0.0.0.0:1240` to `127.0.0.2:1240`, then run
+`lagproxy.py --bind 127.0.0.1 --listen 1240 --server 127.0.0.2:1240 --delay 75 --jitter 25 --loss 2`.
+Results with two bots (one hosting, one joining with `BLOBBY_BOT_JOIN=1`):
+
+| Path | Without prediction | With prediction |
+|---|---|---|
+| ~90 ms ping, 15 ms jitter, 1% loss | serving bot never serves (ball stays on the serve spot for a minute) | normal rallies; own blob corrected by ~1 px on average |
+| ~190 ms ping, 25 ms jitter, 2% loss | (not playable) | rallies and points both ways; own blob ~2.5 px avg, ball ~9 px avg before smoothing |
+
+The rare 20 px corrections of your own blob, even at 0 ms, come from the stock server: it applies only the newest
+input per tick, so a jump sometimes starts one frame earlier or later than predicted. Smoothing hides it; removing it
+completely needs a server that queues inputs (a later step, which would mean shipping our own server build).
+
+## Team modes: 1 vs 1, 2 vs 1 and 2 vs 2 with rollback (nightly, build 12)
+2D like beach volleyball: teammates stand on the same side, each team may touch the ball a limited number of
+times (3 by default), and in a team of two the same blob may not touch twice in a row (a lone blob keeps the
+classic own touches). Ball on the ground = point for the other team, which serves; the serve rotates between
+the two blobs of a team. Teammates bump into each other; walking towards each other they swap places.
+- Nightly main menu: TEAM GAME, pick a server, then the room list. NEW ROOM picks the mode, court length and
+  touches; in the room, click a free seat to sit there, ADD BOT per seat or FILL WITH BOTS. The game starts when
+  every seat is taken. A player who leaves a running game is replaced by a bot.
+- `src/team/TeamMatch.*`: the team engine, separate from `PhysicWorld`/`DuelMatch`, so classic 1 vs 1 online play
+  and replays stay unchanged. Same constants, so blobs move and hit exactly like in 1 vs 1.
+- `src/team/TeamBot.*`: the CPU player for team games (server bots and the headless tests).
+- `src/team/TeamProtocol.h` (protocol 2): one message id `ID_TEAM` with rooms, seats, bots, frame-tagged inputs
+  and states. Old clients never send it, so they share the server; old servers drop it.
+- `src/server/TeamLobby.*`: rooms with seats, 75 fps simulation, holds the last input of a player whose input is
+  late, reports how early inputs arrive.
+- `src/team/TeamClient.*`, rollback: the client runs a few frames ahead of the server (it keeps its inputs
+  arriving 2-6 frames early, more when a slow device sends frames in bursts). Since build 14 it advances by the
+  clock (75 game frames a second) instead of once per drawn frame, so a phone that draws 30-60 frames a second
+  keeps up; `TEAMTEST_TICK_US=33000 team-test ...` tests that. Every server state is taken as the truth and the frames after it are simulated again
+  with the own inputs; other players' last inputs are held. Jumps from that are eased in over a few frames. The own
+  blob never jumps unless a teammate bumps it (tested: 0.00 px in 1 vs 1).
+- `src/state/TeamStates.*`: rules screen, room list, room, game screen.
+- The release asset `blobby-server-teams.tar.gz` is this server for Ubuntu 24.04 x86_64. `tools/blobby-setup.sh teams-install` points the
+  existing service at it (same port, config and lock-down); `teams-uninstall` goes back to Ubuntu's package.
+  Build 12 changed the protocol: run `teams-install` again.
+- Test: `ninja team-test`, then `team-test` (rule checks and simulated matches) and
+  `team-test HOST PORT 1v1|2v1|2v2 [SEC] [leave]` (headless players plus bots play against a running server).
+
+## Game rules: court length and touches (nightly, build 12)
+Options, GAME RULES: court length 600-1400 (standard 800, the view zooms out) and touches per side 1-10 or no
+limit (slider rightmost, or type INF). Both with a live preview. Used for local games and new team rooms.
+Long courts get a continuous background, not a mirrored one: `widebg.py` builds a 1400 x 1050 version of each
+beach picture (new sky with clouds, sea and sand made from the original's textures, the original blended into
+the middle, new palms drawn by the script and new boards and flags at the sides, nothing copied or mirrored;
+stadium court lines drawn by the game for the court in
+use) and the game cuts out the part for the court length. The generated pictures are in `data/backgrounds/*-wide.bmp`; `tools/widebg.py data/backgrounds data/backgrounds` makes them again (needs numpy and Pillow).
+Classic online 1 vs 1 always uses the standard court and 3 touches (old clients and servers), and replays are
+only saved for standard rules.
+
+Serve toss (nightly, build 17): the serving blob's first touch only throws the ball up; it does not count as a
+touch and the same blob may hit again (a third touch in a row is still a double touch in a team of two). In team
+games and local games; classic online games keep the server's rules (`IGameLogic::serveToss`).
+Dash (build 17, 18): the lone blob of a 2 vs 1 gets input bit 8: 10 frames at 2.6 times walking speed scaled by
+court length / 800 (at least 0.75), no gravity while it lasts (air dash keeps the height), then 75 frames cooldown.
+Own key (config.xml `dash_key`, empty = Space or Shift, set in GAME RULES), or a touch far from the blob. The
+client draws a trail of see-through blob copies (`CourtView::ghosts`).
+Spectators (build 18): `TM_WATCH` joins a running room as a viewer (start packet with seat 255, server states
+as they come, no prediction); `TM_CHAT` (60 characters) goes to everyone in the room and is shown on the sand strip
+under the court; writing only on desktop (Enter). Team protocol 4, so the server needs `teams-install` again.
+Chat and play again (build 19): players write too (Enter; Tab switches ALL / TEAM; the own input is held while
+the line is open). `TM_CHAT` carries a team flag byte both ways; the server sends a team message to the players
+of the sender's side only (a spectator's team message to the spectators only). Team protocol 5. The ended
+screen of a team game has PLAY AGAIN (new-room screen with the match's mode, width, touches); the nightly local
+winner screen opens `RulesState(true)` (START begins the next local game). Saved servers: a direct-connect address
+that answers is stored in config.xml `saved_servers` (newest first, max 8) and queried on every server list scan.
+
+## Updates and channels (from build 10 / 2.2.1)
+- `BLOBBY_BUILD`, `STABLE_VERSION`, `NIGHTLY_VERSION` in `src/Global.h`. One binary serves both channels: a package is nightly when its data has `channel.txt` containing `nightly` (Android: separate app `eu.blobbyport.nightly`, built with `CHANNEL=nightly platforms/android/build-android.sh`; Mac: `Blobby Nightly.app`, bundle id `eu.blobbyport.nightly`).
+- Nightly-only so far: one selection in menus (mouse moves it, no second highlight) drawn with a bar and marker.
+- `src/Updater.cpp`: the main menu reads the update manifest set at build time with `-DBLOBBY_UPDATE_MANIFEST=URL` (lines `channel platform build version url`; only package URLs on the manifest's own site are used). Without it, there is no update check. A higher build for its channel and platform shows UPDATE.
+  - Linux / macOS / Windows: download with the system curl (wget on Linux as fallback), unpack with tar / ditto / tar.exe, write a small script that waits for the game to quit, copies the new files over the install folder (macOS: replaces the .app) and starts the game again. Needs write access to the game folder.
+  - Android: DownloadManager fetches the APK, then the system installer opens (permission REQUEST_INSTALL_PACKAGES). Updates must be signed with the same key as the installed app.
+  - Testing: `BLOBBY_UPDATE_URL` points to another update file (its host is then allowed), `BLOBBY_UPDATE_AUTO=1` installs an offered update without a click, `BLOBBY_NO_UPDATE=1` skips the check. CI runs a full self-update on macOS and Windows.

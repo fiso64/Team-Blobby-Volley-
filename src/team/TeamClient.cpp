@@ -1,0 +1,505 @@
+#include "TeamClient.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cmath>
+
+#include "raknet/RakClient.h"
+#include "raknet/PacketEnumerations.h"
+
+namespace team
+{
+
+namespace
+{
+	const int TARGET_LEAD_MIN = 2;   // inputs should reach the server 2-6 frames before they are needed
+	const int TARGET_LEAD_MAX = 6;
+	const float DECAY_BLOB = 0.85f;
+	const float DECAY_BALL = 0.80f;
+	const float SNAP = 150.f;
+}
+
+Client::Client() : mNet(new RakClient()) {}
+
+Client::~Client()
+{
+	if (mNet)
+		mNet->Disconnect(50);
+}
+
+void Client::connect(const std::string& host, int port, const std::string& name, unsigned int color)
+{
+	mName = name;
+	mColor = color;
+	mStatus = Status::CONNECTING;
+	mHelloTimer = 0;
+	mHelloSent = false;
+	if (!mNet->Connect(host.c_str(), port, 0, 0, 10))
+		mStatus = Status::FAILED;
+}
+
+int Client::ping() const
+{
+	return mNet->GetLastPing();
+}
+
+const RoomInfo* Client::myRoomInfo() const
+{
+	for (auto& r : mRooms)
+		if (r.id == mMyRoom)
+			return &r;
+	return nullptr;
+}
+
+void Client::create(Mode mode, const Settings& set)
+{
+	RakNet::BitStream s;
+	header(s, TM_CREATE);
+	s.Write((unsigned char)mode);
+	s.Write((unsigned short)set.width);
+	s.Write((unsigned char)set.maxTouches);
+	s.Write((unsigned char)set.scoreToWin);
+	mNet->Send(&s, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+}
+
+void Client::join(unsigned short room)
+{
+	RakNet::BitStream s;
+	header(s, TM_JOIN);
+	s.Write(room);
+	mNet->Send(&s, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+}
+
+void Client::moveSeat(int seat)
+{
+	RakNet::BitStream s;
+	header(s, TM_SEAT);
+	s.Write((unsigned char)seat);
+	mNet->Send(&s, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+}
+
+void Client::addBot(int seat)
+{
+	RakNet::BitStream s;
+	header(s, TM_ADDBOT);
+	s.Write((unsigned char)seat);
+	mNet->Send(&s, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+}
+
+void Client::leave()
+{
+	RakNet::BitStream s;
+	header(s, TM_LEAVE);
+	mNet->Send(&s, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+	mMyRoom = 0;
+	if (mStatus == Status::PLAYING || mStatus == Status::ENDED)
+		mStatus = Status::LOBBY;
+}
+
+void Client::watch(unsigned short room)
+{
+	RakNet::BitStream s;
+	header(s, TM_WATCH);
+	s.Write(room);
+	mNet->Send(&s, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+}
+
+void Client::chat(const std::string& text, bool team)
+{
+	RakNet::BitStream s;
+	header(s, TM_CHAT);
+	writeStr(s, text, CHAT_MAX);
+	s.Write((unsigned char)(team ? 1 : 0));
+	mNet->Send(&s, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+}
+
+void Client::backToLobby()
+{
+	if (mStatus == Status::ENDED)
+		mStatus = Status::LOBBY;
+}
+
+const State& Client::predicted() const
+{
+	static State empty;
+	return mSim ? mSim->state() : empty;
+}
+
+State Client::display() const
+{
+	State s = predicted();
+	for (int i = 0; i < s.slots; ++i)
+		s.blob[i].pos += mBlobOffset[i];
+	s.ballPos += mBallOffset;
+	return s;
+}
+
+std::vector<Event> Client::takeEvents()
+{
+	std::vector<Event> e;
+	e.swap(mEvents);
+	return e;
+}
+
+void Client::receive()
+{
+	while (packet_ptr p = mNet->Receive())
+	{
+		switch (p->data[0])
+		{
+			case ID_CONNECTION_REQUEST_ACCEPTED:
+			{
+				RakNet::BitStream s;
+				header(s, TM_HELLO);
+				s.Write(PROTOCOL);
+				writeStr(s, mName);
+				s.Write(mColor);
+				mNet->Send(&s, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+				mHelloSent = true;
+				mHelloTimer = 0;
+				break;
+			}
+			case ID_CONNECTION_ATTEMPT_FAILED:
+			case ID_NO_FREE_INCOMING_CONNECTIONS:
+			case ID_DISCONNECTION_NOTIFICATION:
+			case ID_CONNECTION_LOST:
+				mStatus = Status::FAILED;
+				break;
+			case ID_TEAM:
+				if (p->length > 1)
+				{
+					RakNet::BitStream s(p->data, p->length, false);
+					s.IgnoreBytes(2);
+					handle(s, p->data[1]);
+				}
+				break;
+			default:
+				break;
+		}
+	}
+}
+
+void Client::handle(RakNet::BitStream& s, unsigned char sub)
+{
+	switch (sub)
+	{
+		case TM_ROOMS:
+		{
+			unsigned char n = 0;
+			if (!s.Read(n)) return;
+			std::vector<RoomInfo> rooms(n);
+			for (auto& r : rooms)
+				if (!readRoom(s, r)) return;
+			mRooms = rooms;
+			if (mStatus == Status::CONNECTING)
+				mStatus = Status::LOBBY;
+			break;
+		}
+		case TM_INROOM:
+			s.Read(mMyRoom);
+			break;
+		case TM_START:
+			startGame(s);
+			break;
+		case TM_STATE:
+		{
+			if (mStatus != Status::PLAYING) return;
+			unsigned char lead = 0;   // a signed byte: read unsigned, cast back (plain char is unsigned on ARM)
+			State st = mConfirmed;
+			if (!s.Read(lead) || !readState(s, st)) return;
+			if (mHaveConfirmed && st.frame <= mConfirmed.frame) return;
+			for (int i = 0; i < st.slots; ++i)
+				st.blob[i].side = mSides[i];
+			mConfirmed = st;
+			mHaveConfirmed = true;
+			mNewConfirmed = true;
+			mLead = (signed char)lead;
+			break;
+		}
+		case TM_SEATS:
+		{
+			unsigned char n = 0;
+			if (!s.Read(n) || n != mKinds.size()) return;
+			for (int i = 0; i < n; ++i)
+			{
+				if (!s.Read(mKinds[i]) || !readStr(s, mNames[i])) return;
+			}
+			break;
+		}
+		case TM_CHAT:
+		{
+			ChatLine l;
+			unsigned char team = 0;
+			if (!readStr(s, l.name) || !readStr(s, l.text, CHAT_MAX) || !s.Read(team)) return;
+			l.team = team != 0;
+			l.at = nowMs();
+			mChat.push_back(l);
+			if (mChat.size() > 20) mChat.erase(mChat.begin());
+			break;
+		}
+		case TM_END:
+		{
+			unsigned char w = 255;
+			s.Read(w);
+			mWinner = (signed char)w;
+			mStatus = Status::ENDED;
+			mMyRoom = 0;
+			break;
+		}
+		default:
+			break;
+	}
+}
+
+void Client::startGame(RakNet::BitStream& s)
+{
+	unsigned short room;
+	unsigned char mode, touches, stw, n, you;
+	unsigned short width;
+	if (!s.Read(room) || !s.Read(mode) || !s.Read(width) || !s.Read(touches) || !s.Read(stw) || !s.Read(n) || !s.Read(you) || n > MAX_SLOTS
+		|| (you >= n && you != 255))
+		return;
+	mSpectator = you == 255;
+	mChat.clear();
+	mMode = (Mode)mode;
+	mSettings.width = width;
+	mSettings.maxTouches = touches;
+	mSettings.scoreToWin = stw;
+	mSides.assign(n, 0);
+	mKinds.assign(n, 0);
+	mNames.assign(n, "");
+	mColors.assign(n, 0);
+	for (int i = 0; i < n; ++i)
+	{
+		unsigned char side, kind;
+		if (!s.Read(side) || !s.Read(kind) || !readStr(s, mNames[i]) || !s.Read(mColors[i]))
+			return;
+		mSides[i] = side;
+		mKinds[i] = kind;
+	}
+	mMySeat = mSpectator ? -1 : you;
+	mWinner = -1;
+	mSim.reset(new Match(mSides, mSettings));
+	mSim->takeEvents();
+	mConfirmed = mSim->state();
+	mHaveConfirmed = false;
+	mNewConfirmed = false;
+	mMyInputs.clear();
+	mEvents.clear();
+	for (auto& o : mBlobOffset) o = Vector2();
+	mBallOffset = Vector2();
+	// start ahead of the server by about the round trip plus the target lead
+	mPredFrame = (unsigned)std::max(4, ping() * 75 / 1000 + TARGET_LEAD_MIN + 2);
+	for (unsigned f = 1; f <= mPredFrame; ++f)
+		mMyInputs[f] = 0;
+	{
+		Input none[MAX_SLOTS];
+		for (unsigned f = 1; f <= mPredFrame; ++f)
+			mSim->step(none);
+		mSim->takeEvents();
+	}
+	mClockStarted = false;
+	mLeadTimer = 0;
+	mStatus = Status::PLAYING;
+}
+
+Input Client::inputFor(unsigned int frame, int seat, const State& base) const
+{
+	if (seat == mMySeat)
+	{
+		auto it = mMyInputs.upper_bound(frame);
+		if (it != mMyInputs.begin())
+		{
+			--it;
+			return Input::fromBits(it->second);
+		}
+		return Input();
+	}
+	// other players: assume they keep doing what they did in the newest server state
+	return Input::fromBits(base.input[seat]);
+}
+
+void Client::advance(int frames, const Input& local)
+{
+	// record and send the own input for the new frames
+	for (int k = 0; k < frames; ++k)
+		mMyInputs[mPredFrame + 1 + k] = local.bits();
+	const unsigned int newFrame = mPredFrame + frames;
+
+	// 1. the old prediction, continued with the same assumptions
+	std::unique_ptr<Match> old(new Match(*mSim));
+	const State base = mHaveConfirmed ? mConfirmed : mSim->state();
+	for (unsigned f = mPredFrame + 1; f <= newFrame; ++f)
+	{
+		Input in[MAX_SLOTS];
+		for (int i = 0; i < old->state().slots; ++i)
+			in[i] = inputFor(f, i, base);
+		old->step(in);
+		auto ev = old->takeEvents();
+		if (!mNewConfirmed)
+			mEvents.insert(mEvents.end(), ev.begin(), ev.end());
+	}
+
+	if (mNewConfirmed && mHaveConfirmed && mConfirmed.frame < newFrame)
+	{
+		// 2. rollback: start from the server state and replay up to the new frame
+		std::unique_ptr<Match> fresh(new Match(mSides, mSettings));
+		fresh->setState(mConfirmed);
+		for (unsigned f = mConfirmed.frame + 1; f <= newFrame; ++f)
+		{
+			Input in[MAX_SLOTS];
+			for (int i = 0; i < mConfirmed.slots; ++i)
+				in[i] = inputFor(f, i, mConfirmed);
+			fresh->step(in);
+			auto ev = fresh->takeEvents();
+			if (f > mPredFrame)
+				mEvents.insert(mEvents.end(), ev.begin(), ev.end());
+		}
+		// 3. ease in whatever moved
+		const State& a = old->state();
+		const State& b = fresh->state();
+		float worst = 0;
+		for (int i = 0; i < b.slots; ++i)
+		{
+			Vector2 d = a.blob[i].pos - b.blob[i].pos;
+			mBlobOffset[i] += d;
+			worst = std::max(worst, d.length());
+			if (i == mMySeat) mOwnCorrection = d.length();
+			if (i == mMySeat && d.length() > 0 && std::getenv("TEAM_TRACE"))
+			{
+				auto it = mMyInputs.find(mConfirmed.frame);
+				std::fprintf(stderr, "own corr %.1f pred %u conf %u lead %d srvin %d mine %d\n", d.length(), mPredFrame, mConfirmed.frame, mLead,
+					(int)mConfirmed.input[i], it == mMyInputs.end() ? -1 : (int)it->second);
+			}
+		}
+		Vector2 db = a.ballPos - b.ballPos;
+		// a ball that was just served or reset jumps on purpose
+		if (a.ballValid == b.ballValid && a.running == b.running)
+			mBallOffset += db;
+		worst = std::max(worst, db.length());
+		mLastCorrection = worst;
+		mSim = std::move(fresh);
+	}
+	else if (mNewConfirmed && mHaveConfirmed)
+	{
+		// server already ahead of us (we fell behind): jump to it
+		mSim.reset(new Match(mSides, mSettings));
+		mSim->setState(mConfirmed);
+		mPredFrame = mConfirmed.frame;
+		mNewConfirmed = false;
+		return;
+	}
+	else
+	{
+		mSim = std::move(old);
+	}
+	mNewConfirmed = false;
+	mPredFrame = newFrame;
+
+	// forget inputs the server has used
+	if (mHaveConfirmed)
+		mMyInputs.erase(mMyInputs.begin(), mMyInputs.lower_bound(mConfirmed.frame > 64 ? mConfirmed.frame - 64 : 0));
+
+	for (int i = 0; i < MAX_SLOTS; ++i)
+	{
+		mBlobOffset[i] = mBlobOffset[i] * DECAY_BLOB;
+		if (mBlobOffset[i].length() > SNAP) mBlobOffset[i] = Vector2();
+	}
+	mBallOffset = mBallOffset * DECAY_BALL;
+	if (mBallOffset.length() > SNAP) mBallOffset = Vector2();
+}
+
+void Client::sendInput()
+{
+	RakNet::BitStream s;
+	header(s, TM_INPUT);
+	s.Write(mPredFrame);
+	int n = std::min<int>(INPUT_REDUNDANCY, (int)mPredFrame);
+	s.Write((unsigned char)n);
+	for (int i = n - 1; i >= 0; --i)
+	{
+		auto it = mMyInputs.find(mPredFrame - i);
+		s.Write((unsigned char)(it == mMyInputs.end() ? 0 : it->second));
+	}
+	mNet->Send(&s, HIGH_PRIORITY, UNRELIABLE_SEQUENCED, 0);
+}
+
+void Client::update(const Input& input)
+{
+	receive();
+	mTick++;
+
+	if (mStatus == Status::CONNECTING && mHelloSent && ++mHelloTimer > 75 * 3)
+		mStatus = Status::NO_TEAMS;     // connected, but the server never answered the team hello
+
+	if (mStatus != Status::PLAYING || !mSim)
+		return;
+
+	if (mSpectator)
+	{
+		// spectators show the server's states as they come: nothing to predict
+		if (mNewConfirmed)
+		{
+			mSim.reset(new Match(mSides, mSettings));
+			mSim->setState(mConfirmed);
+			mPredFrame = mConfirmed.frame;
+			mNewConfirmed = false;
+		}
+		return;
+	}
+
+	// run the simulation by the clock, not by drawn frames: a phone that draws
+	// 60 or fewer frames a second must still run 75 game frames a second, or
+	// its inputs reach the server late and the server has to guess them
+	const auto now = std::chrono::steady_clock::now();
+	if (!mClockStarted)
+	{
+		mClockStarted = true;
+		mClockStart = now;
+		mClockFrames = 0;
+	}
+	const double elapsed = std::chrono::duration<double>(now - mClockStart).count();
+	long due = (long)(elapsed * 75.0) - mClockFrames;
+	if (due > 8)
+	{
+		// a long stall (app in background): do not try to catch up in one go
+		mClockFrames += due - 8;
+		due = 8;
+	}
+	int frames = (int)std::max(0L, due);
+	mClockFrames += frames;
+
+	// a slow device sends its frames in bursts; the oldest frame of a burst
+	// must still be early enough, so the wanted lead grows with the burst size
+	if (frames > mBurst) mBurst = frames;
+	if (++mBurstTimer >= 150)
+	{
+		mBurstTimer = 0;
+		mBurst = std::max(1, frames);
+	}
+	const int extra = std::min(mBurst, 4) - 1;
+
+	// keep the inputs arriving a few frames early: one frame more or less
+	// about every quarter second
+	// (inputs already late: catch up faster)
+	if (mHaveConfirmed && ++mLeadTimer >= (mLead < 0 ? 6 : 18))
+	{
+		mLeadTimer = 0;
+		if (mLead < 0) frames += std::min(3, TARGET_LEAD_MIN + extra - mLead);
+		else if (mLead < TARGET_LEAD_MIN + extra) frames += 1;
+		else if (mLead > TARGET_LEAD_MAX + extra && frames > 0) frames -= 1;
+	}
+	if (frames > 0)
+	{
+		advance(frames, input);
+		sendInput();
+	}
+	else if (mNewConfirmed)
+	{
+		advance(0, input);
+	}
+}
+
+}

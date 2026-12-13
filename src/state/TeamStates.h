@@ -1,0 +1,89 @@
+/*=============================================================================
+Nightly screens: game rules (court length, touches) and team / rollback games
+online (rooms, seats, bots, the game itself).
+=============================================================================*/
+#pragma once
+
+#include "Global.h"
+#include <memory>
+#include <string>
+
+#include "State.h"
+#include "team/TeamClient.h"
+
+class InputSource;
+class IMGUI;
+
+/// slider + number box + preview for court length and touches; used by the
+/// rules screen and when a room is created
+class RulesEditor
+{
+public:
+	RulesEditor();
+	/// returns true when a value changed
+	bool draw(IMGUI& imgui, float top, bool compact);
+	int width = 800;
+	int touches = 3;          // 0 = no limit
+	int previewMode = 3;      // team::Mode of the preview
+	void load();
+	void save() const;
+private:
+	std::string mWidthText, mTouchText;
+	unsigned mWidthCursor = 0, mTouchCursor = 0;
+	int mShownWidth = -1, mShownTouches = -1;
+};
+
+class RulesState : public State
+{
+public:
+	/// startGame: shown after a local game (PLAY AGAIN): START begins a new local game
+	explicit RulesState(bool startGame = false);
+	void step_impl() override;
+	const char* getStateName() const override { return "RulesState"; }
+private:
+	RulesEditor mEditor;
+	bool mStartGame = false;
+	std::string mDashKey;       // key name, empty = Space or Shift
+	bool mWaitDashKey = false;
+};
+
+class TeamOnlineState : public State
+{
+public:
+	TeamOnlineState(const std::string& host, int port);
+	~TeamOnlineState() override;
+	void step_impl() override;
+	const char* getStateName() const override { return "TeamOnlineState"; }
+	bool showBackButton() const override;
+
+private:
+	void lobby();
+	void createPanel();
+	void room(const team::RoomInfo& r);
+	void game();
+	void playSounds();
+	team::Input localInput();
+	void makeInput(PlayerSide side);
+	void chatStrip(bool canWrite);
+
+	std::unique_ptr<team::Client> mClient;
+	std::shared_ptr<InputSource> mInput;
+	std::shared_ptr<InputSource> mInput2;   // keyboard: the other key set works too
+	int mInputSide = -1;
+	// dash: Space / Shift, or a touch far from the blob
+	int mPrevTarget = -1;
+	int mDashScan = -1;   // own dash key (scancode), -1 = Space or Shift
+	// chat
+	bool mChatActive = false;
+	bool mChatTeam = false;   // the open line goes to the own team only
+	std::string mChatText;
+	unsigned mChatCursor = 0;
+	// dash trail: recent positions of each dashing blob
+	std::vector<Vector2> mTrail[4];
+	unsigned mSelected = 0;
+	bool mCreating = false;
+	bool mQuitAsked = false;
+	int mCreateMode = 2;
+	RulesEditor mEditor;
+	int mLastScore[2] = {0, 0};
+};

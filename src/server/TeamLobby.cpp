@@ -1,0 +1,537 @@
+#include "TeamLobby.h"
+
+#include <algorithm>
+#include <chrono>
+#include <iostream>
+
+#include "raknet/RakServer.h"
+#include "raknet/BitStream.h"
+
+using namespace team;
+
+TeamLobby::TeamLobby(RakServer& server, int fps) : mServer(server), mFps(fps)
+{
+	mThread = std::thread([this]() { loop(); });
+}
+
+TeamLobby::~TeamLobby()
+{
+	mRun = false;
+	mThread.join();
+}
+
+void TeamLobby::inject(const packet_ptr& packet)
+{
+	std::lock_guard<std::mutex> lock(mInboxMutex);
+	mInbox.push_back(packet);
+}
+
+void TeamLobby::playerLeft(PlayerID id)
+{
+	std::lock_guard<std::mutex> lock(mInboxMutex);
+	mLeftInbox.push_back(id);
+}
+
+int TeamLobby::roomCount() const
+{
+	std::lock_guard<std::mutex> lock(mStateMutex);
+	return (int)mRooms.size();
+}
+
+int TeamLobby::runningGames() const
+{
+	std::lock_guard<std::mutex> lock(mStateMutex);
+	return (int)std::count_if(mRooms.begin(), mRooms.end(), [](const Room& r) { return r.match != nullptr; });
+}
+
+void TeamLobby::send(const RakNet::BitStream& s, PlayerID to, bool reliable)
+{
+	mServer.Send(&s, HIGH_PRIORITY, reliable ? RELIABLE_ORDERED : UNRELIABLE_SEQUENCED, 0, to, false);
+}
+
+void TeamLobby::loop()
+{
+	using clock = std::chrono::steady_clock;
+	const auto dt = std::chrono::nanoseconds(1000000000LL / mFps);
+	auto next = clock::now();
+	while (mRun)
+	{
+		std::deque<packet_ptr> packets;
+		std::deque<PlayerID> left;
+		{
+			std::lock_guard<std::mutex> lock(mInboxMutex);
+			packets.swap(mInbox);
+			left.swap(mLeftInbox);
+		}
+		{
+			std::lock_guard<std::mutex> lock(mStateMutex);
+			for (auto& p : packets)
+				handle(p);
+			for (auto& id : left)
+			{
+				leave(id, true);
+				mClients.erase(id);
+			}
+			for (auto& r : mRooms)
+				if (r.match && !r.done)
+					step(r);
+			auto before = mRooms.size();
+			mRooms.remove_if([](const Room& r) { return r.done; });
+			if (mRooms.size() != before)
+				sendRooms();
+		}
+		next += dt;
+		auto now = clock::now();
+		if (next < now - std::chrono::milliseconds(200))
+			next = now;     // fell far behind: don't try to catch up
+		std::this_thread::sleep_until(next);
+	}
+}
+
+TeamLobby::Room* TeamLobby::room(unsigned short id)
+{
+	for (auto& r : mRooms)
+		if (r.id == id && !r.done)
+			return &r;
+	return nullptr;
+}
+
+int TeamLobby::humans(const Room& r) const
+{
+	return (int)std::count_if(r.seats.begin(), r.seats.end(), [](const Seat& s) { return s.kind == SEAT_PLAYER; });
+}
+
+RoomInfo TeamLobby::info(const Room& r) const
+{
+	RoomInfo i;
+	i.id = r.id;
+	i.mode = r.mode;
+	i.settings = r.settings;
+	i.running = r.match != nullptr;
+	for (auto& s : r.seats)
+	{
+		i.kind.push_back(s.kind);
+		i.name.push_back(s.name);
+	}
+	return i;
+}
+
+void TeamLobby::sendRooms(const PlayerID* only)
+{
+	RakNet::BitStream s;
+	header(s, TM_ROOMS);
+	unsigned char n = (unsigned char)std::min<size_t>(mRooms.size(), 40);
+	s.Write(n);
+	int k = 0;
+	for (auto& r : mRooms)
+		if (k++ < n)
+			writeRoom(s, info(r));
+	if (only)
+	{
+		send(s, *only);
+		return;
+	}
+	for (auto& c : mClients)
+	{
+		Room* r = room(c.second.room);
+		if (!r || !r->match)     // players in a running game don't need the list
+			send(s, c.first);
+	}
+}
+
+void TeamLobby::sendInRoom(PlayerID id, unsigned short roomId)
+{
+	RakNet::BitStream s;
+	header(s, TM_INROOM);
+	s.Write(roomId);
+	send(s, id);
+}
+
+void TeamLobby::sendSeats(Room& r)
+{
+	RakNet::BitStream s;
+	header(s, TM_SEATS);
+	s.Write((unsigned char)r.seats.size());
+	for (auto& seat : r.seats)
+	{
+		s.Write((unsigned char)seat.kind);
+		writeStr(s, seat.name);
+	}
+	forEveryone(r, [&](PlayerID id) { send(s, id); });
+}
+
+void TeamLobby::handle(const packet_ptr& packet)
+{
+	RakNet::BitStream s(packet->data, packet->length, false);
+	unsigned char id = 0, sub = 0;
+	if (!s.Read(id) || id != ID_TEAM || !s.Read(sub))
+		return;
+	const PlayerID who = packet->playerId;
+
+	if (sub == TM_HELLO)
+	{
+		unsigned char proto = 0;
+		std::string name;
+		unsigned int color = 0;
+		if (!s.Read(proto) || proto != PROTOCOL || !readStr(s, name) || !s.Read(color))
+			return;
+		leave(who, false);
+		Client& c = mClients[who];
+		c.name = name.empty() ? "Blobby" : name;
+		c.color = color;
+		c.room = 0;
+		sendRooms(&who);
+		return;
+	}
+
+	auto ci = mClients.find(who);
+	if (ci == mClients.end())
+		return;    // must say hello first
+	Client& c = ci->second;
+
+	switch (sub)
+	{
+		case TM_CREATE:
+		{
+			unsigned char mode = 0, touches = 0, stw = 0;
+			unsigned short width = 0;
+			if (!s.Read(mode) || !s.Read(width) || !s.Read(touches) || !s.Read(stw))
+				return;
+			if (mode < 1 || mode > 3)
+				return;
+			leave(who, false);
+			mRooms.emplace_back();
+			Room& r = mRooms.back();
+			r.id = mNextRoom++;
+			if (mNextRoom == 0) mNextRoom = 1;
+			r.mode = (Mode)mode;
+			r.settings.width = std::max(600, std::min<int>(1400, width));
+			r.settings.maxTouches = std::min<int>(touches, 50);
+			r.settings.scoreToWin = std::max(1, std::min<int>(stw ? stw : 15, 50));
+			r.seats.resize(playersFor(r.mode));
+			Seat& seat = r.seats[0];
+			seat.kind = SEAT_PLAYER;
+			seat.id = who;
+			seat.name = c.name;
+			seat.color = c.color;
+			c.room = r.id;
+			std::cout << "team: " << c.name << " opened room " << r.id << " (" << modeName(r.mode) << ")\n";
+			sendInRoom(who, r.id);
+			sendRooms();
+			break;
+		}
+		case TM_JOIN:
+		{
+			unsigned short rid = 0;
+			if (!s.Read(rid))
+				return;
+			Room* r = room(rid);
+			if (!r || r->match || c.room == rid)
+				return;
+			auto freeSeat = std::find_if(r->seats.begin(), r->seats.end(), [](const Seat& x) { return x.kind == SEAT_FREE; });
+			if (freeSeat == r->seats.end())
+				return;
+			leave(who, false);
+			r = room(rid);       // leave() may have changed the list
+			if (!r) return;
+			freeSeat = std::find_if(r->seats.begin(), r->seats.end(), [](const Seat& x) { return x.kind == SEAT_FREE; });
+			freeSeat->kind = SEAT_PLAYER;
+			freeSeat->id = who;
+			freeSeat->name = c.name;
+			freeSeat->color = c.color;
+			c.room = rid;
+			sendInRoom(who, rid);
+			sendRooms();
+			tryStart(*r);
+			break;
+		}
+		case TM_SEAT:
+		{
+			unsigned char to = 0;
+			Room* r = room(c.room);
+			if (!s.Read(to) || !r || r->match || to >= r->seats.size() || r->seats[to].kind != SEAT_FREE)
+				return;
+			for (auto& seat : r->seats)
+				if (seat.kind == SEAT_PLAYER && seat.id == who)
+				{
+					std::swap(seat, r->seats[to]);
+					break;
+				}
+			sendRooms();
+			break;
+		}
+		case TM_ADDBOT:
+		{
+			unsigned char at = 255;
+			Room* r = room(c.room);
+			if (!s.Read(at) || !r || r->match)
+				return;
+			Seat* seat = nullptr;
+			if (at < r->seats.size() && r->seats[at].kind == SEAT_FREE)
+				seat = &r->seats[at];
+			for (auto& x : r->seats)
+				if (!seat && x.kind == SEAT_FREE)
+					seat = &x;
+			if (!seat)
+				return;
+			seat->kind = SEAT_BOT;
+			seat->name = "BOT " + std::to_string(++mBotCounter % 100);
+			seat->color = 0x808080;
+			seat->bot.reset(new Bot(1));
+			sendRooms();
+			tryStart(*r);
+			break;
+		}
+		case TM_WATCH:
+		{
+			unsigned short rid = 0;
+			if (!s.Read(rid))
+				return;
+			Room* r = room(rid);
+			if (!r || !r->match || c.room == rid)
+				return;
+			leave(who, false);
+			r = room(rid);
+			if (!r || !r->match) return;
+			r->watchers.push_back(who);
+			c.room = rid;
+			c.watching = true;
+			sendStart(*r, who, 255);
+			break;
+		}
+		case TM_CHAT:
+		{
+			std::string text;
+			unsigned char team = 0;
+			Room* r = room(c.room);
+			if (!r || !readStr(s, text, CHAT_MAX) || !s.Read(team))
+				return;
+			for (auto& ch : text)
+				if ((unsigned char)ch < 32) ch = ' ';
+			if (text.find_first_not_of(' ') == std::string::npos)
+				return;
+			RakNet::BitStream out;
+			header(out, TM_CHAT);
+			writeStr(out, c.name);
+			writeStr(out, text, CHAT_MAX);
+			out.Write((unsigned char)(team ? 1 : 0));
+			if (!team)
+			{
+				forEveryone(*r, [&](PlayerID id) { send(out, id); });
+				break;
+			}
+			// team message: the players on the sender's side; a spectator's goes
+			// to the other spectators
+			if (c.watching)
+			{
+				for (auto& w : r->watchers)
+					send(out, w);
+				break;
+			}
+			const std::vector<int> sides = seatSides(r->mode);
+			int mySide = -1;
+			for (size_t i = 0; i < r->seats.size(); ++i)
+				if (r->seats[i].kind == SEAT_PLAYER && r->seats[i].id == who)
+					mySide = sides[i];
+			for (size_t i = 0; i < r->seats.size(); ++i)
+				if (r->seats[i].kind == SEAT_PLAYER && sides[i] == mySide)
+					send(out, r->seats[i].id);
+			break;
+		}
+		case TM_LEAVE:
+			leave(who, false);
+			sendRooms(&who);
+			break;
+		case TM_INPUT:
+		{
+			unsigned int frame = 0;
+			unsigned char n = 0;
+			Room* r = room(c.room);
+			if (!s.Read(frame) || !s.Read(n) || n == 0 || n > 64 || !r || !r->match)
+				return;
+			unsigned char bits[64];
+			for (int i = 0; i < n; ++i)
+				if (!s.Read(bits[i]))
+					return;
+			const unsigned int nextFrame = r->match->state().frame + 1;
+			for (auto& seat : r->seats)
+				if (seat.kind == SEAT_PLAYER && seat.id == who)
+				{
+					seat.lead = (int)frame - (int)nextFrame;
+					for (int i = 0; i < n; ++i)
+					{
+						unsigned int f = frame - (n - 1 - i);
+						if (f >= nextFrame && f < nextFrame + 600)
+							seat.inputs[f] = bits[i];
+					}
+				}
+			break;
+		}
+		default:
+			break;
+	}
+}
+
+void TeamLobby::leave(PlayerID id, bool disconnected)
+{
+	auto ci = mClients.find(id);
+	if (ci == mClients.end() || ci->second.room == 0)
+		return;
+	Room* r = room(ci->second.room);
+	ci->second.room = 0;
+	if (ci->second.watching)
+	{
+		ci->second.watching = false;
+		if (r)
+			r->watchers.erase(std::remove(r->watchers.begin(), r->watchers.end(), id), r->watchers.end());
+		if (!disconnected)
+			sendInRoom(id, 0);
+		return;
+	}
+	if (!r)
+		return;
+	for (auto& seat : r->seats)
+		if (seat.kind == SEAT_PLAYER && seat.id == id)
+		{
+			if (r->match)
+			{
+				// game on: a bot takes over the seat
+				seat.kind = SEAT_BOT;
+				seat.name = "BOT";
+				seat.bot.reset(new Bot(1));
+				seat.inputs.clear();
+			}
+			else
+			{
+				seat = Seat();
+			}
+		}
+	if (!disconnected)
+		sendInRoom(id, 0);
+	if (humans(*r) == 0)
+	{
+		if (r->match)
+			end(*r, -1);
+		r->done = true;
+	}
+	else if (r->match)
+		sendSeats(*r);
+	sendRooms();
+}
+
+template <class F> void TeamLobby::forEveryone(Room& r, F f)
+{
+	for (auto& seat : r.seats)
+		if (seat.kind == SEAT_PLAYER)
+			f(seat.id);
+	for (auto& w : r.watchers)
+		f(w);
+}
+
+void TeamLobby::sendStart(Room& r, PlayerID to, int you)
+{
+	const std::vector<int> sides = seatSides(r.mode);
+	RakNet::BitStream s;
+	header(s, TM_START);
+	s.Write(r.id);
+	s.Write((unsigned char)r.mode);
+	s.Write((unsigned short)r.settings.width);
+	s.Write((unsigned char)r.settings.maxTouches);
+	s.Write((unsigned char)r.settings.scoreToWin);
+	s.Write((unsigned char)r.seats.size());
+	s.Write((unsigned char)you);    // 255: spectator
+	for (size_t i = 0; i < r.seats.size(); ++i)
+	{
+		s.Write((unsigned char)sides[i]);
+		s.Write((unsigned char)r.seats[i].kind);
+		writeStr(s, r.seats[i].name);
+		s.Write(r.seats[i].color);
+	}
+	send(s, to);
+}
+
+void TeamLobby::tryStart(Room& r)
+{
+	if (r.match || std::any_of(r.seats.begin(), r.seats.end(), [](const Seat& s) { return s.kind == SEAT_FREE; }))
+		return;
+	const std::vector<int> sides = seatSides(r.mode);
+	r.match.reset(new Match(sides, r.settings));
+	r.match->takeEvents();
+	for (size_t you = 0; you < r.seats.size(); ++you)
+		if (r.seats[you].kind == SEAT_PLAYER)
+			sendStart(r, r.seats[you].id, (int)you);
+	std::cout << "team: room " << r.id << " started (" << modeName(r.mode) << ", court " << r.settings.width
+			  << ", touches " << r.settings.maxTouches << ")\n";
+	sendRooms();
+}
+
+void TeamLobby::step(Room& r)
+{
+	Match& m = *r.match;
+	const unsigned int f = m.state().frame + 1;
+	Input in[MAX_SLOTS];
+	for (size_t i = 0; i < r.seats.size(); ++i)
+	{
+		Seat& seat = r.seats[i];
+		if (seat.kind == SEAT_BOT)
+		{
+			in[i] = seat.bot->think(m, (int)i);
+			continue;
+		}
+		auto it = seat.inputs.find(f);
+		if (it != seat.inputs.end())
+			seat.last = it->second;
+		// no input for this frame: the player's last one is held
+		seat.inputs.erase(seat.inputs.begin(), seat.inputs.upper_bound(f));
+		in[i] = Input::fromBits(seat.last);
+	}
+	m.step(in);
+	m.takeEvents();
+
+	for (auto& seat : r.seats)
+	{
+		if (seat.kind != SEAT_PLAYER)
+			continue;
+		RakNet::BitStream s;
+		header(s, TM_STATE);
+		s.Write((char)std::max(-127, std::min(127, seat.lead)));
+		writeState(s, m.state());
+		send(s, seat.id, false);
+	}
+	if (!r.watchers.empty())
+	{
+		RakNet::BitStream s;
+		header(s, TM_STATE);
+		s.Write((char)0);
+		writeState(s, m.state());
+		for (auto& w : r.watchers)
+			send(s, w, false);
+	}
+
+	if (m.state().winner >= 0)
+		end(r, m.state().winner);
+}
+
+void TeamLobby::end(Room& r, int winner)
+{
+	RakNet::BitStream s;
+	header(s, TM_END);
+	s.Write((char)winner);
+	for (auto& seat : r.seats)
+		if (seat.kind == SEAT_PLAYER)
+		{
+			send(s, seat.id);
+			auto c = mClients.find(seat.id);
+			if (c != mClients.end())
+				c->second.room = 0;
+		}
+	for (auto& w : r.watchers)
+	{
+		send(s, w);
+		auto c = mClients.find(w);
+		if (c != mClients.end()) { c->second.room = 0; c->second.watching = false; }
+	}
+	r.watchers.clear();
+	r.done = true;
+	std::cout << "team: room " << r.id << " over, winner side " << winner << "\n";
+}

@@ -1,0 +1,466 @@
+#include <cmath>
+/*
+ team-test: checks the team rules on the engine, then (with a server address)
+ connects 3 or 4 headless bot clients to a server and plays team games.
+
+   team-test                         engine checks + a simulated 2v2 and 2v1 match
+   team-test HOST PORT 2v2|2v1 [SEC] network game against a running blobby-server
+*/
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <chrono>
+#include <thread>
+#include <memory>
+#include <map>
+#include <vector>
+#include <string>
+
+#include "TeamMatch.h"
+#include "TeamProtocol.h"
+#include "GameConstants.h"
+#include "TeamBot.h"
+#include "TeamClient.h"
+#include "raknet/RakClient.h"
+#include "raknet/PacketEnumerations.h"
+
+using namespace team;
+
+static int failures = 0;
+#define CHECK(c, msg) do { if (!(c)) { std::printf("FAIL: %s\n", msg); failures++; } else std::printf("ok:   %s\n", msg); } while (0)
+
+// simple bot: stand under the ball when it is on our side, jump when it comes low.
+// in a team the blob that is nearer to the ball goes, the other one waits at home
+static Input bot(const State& s, int slot, const Match* m, const std::vector<int>& sides)
+{
+	Input in;
+	const Blob& me = s.blob[slot];
+	bool left = me.side == SIDE_LEFT;
+	bool ballMine = left ? s.ballPos.x < NET_POSITION_X : s.ballPos.x > NET_POSITION_X;
+	// predicted landing x (rough)
+	float target = left ? 200 : 600;
+	if (ballMine || !s.running)
+	{
+		target = s.ballPos.x + (left ? -18 : 18);
+		// am I the nearer one of my team? (and I may not touch twice in a row)
+		for (int j = 0; j < s.slots; ++j)
+			if (j != slot && sides[j] == me.side)
+			{
+				float dm = std::fabs(me.pos.x - s.ballPos.x), dj = std::fabs(s.blob[j].pos.x - s.ballPos.x);
+				bool iMayNot = s.lastTouch == slot && s.touches[me.side] > 0;
+				bool otherMayNot = s.lastTouch == j && s.touches[me.side] > 0;
+				if ((dj < dm && !otherMayNot) || iMayNot)
+					target = m ? m->homeX(slot) : (left ? 150 : 650);
+			}
+	}
+	if (me.pos.x < target - 4) in.right = true;
+	if (me.pos.x > target + 4) in.left = true;
+	if ((ballMine || !s.running) && std::fabs(me.pos.x - s.ballPos.x) < 60 && s.ballPos.y > 220 && (s.ballVel.y > 0 || !s.running))
+		in.up = true;
+	return in;
+}
+
+static void engineChecks()
+{
+	// dash: only the lone blob of a 2 vs 1, then a cooldown
+	{
+		auto moved = [](std::vector<int> sides, int slot, int frames, bool dashEveryFrame) {
+			Match m(sides);
+			State st = m.state();
+			st.blob[slot].pos.x = st.servingSide == st.blob[slot].side ? st.blob[slot].pos.x : st.blob[slot].pos.x;
+			m.setState(st);
+			float x0 = m.state().blob[slot].pos.x;
+			for (int f = 0; f < frames; ++f)
+			{
+				Input in[4];
+				bool goRight = sides[slot] == SIDE_LEFT;   // towards the net, away from the wall
+				in[slot].right = goRight; in[slot].left = !goRight;
+				in[slot].dash = dashEveryFrame || f == 0;
+				m.step(in);
+			}
+			return std::fabs(m.state().blob[slot].pos.x - x0);
+		};
+		float solo = moved({SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, 0, 10, false);
+		float walk = moved({SIDE_LEFT, SIDE_RIGHT}, 0, 10, false);
+		float team = moved({SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, 1, 10, false);
+		float soloLong = moved({SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, 0, 40, true);
+		std::printf("dash: lone blob %.0f px in 10 frames, walking %.0f, team blob %.0f; holding dash 40 frames %.0f\n", solo, walk, team, soloLong);
+		CHECK(solo > walk * 2, "dash: the lone blob of 2 vs 1 dashes");
+		CHECK(std::fabs(walk - 45) < 1 && std::fabs(team - 45) < 1, "dash: no dash in 1 vs 1 or for the team of two");
+		CHECK(soloLong < solo + 30 * 4.5f + 1, "dash: a held dash does not repeat before the cooldown");
+	}
+	// 0) serve toss: the server may throw the ball up and hit it again; a third touch
+	//    in a row is a double touch (2v2), and the toss does not use up a touch
+	for (int maxT : {3, 1})
+	{
+		Settings set;
+		set.maxTouches = maxT;
+		Match m({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, set);
+		m.takeEvents();
+		Input none[4];
+		int hits = 0; bool fault = false; int touchesAfter2 = -1;
+		for (int k = 0; k < 3 && !fault; ++k)
+		{
+			State s = m.state();
+			s.servingSide = SIDE_LEFT; s.server[0] = 0;
+			s.ballPos = Vector2(s.blob[0].pos.x, s.blob[0].pos.y - 70);
+			s.ballVel = Vector2(0, 3);
+			m.setState(s);
+			for (int i = 0; i < 30; ++i)
+			{
+				m.step(none);
+				for (auto& e : m.takeEvents())
+				{
+					if (e.type == Event::HIT && e.slot == 0) hits++;
+					if (e.type == Event::FAULT_DOUBLE || e.type == Event::FAULT_TOUCHES) fault = true;
+				}
+			}
+			if (k == 1) touchesAfter2 = m.state().touches[0];
+		}
+		const std::string t = " (max touches " + std::to_string(maxT) + ")";
+		CHECK(hits >= 2 && touchesAfter2 == 1, ("serve toss: toss and hit by the server are allowed, the hit is touch 1" + t).c_str());
+		CHECK(fault && hits == 3, ("serve toss: a third touch in a row is a fault" + t).c_str());
+	}
+	// 1) double touch in a team of two is a fault
+	{
+		Match m({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT});
+		State s = m.state();
+		s.running = true;
+		s.touches[0] = 1; s.lastTouch = 0;
+		s.ballPos = Vector2(s.blob[0].pos.x, s.blob[0].pos.y - 70);
+		s.ballVel = Vector2(0, 3);
+		m.setState(s);
+		Input none[4];
+		bool doubleFault = false;
+		for (int i = 0; i < 5; ++i) { m.step(none); for (auto& e : m.takeEvents()) doubleFault |= e.type == Event::FAULT_DOUBLE && e.slot == 0; }
+		CHECK(doubleFault, "2v2: same blob touching twice in a row is a fault");
+		CHECK(m.state().score[1] == 1, "2v2: the other team gets the point");
+		CHECK(m.state().servingSide == SIDE_RIGHT, "2v2: the other team serves");
+	}
+	// 2) a pass to the teammate is fine, the fourth team touch is a fault
+	{
+		Match m({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT});
+		State s = m.state();
+		s.running = true;
+		s.touches[0] = 1; s.lastTouch = 0;
+		s.ballPos = Vector2(s.blob[1].pos.x, s.blob[1].pos.y - 70);
+		s.ballVel = Vector2(0, 3);
+		m.setState(s);
+		Input none[4];
+		bool fault = false, hit = false;
+		for (int i = 0; i < 5; ++i) for (auto& e : m.step(none), m.takeEvents()) { fault |= e.type >= Event::FAULT_TOUCHES && e.type <= Event::FAULT_DOUBLE; hit |= e.type == Event::HIT; }
+		CHECK(hit && !fault, "2v2: passing to the teammate is allowed");
+		s = m.state();
+		CHECK(s.touches[0] == 2, "2v2: team touch counter is 2 after the pass");
+		s.touches[0] = 3; s.lastTouch = 1;
+		s.ballPos = Vector2(s.blob[0].pos.x, s.blob[0].pos.y - 70);
+		s.ballVel = Vector2(0, 3);
+		for (int i = 0; i < 4; ++i) s.blob[i].squish = 0;
+		m.setState(s);
+		bool four = false;
+		for (int i = 0; i < 5; ++i) for (auto& e : m.step(none), m.takeEvents()) four |= e.type == Event::FAULT_TOUCHES;
+		CHECK(four, "2v2: a fourth team touch is a fault");
+	}
+	// 3) a lone blob may touch up to three times in a row
+	{
+		Match m({SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT});
+		State s = m.state();
+		s.running = true;
+		s.touches[0] = 2; s.lastTouch = 0;
+		s.ballPos = Vector2(s.blob[0].pos.x, s.blob[0].pos.y - 70);
+		s.ballVel = Vector2(0, 3);
+		m.setState(s);
+		Input none[3];
+		bool fault = false, hit = false;
+		for (int i = 0; i < 5; ++i) for (auto& e : m.step(none), m.takeEvents()) { fault |= e.type == Event::FAULT_DOUBLE || e.type == Event::FAULT_TOUCHES; hit |= e.type == Event::HIT; }
+		CHECK(hit && !fault, "2v1: the lone blob may touch again (third touch)");
+	}
+	// 3b) touch limit 1: the second own touch is a fault; no limit: a 5th touch is fine
+	{
+		Settings one; one.maxTouches = 1;
+		Match m({SIDE_LEFT, SIDE_RIGHT}, one);
+		State s = m.state();
+		s.running = true; s.touches[0] = 1; s.lastTouch = 0;
+		s.ballPos = Vector2(s.blob[0].pos.x, s.blob[0].pos.y - 70); s.ballVel = Vector2(0, 3);
+		m.setState(s);
+		Input none[2]; bool fault = false;
+		for (int i = 0; i < 5; ++i) for (auto& e : m.step(none), m.takeEvents()) fault |= e.type == Event::FAULT_TOUCHES;
+		CHECK(fault, "touch limit 1: second touch is a fault");
+		Settings inf; inf.maxTouches = 0;
+		Match m2({SIDE_LEFT, SIDE_RIGHT}, inf);
+		s = m2.state();
+		s.running = true; s.touches[0] = 7; s.lastTouch = 0;
+		s.ballPos = Vector2(s.blob[0].pos.x, s.blob[0].pos.y - 70); s.ballVel = Vector2(0, 3);
+		m2.setState(s);
+		bool hit = false; fault = false;
+		for (int i = 0; i < 5; ++i) for (auto& e : m2.step(none), m2.takeEvents()) { fault |= e.type == Event::FAULT_TOUCHES; hit |= e.type == Event::HIT; }
+		CHECK(hit && !fault, "no touch limit: an 8th touch is fine");
+	}
+	// 3c) court length: blobs start and serve relative to the court, the net is in the middle
+	{
+		Settings w; w.width = 1200;
+		Match m({SIDE_LEFT, SIDE_RIGHT}, w);
+		CHECK(std::fabs(m.state().blob[1].pos.x - 900) < 1 && std::fabs(m.state().ballPos.x - 300) < 1, "court 1200: start and serve positions scale");
+		Input in[2]; in[0].right = true;
+		for (int i = 0; i < 300; ++i) { m.step(in); m.takeEvents(); }
+		CHECK(m.state().blob[0].pos.x < 600 && m.state().blob[0].pos.x > 550, "court 1200: the net stops the left blob at 600");
+	}
+	// 4) teammates do not overlap
+	{
+		Match m({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT});
+		Input in[4];
+		in[0].right = true;
+		float minGap = 1e9;
+		for (int i = 0; i < 200; ++i) { m.step(in); m.takeEvents(); minGap = std::min(minGap, std::fabs(m.state().blob[0].pos.x - m.state().blob[1].pos.x)); }
+		CHECK(minGap >= 2 * BLOBBY_LOWER_RADIUS - 7, "a blob walking into its standing teammate pushes it, no overlap");
+		Match m2({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT});
+		Input sw[4];
+		sw[0].right = true; sw[1].left = true;
+		for (int i = 0; i < 60; ++i) { m2.step(sw); m2.takeEvents(); }
+		CHECK(m2.state().blob[0].pos.x > m2.state().blob[1].pos.x, "teammates walking towards each other swap places");
+	}
+}
+
+static void simulate(const std::vector<int>& sides, const char* label, Settings set = Settings(), int levelL = 0, int levelR = 2)
+{
+	set.scoreToWin = 7;
+	Match m(sides, set);
+	std::vector<Bot> brains;
+	for (size_t i = 0; i < sides.size(); ++i) brains.emplace_back(sides[i] == SIDE_LEFT ? levelL : levelR);
+	int lastPoint = 0;
+	std::map<int, int> count;
+	int servers[2][2] = {{0, 0}, {0, 0}};
+	int frames = 0;
+	while (m.state().winner < 0 && frames < 75 * 60 * 10)
+	{
+		Input in[MAX_SLOTS];
+		for (int i = 0; i < m.state().slots; ++i)
+			in[i] = brains[i].think(m, i);
+		m.step(in);
+		frames++;
+		for (auto& e : m.takeEvents())
+		{
+			count[e.type]++;
+			if (e.type == Event::POINT) lastPoint = frames;
+			if (e.type == Event::SERVE && e.slot >= 0)
+			{
+				int side = sides[e.slot];
+				int idx = 0;
+				for (int j = 0; j < e.slot; ++j) idx += sides[j] == side;
+				servers[side][idx]++;
+			}
+		}
+	}
+	if (frames - lastPoint > 75 * 60)
+	{
+		const State& t = m.state();
+		std::printf("  stalled: ball %.0f,%.0f vel %.1f,%.1f valid %d running %d touches %d/%d last %d serving %d\n",
+			t.ballPos.x, t.ballPos.y, t.ballVel.x, t.ballVel.y, t.ballValid, t.running, t.touches[0], t.touches[1], t.lastTouch, t.servingSide);
+		for (int i = 0; i < t.slots; ++i)
+			std::printf("  blob %d at %.0f,%.0f input %d\n", i, t.blob[i].pos.x, t.blob[i].pos.y, t.input[i]);
+	}
+	const State& s = m.state();
+	std::printf("%s: %d:%d winner %d after %d s, hits %d, ground %d, double %d, 4-touch %d, serves L %d/%d R %d/%d\n",
+		label, s.score[0], s.score[1], s.winner, frames / 75, count[Event::HIT], count[Event::GROUND],
+		count[Event::FAULT_DOUBLE], count[Event::FAULT_TOUCHES], servers[0][0], servers[0][1], servers[1][0], servers[1][1]);
+	CHECK(s.winner >= 0 || s.score[0] + s.score[1] >= 3, (std::string(label) + ": points keep being played").c_str());
+}
+
+// ---------------------------------------------------------------- network
+// scenario: A creates a room, B (and C) join, A fills the rest with bots, everybody plays
+// with the team bot brain on its own predicted match. Optionally B leaves halfway.
+static int network(const char* host, int port, Mode mode, int seconds, bool leaveHalfway)
+{
+	// TEAMTEST_TOUCH=x: client 0 steers like the touch screen towards a fixed x (no jumps),
+	// the only human; reports how much its blob moves once it is there
+	const char* touchEnv = std::getenv("TEAMTEST_TOUCH");
+	const float touchX = touchEnv ? (float)std::atof(touchEnv) : -1;
+	const int humans = touchEnv ? 1 : mode == Mode::ONE_VS_ONE ? 2 : (mode == Mode::TWO_VS_ONE ? 2 : 3);
+	double updUs = 0; int updN = 0;
+	float lastDisp = -1, lastPred = -1; double dispMove = 0, predMove = 0; int idleFrames = 0, flips = 0, lastDir = 0;
+	std::vector<std::unique_ptr<team::Client>> cl;
+	std::vector<Bot> brains;
+	for (int i = 0; i < humans; ++i)
+	{
+		cl.emplace_back(new team::Client());
+		cl.back()->connect(host, port, "bot" + std::to_string(i), 0x3060ff);
+		brains.emplace_back(1);
+	}
+	// a spectator: watches the running room, writes one message, must see the states
+	std::unique_ptr<team::Client> watcher(new team::Client());
+	watcher->connect(host, port, "watcher", 0xffffff);
+	int watchPhase = 0, watchStates = 0; unsigned lastWatchFrame = 0;
+	Settings set;
+	set.width = 1000;
+	set.maxTouches = 1;   // short rallies, so the test ends; the netcode is what is tested here
+	set.scoreToWin = 3;
+	auto t0 = std::chrono::steady_clock::now();
+	auto next = t0;
+	int phase = 0, tick = 0, leftAt = -1;
+	double ownSum = 0, otherSum = 0; int corrN = 0; float ownMax = 0;
+	int aheadMin = 999, aheadMax = -999;
+	bool started = false, sawBotReplace = false;
+	while (std::chrono::steady_clock::now() - t0 < std::chrono::seconds(seconds))
+	{
+		tick++;
+		for (size_t i = 0; i < cl.size(); ++i)
+		{
+			team::Client& c = *cl[i];
+			Input in;
+			if (c.status() == team::Client::Status::PLAYING && c.predictedMatch())
+			{
+				if (i == 0 && touchX >= 0)
+				{
+					float x = c.predicted().blob[c.mySeat()].pos.x;
+					if (touchX > x + BLOBBY_SPEED) in.right = true;
+					else if (touchX < x - BLOBBY_SPEED) in.left = true;
+				}
+				else
+					in = brains[i].think(*c.predictedMatch(), c.mySeat());
+			}
+			auto u0 = std::chrono::steady_clock::now();
+			c.update(in);
+			if (i == 0) updUs += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - u0).count(), updN++;
+		}
+		watcher->update(Input());
+		if (watchPhase == 0 && cl[0]->status() == team::Client::Status::PLAYING && cl[0]->myRoom())
+		{
+			watcher->watch(cl[0]->myRoom());
+			watchPhase = 1;
+		}
+		if (watchPhase >= 1 && watcher->status() == team::Client::Status::PLAYING && watcher->confirmed().frame != lastWatchFrame)
+		{
+			lastWatchFrame = watcher->confirmed().frame;
+			if (++watchStates == 100) { watcher->chat("nice rally"); cl[0]->chat("go left", true); watchPhase = 2; }
+		}
+		team::Client& a = *cl[0];
+		if (phase == 0 && a.status() == team::Client::Status::LOBBY && cl.back()->status() == team::Client::Status::LOBBY)
+		{
+			a.create(mode, set);
+			phase = 1;
+		}
+		else if (phase == 1 && a.myRoom())
+		{
+			for (size_t i = 1; i < cl.size(); ++i) cl[i]->join(a.myRoom());
+			phase = 2;
+		}
+		else if (phase == 2 && a.myRoomInfo() && a.myRoomInfo()->kind.size() - a.myRoomInfo()->freeSeats() >= (size_t)humans + (std::getenv("TEAMTEST_EXTRA") ? std::atoi(std::getenv("TEAMTEST_EXTRA")) : 0))
+		{
+			for (int k = a.myRoomInfo()->freeSeats(); k > 0; --k) a.addBot();
+			phase = 3;
+		}
+		if (a.status() == team::Client::Status::PLAYING)
+		{
+			started = true;
+			if (tick % 75 == 0)
+			{
+				aheadMin = std::min(aheadMin, a.framesAhead());
+				aheadMax = std::max(aheadMax, a.framesAhead());
+			}
+			if (touchX >= 0)
+			{
+				float d = a.display().blob[a.mySeat()].pos.x, p = a.predicted().blob[a.mySeat()].pos.x;
+				if (lastDisp >= 0 && std::fabs(p - touchX) < 40 && a.confirmed().frame > 150)
+				{
+					idleFrames++;
+					dispMove += std::fabs(d - lastDisp);
+					predMove += std::fabs(p - lastPred);
+					int dir = d > lastDisp + 0.01f ? 1 : d < lastDisp - 0.01f ? -1 : 0;
+					if (dir && lastDir && dir != lastDir) flips++;
+					if (dir) lastDir = dir;
+				}
+				lastDisp = d; lastPred = p;
+			}
+			ownSum += a.ownCorrection(); otherSum += a.lastCorrection(); corrN++;
+			ownMax = std::max(ownMax, a.ownCorrection());
+			if (leaveHalfway && leftAt < 0 && a.confirmed().frame > 75 * 5 && cl.size() > 1)
+			{
+				cl[1]->leave();
+				leftAt = tick;
+			}
+			if (leftAt > 0)
+				for (int s2 = 0; s2 < a.seats(); ++s2)
+					if (a.isBot(s2) && a.name(s2) == "BOT") sawBotReplace = true;
+		}
+		if (started && a.status() == team::Client::Status::ENDED)
+			break;
+		// TEAMTEST_TICK_US=20000 draws like a slow phone (50 frames a second)
+		static const long tickUs = std::getenv("TEAMTEST_TICK_US") ? std::atol(std::getenv("TEAMTEST_TICK_US")) : 13333;
+		next += std::chrono::microseconds(tickUs);
+		std::this_thread::sleep_until(next);
+	}
+	// the end message reaches the other clients a moment later
+	for (int k = 0; k < 300 && cl.size() > 1 && cl[1]->status() != team::Client::Status::ENDED; ++k)
+	{
+		for (auto& c : cl) c->update(Input());
+		std::this_thread::sleep_for(std::chrono::milliseconds(13));
+	}
+	team::Client& a = *cl[0];
+	std::printf("network %s: started %d, score %d:%d, winner %d, frames ahead %d..%d, lead %d, ping %d, "
+				"own correction avg %.2f max %.1f, any correction avg %.2f\n",
+		modeName(mode), started, a.confirmed().score[0], a.confirmed().score[1], a.winner(), aheadMin, aheadMax,
+		a.lead(), a.ping(), corrN ? ownSum / corrN : 0, ownMax, corrN ? otherSum / corrN : 0);
+	if (touchX >= 0)
+	{
+		std::printf("client update: %.0f us average\n", updN ? updUs / updN : 0);
+		std::printf("touch idle: %d ticks, shown blob moved %.1f px (%.2f per tick), predicted moved %.1f, direction flips %d\n",
+			idleFrames, dispMove, idleFrames ? dispMove / idleFrames : 0, predMove, flips);
+		return failures;
+	}
+	CHECK(started, "network: room filled with players and bots starts");
+	{
+		bool heard = false;
+		for (auto& l : cl[0]->chatLines()) heard |= l.text == "nice rally" && l.name == "watcher";
+		std::printf("spectator: %d states, spectating %d, chat heard by a player %d\n", watchStates, watcher->spectating(), heard);
+		CHECK(watchStates > 100 && watcher->spectating(), "network: a spectator sees the game");
+		CHECK(heard, "network: players see the spectator's message");
+		// team message from player 0: its teammates only
+		auto got = [](team::Client& c) { for (auto& l : c.chatLines()) if (l.text == "go left" && l.team) return true; return false; };
+		bool teamOk = got(*cl[0]) && !got(*watcher);
+		int mates = 0, others = 0;
+		const int mySide = cl[0]->side(cl[0]->mySeat());
+		for (size_t i = 1; i < cl.size(); ++i)
+		{
+			bool mate = cl[i]->side(cl[i]->mySeat()) == mySide;
+			(mate ? mates : others)++;
+			teamOk &= got(*cl[i]) == mate;
+		}
+		std::printf("team chat: %d teammates, %d opponents, routed right %d\n", mates, others, teamOk);
+		CHECK(teamOk, "network: a team message reaches the own team only");
+	}
+	CHECK(a.status() == team::Client::Status::ENDED && a.winner() >= 0, "network: match is played to the end");
+	if (mode == Mode::ONE_VS_ONE)
+		CHECK(corrN && ownSum / corrN < 0.5, "network: own blob is predicted exactly (1 vs 1)");
+	else
+		CHECK(corrN && ownSum / corrN < 3.0, "network: own blob only moves when a teammate bumps it");
+	if (leaveHalfway) CHECK(sawBotReplace, "network: a bot takes over when a player leaves");
+	if (!leaveHalfway && cl.size() > 1)
+		CHECK(cl[1]->status() == team::Client::Status::ENDED && cl[1]->winner() == a.winner(), "network: everybody sees the same winner");
+	return failures;
+}
+
+int main(int argc, char** argv)
+{
+	if (argc >= 4)
+	{
+		Mode m = std::strcmp(argv[3], "2v1") == 0 ? Mode::TWO_VS_ONE : std::strcmp(argv[3], "1v1") == 0 ? Mode::ONE_VS_ONE : Mode::TWO_VS_TWO;
+		network(argv[1], std::atoi(argv[2]), m, argc > 4 ? std::atoi(argv[4]) : 120, argc > 5 && std::strcmp(argv[5], "leave") == 0);
+	}
+	else
+	{
+		engineChecks();
+		simulate({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, "sim 2v2");
+		simulate({SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, "sim 2v1");
+		simulate({SIDE_LEFT, SIDE_RIGHT}, "sim 1v1");
+		Settings wide; wide.width = 1300; wide.maxTouches = 0;
+		simulate({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, "sim 2v2 court 1300, no touch limit", wide);
+		Settings small; small.width = 640; small.maxTouches = 1;
+		simulate({SIDE_LEFT, SIDE_RIGHT}, "sim 1v1 court 640, 1 touch", small);
+		Settings net; net.width = 1000;
+		simulate({SIDE_LEFT, SIDE_RIGHT}, "sim 1v1 court 1000, level 1", net, 1, 1);
+		simulate({SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, "sim 2v1 court 1000, level 1", net, 1, 1);
+		simulate({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, "sim 2v2 court 1000, level 1", net, 1, 1);
+	}
+	std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
+	return failures ? 1 : 0;
+}

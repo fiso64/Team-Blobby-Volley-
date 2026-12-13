@@ -1,0 +1,31 @@
+/*=============================================================================
+CPU player for the team modes. It knows the team rules: in a team of two the
+blob nearer to where the ball comes down takes it, the one that touched last
+waits, and when the team has no touch left the ball is played over the net.
+=============================================================================*/
+#pragma once
+
+#include "TeamMatch.h"
+
+namespace team
+{
+
+class Bot
+{
+public:
+	/// level 0 = strong ... 3 = weak (reacts later and aims worse)
+	explicit Bot(int level = 1) : mLevel(level) {}
+	Input think(const Match& m, int slot);
+
+private:
+	/// x where the ball comes down to height y (walls and net bounce included, blobs ignored)
+	float landing(const State& s, float width, float y, int& steps) const;
+	int mLevel;
+	int mTick = 0;
+	// a new aiming error for every ball contact, so rallies end (bigger for weaker bots)
+	int mFlightKey = -1;
+	float mErr = 0;
+	unsigned int mSeed = 12345;
+};
+
+}

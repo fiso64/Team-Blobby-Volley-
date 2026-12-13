@@ -1,0 +1,385 @@
+#include "TeamMatch.h"
+
+#include <cmath>
+#include <algorithm>
+
+#include "GameConstants.h"
+
+namespace team
+{
+
+namespace
+{
+	const float ANIM_SPEED = 0.5f;      // same as PhysicWorld
+	const int SQUISH = 11;              // same as GameLogic SQUISH_TOLERANCE
+
+	bool circles(const Vector2& a, float ra, const Vector2& b, float rb)
+	{
+		Vector2 d = a - b;
+		float s = ra + rb;
+		return d.lengthSQ() < s * s;
+	}
+}
+
+int playersFor(Mode m)
+{
+	return m == Mode::TWO_VS_ONE ? 3 : m == Mode::ONE_VS_ONE ? 2 : 4;
+}
+
+const char* modeName(Mode m)
+{
+	return m == Mode::TWO_VS_ONE ? "2 VS 1" : m == Mode::ONE_VS_ONE ? "1 VS 1" : "2 VS 2";
+}
+
+Match::Match(const std::vector<int>& sides, const Settings& settings) : mSet(settings)
+{
+	mS.slots = std::min<int>(sides.size(), MAX_SLOTS);
+	for (int i = 0; i < mS.slots; ++i)
+		mS.blob[i].side = sides[i];
+	for (int i = 0; i < mS.slots; ++i)
+		mS.blob[i].pos = Vector2(homeX(i), GROUND_PLANE_HEIGHT);
+	mS.servingSide = SIDE_LEFT;
+	serve();
+}
+
+int Match::teamSize(int side) const
+{
+	int n = 0;
+	for (int i = 0; i < mS.slots; ++i)
+		n += mS.blob[i].side == side;
+	return n;
+}
+
+int Match::slotOf(int side, int n) const
+{
+	for (int i = 0; i < mS.slots; ++i)
+		if (mS.blob[i].side == side && n-- == 0)
+			return i;
+	return -1;
+}
+
+float Match::homeX(int slot) const
+{
+	int side = mS.blob[slot].side;
+	int size = teamSize(side);
+	int idx = 0;
+	for (int i = 0; i < slot; ++i)
+		idx += mS.blob[i].side == side;
+	float x = mSet.width / 4;
+	if (size == 2)
+		x = mSet.width * (idx == 0 ? 0.15f : 0.35f);      // back blob, front blob
+	return side == SIDE_LEFT ? x : mSet.width - x;
+}
+
+void Match::handleBlob(int i, const Input& in)
+{
+	Blob& b = mS.blob[i];
+	bool ground = b.pos.y >= GROUND_PLANE_HEIGHT;
+	float g = GRAVITATION;
+	if (in.up)
+	{
+		if (ground)
+		{
+			b.vel.y = BLOBBY_JUMP_ACCELERATION;
+			if (b.animSpeed == 0) b.animSpeed = ANIM_SPEED;
+		}
+		g -= BLOBBY_JUMP_BUFFER;
+	}
+	if ((in.left || in.right) && ground && b.animSpeed == 0)
+		b.animSpeed = ANIM_SPEED;
+
+	b.vel.x = (in.right ? BLOBBY_SPEED : 0) - (in.left ? BLOBBY_SPEED : 0);
+	// dash: only the lone blob of a 2 vs 1
+	if (b.dashCool > 0) b.dashCool--;
+	if (in.dash && b.dash == 0 && b.dashCool == 0 && in.left != in.right
+		&& teamSize(b.side) == 1 && teamSize(1 - b.side) == 2)
+	{
+		b.dash = in.right ? DASH_FRAMES : -DASH_FRAMES;
+		b.dashCool = DASH_COOLDOWN;
+		if (b.animSpeed == 0) b.animSpeed = ANIM_SPEED;
+	}
+	if (b.dash != 0)
+	{
+		// the dash covers the same share of a long court as of the standard one,
+		// and holds the height: no gravity while it lasts (an air dash floats)
+		const float speed = DASH_SPEED * std::max(0.75f, mSet.width / 800.f);
+		b.vel.x = b.dash > 0 ? speed : -speed;
+		b.dash += b.dash > 0 ? -1 : 1;
+		b.vel.y = 0;
+		b.pos.x += b.vel.x;
+	}
+	else
+	{
+		b.pos += Vector2(0, 0.5f * g) + b.vel;
+		b.vel.y += g;
+	}
+	if (b.pos.y > GROUND_PLANE_HEIGHT)
+	{
+		if (b.vel.y > 3.5f && b.animSpeed == 0)
+			b.animSpeed = ANIM_SPEED;
+		b.pos.y = GROUND_PLANE_HEIGHT;
+		b.vel.y = 0;
+	}
+	// animation, as in PhysicWorld::blobbyAnimationStep
+	if (b.anim < 0) { b.animSpeed = 0; b.anim = 0; }
+	if (b.anim >= 4.5f) b.animSpeed = -ANIM_SPEED;
+	b.anim += b.animSpeed;
+	if (b.anim >= 5) b.anim = 4.99f;
+}
+
+bool Match::hitBall(int i)
+{
+	Blob& b = mS.blob[i];
+	Vector2 c = b.pos;
+	if (circles(mS.ballPos, BALL_RADIUS, Vector2(b.pos.x, b.pos.y + BLOBBY_LOWER_SPHERE), BLOBBY_LOWER_RADIUS))
+		c.y += BLOBBY_LOWER_SPHERE;
+	else if (circles(mS.ballPos, BALL_RADIUS, Vector2(b.pos.x, b.pos.y - BLOBBY_UPPER_SPHERE), BLOBBY_UPPER_RADIUS))
+		c.y -= BLOBBY_UPPER_SPHERE;
+	else
+		return false;
+
+	float intensity = std::min(1.f, Vector2(mS.ballVel, b.vel).length() / 25.f);
+	mS.ballVel = (-Vector2(mS.ballPos, c)).normalise().scale(BALL_COLLISION_VELOCITY);
+	mS.ballPos += mS.ballVel;
+	if (mS.ballValid)
+		onHit(i, intensity);
+	return true;
+}
+
+void Match::onHit(int i, float intensity)
+{
+	Blob& b = mS.blob[i];
+	if (b.squish > 0)
+		return;
+	b.squish = SQUISH;
+	for (int j = 0; j < mS.slots; ++j)
+		if (j != i) mS.blob[j].squish = 0;
+
+	const bool wasRunning = mS.running;
+	mS.running = true;
+	int side = b.side;
+	mEvents.push_back({Event::HIT, (int8_t)i, (int8_t)side, intensity});
+
+	// serve toss, like in volleyball: the server's first touch only throws the ball
+	// up. It does not count as a touch, and the server may hit it again right away.
+	if (!wasRunning && i == slotOf(mS.servingSide, mS.server[mS.servingSide]))
+	{
+		mS.touches[0] = mS.touches[1] = 0;
+		mS.lastTouch = i;
+		return;
+	}
+
+	bool sameAgain = mS.lastTouch == i && mS.touches[side] > 0;
+	mS.touches[side]++;
+	mS.touches[1 - side] = 0;
+	mS.lastTouch = i;
+
+	if (teamSize(side) >= 2 && sameAgain)
+		fault(side, Event::FAULT_DOUBLE, i);
+	else if (mSet.maxTouches > 0 && mS.touches[side] > mSet.maxTouches)
+		fault(side, Event::FAULT_TOUCHES, i);
+}
+
+void Match::fault(int side, Event::Type why, int slot)
+{
+	if (!mS.ballValid || mS.winner >= 0)
+		return;
+	mEvents.push_back({why, (int8_t)slot, (int8_t)side, 0});
+	int other = 1 - side;
+	mS.score[other]++;
+	mEvents.push_back({Event::POINT, -1, (int8_t)other, 0});
+	mS.ballValid = false;
+	mS.ballVel = mS.ballVel.scale(0.6f);
+	if (mS.servingSide != other)
+	{
+		// side out: the team that wins the serve rotates its server
+		mS.server[other] = (mS.server[other] + 1) % std::max(1, teamSize(other));
+		mS.servingSide = other;
+	}
+	int a = mS.score[0], c = mS.score[1];
+	if ((a >= mSet.scoreToWin && a >= c + 2) || (c >= mSet.scoreToWin && c >= a + 2))
+	{
+		mS.winner = a > c ? SIDE_LEFT : SIDE_RIGHT;
+		mEvents.push_back({Event::WIN, -1, (int8_t)mS.winner, 0});
+	}
+}
+
+void Match::ballWorld()
+{
+	Vector2& p = mS.ballPos;
+	Vector2& v = mS.ballVel;
+	if (p.y + BALL_RADIUS > GROUND_PLANE_HEIGHT_MAX)
+	{
+		v = v.reflectY().scale(0.95f);
+		p.y = GROUND_PLANE_HEIGHT_MAX - BALL_RADIUS;
+		int side = p.x > (mSet.width / 2) ? SIDE_RIGHT : SIDE_LEFT;
+		if (mS.squishGround <= 0 && mS.ballValid)
+		{
+			mS.squishGround = SQUISH;
+			mS.touches[1 - side] = 0;
+			fault(side, Event::GROUND, -1);
+		}
+		else if (!mS.ballValid)
+			v = v.scale(0.6f);
+	}
+
+	if (p.x - BALL_RADIUS <= LEFT_PLANE && v.x < 0)
+	{
+		v = v.reflectX();
+		p.x = LEFT_PLANE + BALL_RADIUS;
+		mEvents.push_back({Event::WALL, -1, SIDE_LEFT, 0});
+	}
+	else if (p.x + BALL_RADIUS >= mSet.width && v.x > 0)
+	{
+		v = v.reflectX();
+		p.x = mSet.width - BALL_RADIUS;
+		mEvents.push_back({Event::WALL, -1, SIDE_RIGHT, 0});
+	}
+	else if (p.y > NET_SPHERE_POSITION && std::fabs(p.x - (mSet.width / 2)) < BALL_RADIUS + NET_RADIUS)
+	{
+		bool right = p.x - (mSet.width / 2) > 0;
+		v = v.reflectX();
+		p.x = (mSet.width / 2) + (right ? (BALL_RADIUS + NET_RADIUS) : (-BALL_RADIUS - NET_RADIUS));
+		mEvents.push_back({Event::NET, -1, (int8_t)(right ? SIDE_RIGHT : SIDE_LEFT), 0});
+	}
+	else
+	{
+		Vector2 top((mSet.width / 2), NET_SPHERE_POSITION);
+		float dist = Vector2(p, top).length();
+		if (dist < NET_RADIUS + BALL_RADIUS)
+		{
+			Vector2 normal = Vector2(p, top).normalise();
+			float perp = normal.dotProduct(v);
+			perp *= perp;
+			float para = v.lengthSQ() - perp;
+			float speed = std::sqrt(perp * 0.7f + para * 0.9f);
+			v = Vector2(v.reflect(normal).normalise().scale(speed));
+			p = top - normal * (NET_RADIUS + BALL_RADIUS);
+			mEvents.push_back({Event::NET, -1, -1, 0});
+		}
+	}
+}
+
+void Match::separateTeammates()
+{
+	// blobs of one team push each other apart sideways, so they can stand next
+	// to each other but never inside each other. A blob held by the wall or the
+	// net doesn't give way, then the other one is pushed back the whole way.
+	const float minDist = 2 * BLOBBY_LOWER_RADIUS - 6;
+	auto clampX = [&](Blob& b) {
+		float lo = b.side == SIDE_LEFT ? LEFT_PLANE : mSet.width / 2 + NET_RADIUS + BLOBBY_LOWER_RADIUS;
+		float hi = b.side == SIDE_LEFT ? mSet.width / 2 - NET_RADIUS - BLOBBY_LOWER_RADIUS : mSet.width;
+		b.pos.x = std::max(lo, std::min(hi, b.pos.x));
+	};
+	for (int i = 0; i < mS.slots; ++i)
+		clampX(mS.blob[i]);
+	for (int i = 0; i < mS.slots; ++i)
+		for (int j = i + 1; j < mS.slots; ++j)
+		{
+			Blob& a = mS.blob[i];
+			Blob& b = mS.blob[j];
+			if (a.side != b.side || std::fabs(a.pos.y - b.pos.y) > BLOBBY_HEIGHT * 0.8f)
+				continue;
+			// two blobs walking towards each other swap places instead of blocking
+			if (a.vel.x * b.vel.x < 0)
+				continue;
+			float dx = b.pos.x - a.pos.x;
+			if (std::fabs(dx) >= minDist)
+				continue;
+			float push = (minDist - std::fabs(dx)) / 2;
+			float dir = dx > 0 || (dx == 0 && i < j) ? 1 : -1;
+			float ax = a.pos.x, bx = b.pos.x;
+			a.pos.x -= dir * push;
+			b.pos.x += dir * push;
+			clampX(a);
+			clampX(b);
+			// whatever one of them could not move, the other moves
+			float lostA = std::fabs((ax - dir * push) - a.pos.x);
+			float lostB = std::fabs((bx + dir * push) - b.pos.x);
+			b.pos.x += dir * lostA;
+			a.pos.x -= dir * lostB;
+			clampX(a);
+			clampX(b);
+		}
+}
+
+bool Match::canServe() const
+{
+	int s = slotOf(mS.servingSide, mS.server[mS.servingSide]);
+	if (s < 0) return false;
+	return mS.blob[s].pos.y >= GROUND_PLANE_HEIGHT && mS.ballVel.y < 1.5f && mS.ballVel.y > -1.5f
+		&& mS.ballPos.y > 430;
+}
+
+void Match::serve()
+{
+	int s = slotOf(mS.servingSide, mS.server[mS.servingSide]);
+	float x = s >= 0 ? homeX(s) : mSet.width / 2;
+	// a two-blob team serves from the back position, whoever's turn it is
+	if (s >= 0 && teamSize(mS.servingSide) == 2)
+		x = mS.servingSide == SIDE_LEFT ? mSet.width * 0.15f : mSet.width * 0.85f;
+	mS.ballPos = Vector2(x, STANDARD_BALL_HEIGHT);
+	mS.ballVel = Vector2(0, 0);
+	mS.ballAngVel = (mS.servingSide == SIDE_RIGHT ? -1 : 1) * STANDARD_BALL_ANGULAR_VELOCITY;
+	mS.ballValid = true;
+	mS.running = false;
+	mS.touches[0] = mS.touches[1] = 0;
+	mS.lastTouch = -1;
+	for (int i = 0; i < mS.slots; ++i)
+		mS.blob[i].squish = 0;
+	mEvents.push_back({Event::SERVE, (int8_t)s, (int8_t)mS.servingSide, 0});
+}
+
+void Match::step(const Input* in)
+{
+	mS.frame++;
+	for (int i = 0; i < mS.slots; ++i)
+	{
+		Input x = mS.winner >= 0 ? Input() : in[i];
+		mS.input[i] = x.bits();
+		handleBlob(i, x);
+		if (mS.blob[i].squish > 0) mS.blob[i].squish--;
+	}
+	if (mS.squishGround > 0) mS.squishGround--;
+
+	if (mS.running)
+	{
+		mS.ballPos += Vector2(0, 0.5f * BALL_GRAVITATION) + mS.ballVel;
+		mS.ballVel.y += BALL_GRAVITATION;
+	}
+
+	if (mS.ballValid)
+		for (int i = 0; i < mS.slots; ++i)
+			hitBall(i);
+
+	ballWorld();
+
+	separateTeammates();
+	for (int i = 0; i < mS.slots; ++i)
+	{
+		Blob& b = mS.blob[i];
+		if (b.side == SIDE_LEFT)
+			b.pos.x = std::max(LEFT_PLANE, std::min(b.pos.x, (mSet.width / 2) - NET_RADIUS - BLOBBY_LOWER_RADIUS));
+		else
+			b.pos.x = std::min(mSet.width, std::max(b.pos.x, (mSet.width / 2) + NET_RADIUS + BLOBBY_LOWER_RADIUS));
+	}
+
+	if (!mS.running)
+		mS.ballRot -= mS.ballAngVel;
+	else
+		mS.ballRot += (mS.ballVel.x > 0 ? 1 : -1) * mS.ballAngVel * (mS.ballVel.length() / 6);
+	if (mS.ballRot <= 0) mS.ballRot += 6.25f;
+	else if (mS.ballRot >= 6.25f) mS.ballRot -= 6.25f;
+
+	if (!mS.ballValid && mS.winner < 0 && canServe())
+		serve();
+}
+
+std::vector<Event> Match::takeEvents()
+{
+	std::vector<Event> e;
+	e.swap(mEvents);
+	return e;
+}
+
+}

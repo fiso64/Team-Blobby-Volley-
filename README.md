@@ -1,0 +1,163 @@
+# Team Blobby Volley
+
+A fork of Blobby Volley 2 1.1 with team games. This repository holds the nightly channel
+("Blobby Nightly", version 2.3): the game clients for Linux, Windows, macOS and Android, and the
+team server.
+
+Blobby Volley 2 is made by the Blobby Volley 2 developers: http://blobbyvolley.de,
+https://github.com/danielknobe/blobbyvolley2, https://sourceforge.net/projects/blobby/.
+The original authors are listed in `AUTHORS`, the original README is `README.original.md`.
+This fork is not made by them and is not supported by them.
+
+## What the fork adds
+
+- Team games: 1 vs 1, 2 vs 1 and 2 vs 2 online on the team server (main menu, TEAM GAME), with
+  bots for any free seat. Teammates stand on the same side; each team has a limited number of touches
+  and in a team of two the same blob may not touch twice in a row. The serve rotates between
+  the blobs of a team. A player who leaves a running game is replaced by a bot.
+- Rollback netcode for team games: the client runs a few frames ahead of the server and
+  simulates again from every server state, so the own blob reacts at once. Classic 1 vs 1
+  online games use client-side prediction instead; both work on the official servers.
+- Game rules: court length 600 to 1400 (standard 800, the view zooms out, long courts get a wide
+  beach background) and touches per side 1 to 10 or no limit. Set in Options, GAME RULES.
+- Serve toss: the serving blob's first touch only throws the ball up and does not count.
+- Dash for the lone blob in 2 vs 1: a short fast move (also in the air), then a cooldown.
+  Own key (default Space or Shift), on touch screens a tap far from the blob.
+- Spectators: join a running team game as a viewer.
+- Chat in team games: Enter opens the line, Tab switches between all and team.
+- Play again: the end screen of a team game opens a new room with the same rules.
+- Saved servers: a direct-connect address that answers is remembered and shown in the server list.
+
+Also from the stable channel: touch controls and a back button on Android, an optional in-game
+update check, a bot mode for the server, and fixes listed in `docs/TECHNICAL.md`.
+
+## Installing a build
+
+The build scripts below make one package per platform:
+
+- Windows: unzip, start `Blobby Volley 2.exe`. It is not code-signed: More info, Run anyway.
+- macOS 11 or newer (Apple Silicon and Intel): unzip, move the app to Applications, right-click
+  it and choose Open on the first start (the app is not notarised).
+- Linux: unpack, run `./blobby-volley-2`; `./install.sh` adds a menu entry.
+- Android 5 or newer: install the APK (allow installing from this source).
+
+Controls on desktop: you (left) arrow keys, second local player (right) A, D, W.
+
+In-game updates are off by default. To turn them on, build with
+`-DBLOBBY_UPDATE_MANIFEST=https://your.host/update.txt` (format in `docs/TECHNICAL.md`); the game
+then offers UPDATE in the main menu when the manifest lists a higher build for its channel.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `src/`, `data/` | Game source and data (Blobby Volley 2 1.1 with the fork's changes) |
+| `src/team/` | Team engine (`TeamMatch`), protocol, rollback client, bots, `teamtest.cpp` |
+| `src/server/TeamLobby.*` | Team rooms, seats, bots, spectators and chat inside `blobby-server` |
+| `src/state/TeamStates.*` | Rules screen, team lobby, room and game screens |
+| `platforms/linux/` | Linux build with the system libraries; packages the game and the team server |
+| `platforms/windows/` | Windows cross build with MinGW-w64 on Linux |
+| `platforms/macos/` | macOS universal app build |
+| `platforms/android/` | Android build and APK packaging without Gradle |
+| `platforms/desktop/` | CMake superbuild used for Windows and macOS (static libraries) |
+| `platforms/fetch-deps.sh` | Downloads SDL2, PhysFS, Lua and TinyXML2, pinned by SHA-256 |
+| `tools/` | Server setup script, server check, network lag proxy, wide background generator |
+| `docs/TECHNICAL.md` | How the netcode, team protocol, rules and updates work |
+
+The top-level `CMakeLists.txt` is the original one and is not used by these builds: the
+Ubuntu source this fork is based on leaves out the bundled Lua and TinyXML2.
+
+The build number and versions are in `src/Global.h` (`BLOBBY_BUILD`, `STABLE_VERSION`,
+`NIGHTLY_VERSION`). A package is the nightly channel when its data folder has `channel.txt`
+containing `nightly`; all build scripts make the nightly package unless `CHANNEL=stable` is set.
+
+## Building
+
+Each script writes its output to `build/<platform>/`.
+
+### Linux (game, server, tests)
+
+Ubuntu or Debian:
+
+    sudo apt install g++ cmake ninja-build libsdl2-dev libphysfs-dev liblua5.3-dev libtinyxml2-dev libboost-dev
+    platforms/linux/build-linux.sh
+
+Results: `build/linux/blobby-volley-2-nightly-linux.tar.gz` (game with its libraries in `lib/`),
+`build/linux/blobby-server-teams.tar.gz` and the binaries `blobby`, `blobby-server` and
+`team-test` in `build/linux/blobby/`.
+
+### Windows
+
+Cross-built on Linux:
+
+    sudo apt install mingw-w64 cmake ninja-build zip curl libboost-dev
+    platforms/windows/build-windows.sh
+
+Result: `build/windows/blobby-volley-2-nightly-windows.zip` (one exe without DLLs, and `data/`).
+
+### macOS
+
+    brew install cmake ninja boost
+    platforms/macos/build-mac.sh
+
+Results: `build/macos/blobby-volley-2-nightly-mac.zip` and `build/macos/blobby-volley-2-mac.zip`
+(stable), universal apps, ad-hoc signed.
+
+### Android
+
+Needs the Android SDK (build-tools 35.0.0, platform android-34, NDK 26.3.11579264), a JDK,
+cmake, ninja, zip and the Boost headers:
+
+    ANDROID_HOME=/path/to/sdk platforms/android/build-android.sh
+
+Result: `build/android/blobby-volley-2-nightly.apk` (arm64-v8a and x86_64).
+
+Without `KEYSTORE` the APK is signed with a debug key made in `build/android/`. To sign with
+your own key, set `KEYSTORE`, `KEYSTORE_PASS` and optionally `KEY_ALIAS`. Android installs an
+update only if it is signed with the same key as the installed app; to replace an APK signed
+with another key, uninstall it first.
+
+### Tests
+
+    build/linux/blobby/team-test                                # engine checks and simulated matches
+    build/linux/blobby/team-test 127.0.0.1 1234 2v2 30          # headless players against a running server
+
+`tools/lagproxy.py` adds delay, jitter and loss between a client and a server.
+
+## Running the team server
+
+`blobby-server` is the original dedicated server with the team lobby added. Classic 1 vs 1
+clients and team clients use the same server and port. Default port: 1234 (UDP).
+
+From a build (`platforms/linux/build-linux.sh` makes `build/linux/blobby-server-teams.tar.gz`):
+
+    mkdir server && cd server
+    tar -xzf blobby-server-teams.tar.gz        # or copy build/linux/blobby/blobby-server
+    ln -s /path/to/Team-Blobby-Volley-/data data
+    ./blobby-teams/blobby-server -n
+
+`-n` keeps the server in the foreground. The server reads its settings (name, port, speed,
+rules) from `data/server.xml`; `-c FILE` uses another config file, `-p` prints messages. While
+it runs it takes the commands `players`, `games`, `status` and `exit` on standard input.
+Open UDP port 1234 in the firewall.
+
+### As a service on Ubuntu
+
+`tools/blobby-setup.sh` sets up the Ubuntu `blobby-server` package as a locked-down systemd
+service. `teams-install` then replaces the server binary with the team server from a
+`blobby-server-teams.tar.gz` (Ubuntu 24.04 x86_64 build) given with `--file`, or downloaded with
+`--url URL --sha256 HASH`:
+
+    sudo bash tools/blobby-setup.sh install --name "My server" [--port 1234] [--max 20] [--domain game.example.org]
+    sudo bash tools/blobby-setup.sh teams-install --file build/linux/blobby-server-teams.tar.gz
+    sudo bash tools/blobby-setup.sh status
+
+`teams-uninstall` goes back to the Ubuntu server. Run `teams-install` again whenever the team
+protocol changes (`PROTOCOL` in `src/team/TeamProtocol.h`): clients and server must match.
+`tools/blobby-check.sh` is a read-only check of a machine before hosting.
+
+## License
+
+GPL-2.0-or-later, like Blobby Volley 2. See `LICENSE` (the same text as the original `COPYING`).
+The game graphics, sounds and bot scripts are from Blobby Volley 2. The wide beach backgrounds
+are generated from the original pictures by `tools/widebg.py`.

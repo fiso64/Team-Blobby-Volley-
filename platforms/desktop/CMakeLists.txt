@@ -1,0 +1,52 @@
+# Desktop superbuild (Windows, macOS): every dependency from source, linked statically,
+# so the result is one executable plus the data folder. Run platforms/fetch-deps.sh first.
+cmake_minimum_required(VERSION 3.13)
+cmake_policy(SET CMP0079 NEW)
+project(BlobbyDesktop C CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(D ${CMAKE_CURRENT_SOURCE_DIR}/../deps)
+set(CMAKE_DISABLE_FIND_PACKAGE_OpenGL ON)
+
+set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+set(SDL_TEST OFF CACHE BOOL "" FORCE)
+set(SDL2_DISABLE_UNINSTALL ON CACHE BOOL "" FORCE)
+add_subdirectory(${D}/SDL2-2.32.10 sdl2)
+if(NOT TARGET SDL2::SDL2)
+  add_library(SDL2::SDL2 ALIAS SDL2-static)
+endif()
+
+set(PHYSFS_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+set(PHYSFS_BUILD_STATIC ON CACHE BOOL "" FORCE)
+set(PHYSFS_BUILD_TEST OFF CACHE BOOL "" FORCE)
+set(PHYSFS_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+set(PHYSFS_TARGETNAME_UNINSTALL "physfs_uninstall" CACHE STRING "" FORCE)
+set(PHYSFS_TARGETNAME_DIST "physfs_dist" CACHE STRING "" FORCE)
+add_subdirectory(${D}/icculus-physfs-eb3383b physfs)
+add_library(PhysFS INTERFACE)
+target_link_libraries(PhysFS INTERFACE physfs-static)
+target_include_directories(PhysFS INTERFACE ${D}/icculus-physfs-eb3383b/src)
+add_library(PhysFS::PhysFS ALIAS PhysFS)
+
+file(GLOB LUA_SRC ${D}/lua-5.3.6/src/*.c)
+list(REMOVE_ITEM LUA_SRC ${D}/lua-5.3.6/src/lua.c ${D}/lua-5.3.6/src/luac.c)
+add_library(lua STATIC ${LUA_SRC})
+target_include_directories(lua PUBLIC ${D}/lua-5.3.6/src)
+if(NOT WIN32)
+  target_compile_definitions(lua PRIVATE LUA_USE_POSIX)
+endif()
+add_library(lua::lua ALIAS lua)
+
+add_library(tinyxml2 STATIC ${D}/tinyxml2-9.0.0/tinyxml2.cpp)
+target_include_directories(tinyxml2 PUBLIC ${D}/tinyxml2-9.0.0)
+add_library(tinyxml2::tinyxml2 ALIAS tinyxml2)
+
+add_library(boost_hdr INTERFACE)
+target_include_directories(boost_hdr SYSTEM INTERFACE ${D}/boost_inc)
+add_library(Boost::boost ALIAS boost_hdr)
+
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../src blobby)
+if(MINGW)
+  # no MinGW runtime DLLs next to the exe
+  target_link_options(blobby PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
