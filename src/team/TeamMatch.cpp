@@ -130,8 +130,9 @@ bool Match::hitBall(int i)
 		return false;
 
 	float intensity = std::min(1.f, Vector2(mS.ballVel, b.vel).length() / 25.f);
-	const float speed = BALL_COLLISION_VELOCITY * (mSet.dashBoost && mS.running && dashHit(b.dash) ? DASH_HIT_BOOST : 1.f);
-	mS.ballVel = (-Vector2(mS.ballPos, c)).normalise().scale(speed);
+	// a dash hit (Dash.h): towards the dash direction, and faster with the room flag
+	const float speed = BALL_COLLISION_VELOCITY * (mSet.dashBoost && dashHit(b.dash) ? DASH_HIT_BOOST : 1.f);
+	mS.ballVel = dashHitDirection(b.dash, (-Vector2(mS.ballPos, c)).normalise()).scale(speed);
 	mS.ballPos += mS.ballVel;
 	if (mS.ballValid)
 		onHit(i, intensity);

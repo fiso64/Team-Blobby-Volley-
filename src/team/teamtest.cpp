@@ -198,7 +198,8 @@ static void engineChecks()
 	// dash hit: a hit during or just after a dash sends the ball DASH_HIT_BOOST times as fast,
 	// but not the serve toss
 	{
-		auto hitSpeed = [](bool afterDash, bool running, bool boostOn = true) {
+		// the ball just touching the top of the head of the left blob, just after a dash (dx, dy)
+		auto hit = [](bool afterDash, bool running, bool boostOn = true, int dx = 0, int dy = 0) {
 			Settings set; set.dashBoost = boostOn;
 			Match m({SIDE_LEFT, SIDE_RIGHT}, set);
 			State st = m.state();
@@ -207,20 +208,29 @@ static void engineChecks()
 			Blob& b = st.blob[0];
 			b.dash = Dash();   // just after a dash: within the grace frames, the blob stands still
 			b.dash.age = afterDash ? DASH_FRAMES + 1 : 255;
+			b.dash.dx = dx; b.dash.dy = dy;
 			b.squish = 0;
-			// the ball just touching the top of the head
 			st.ballPos = Vector2(b.pos.x + 5, b.pos.y - BLOBBY_UPPER_SPHERE - (BALL_RADIUS + BLOBBY_UPPER_RADIUS) + 2);
 			st.ballVel = Vector2(0, 0);
 			m.setState(st);
 			Input none[2];
 			m.step(none);
-			return m.state().ballVel.length();
+			return m.state().ballVel;
 		};
-		const float plain = hitSpeed(false, true), boosted = hitSpeed(true, true), toss = hitSpeed(true, false);
-		std::printf("dash hit: plain %.2f, after a dash %.2f, serve toss after a dash %.2f\n", plain, boosted, toss);
+		const float plain = hit(false, true).length(), boosted = hit(true, true, true, 1, 0).length();
+		const float serve = hit(true, false, true, 1, 0).length();
+		std::printf("dash hit: plain %.2f, after a dash %.2f, serve after a dash %.2f\n", plain, boosted, serve);
 		CHECK(plain > 1 && std::fabs(boosted / plain - DASH_HIT_BOOST) < 0.05f, "dash hit: the ball is faster");
-		CHECK(std::fabs(toss - plain) < 0.05f * plain, "dash hit: the serve toss is not faster");
-		CHECK(std::fabs(hitSpeed(true, true, false) - plain) < 0.05f * plain, "dash hit: not faster with the room flag off");
+		CHECK(std::fabs(serve / plain - DASH_HIT_BOOST) < 0.05f, "dash hit: the serve is faster too");
+		CHECK(std::fabs(hit(true, true, false, 1, 0).length() - plain) < 0.05f * plain, "dash hit: not faster with the room flag off");
+		// the direction: a ball on top goes nearly straight up; a dash tilts it halfway towards the dash
+		auto angle = [](Vector2 v) { return std::atan2(v.x, -v.y) * 180.f / 3.14159265f; };   // degrees right of straight up
+		const float up = angle(hit(false, true)), side = angle(hit(true, true, true, 1, 0)),
+			diag = angle(hit(true, true, true, 1, -1)), back = angle(hit(true, true, true, -1, 0));
+		std::printf("dash hit direction (degrees right of up): no dash %.0f, sideways dash right %.0f, diagonal up right %.0f, left %.0f\n",
+			up, side, diag, back);
+		CHECK(std::fabs(side - (up + 90) / 2) < 3 && std::fabs(diag - (up + 45) / 2) < 3 && std::fabs(back - (up - 90) / 2) < 3,
+			"dash hit: the ball goes halfway towards the dash direction");
 	}
 	// 0) serve toss: the server may throw the ball up and hit it again; a third touch
 	//    in a row is a double touch (2v2), and the toss does not use up a touch

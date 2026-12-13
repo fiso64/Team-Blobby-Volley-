@@ -156,6 +156,10 @@ Dash cooldown (team protocol 10): DASH DELAY became DASH COOLDOWN: LONG 75 frame
 (`DELAY_BALL`, value 2, which was NONE): `dashStep` gets whether the ball is on the blob's side; the ball coming
 over recharges `Dash::charged`, a dash takes the charge, and there is no dash while the ball is on the other side.
 The network state sends the dash in 4 bytes per blob (charged, ballWasHere).
+Dash hits (team protocol 11): the boost now applies to the serve too (it was left out while the rally was not
+running, which made every first touch plain), and every dash hit goes halfway between the hit's own direction
+(contact point to ball centre) and the dash direction (`dashHitDirection`), so a diagonal dash serve flies
+diagonally. The tilt comes with every dash hit; FAST DASH HITS only switches the speed.
 Build 23: CPU strength levels (`state/BotLevels.h`): BEGINNER 40, EASY 24, MEDIUM 15, HARD 7, EXPERT 0, stored as
 the reaction delay in `left/right_script_strength` (the original slider went to 25). The options screen labels its
 columns (you / opponent, name, played by, CPU strength only for a CPU); the rules screen before a local match sets

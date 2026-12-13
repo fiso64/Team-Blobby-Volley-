@@ -34,7 +34,8 @@ This fork is not made by them and is not supported by them.
   DIRECTIONS SIDEWAYS or ALL WAYS (also up with jump, down and diagonally), DASH COOLDOWN LONG
   (1 s), SHORT (1/3 s) or ONCE PER BALL (one dash while the ball is on your side, again after it
   has been over the net; none while it is on the other side), and FAST DASH HITS (on by default: a hit during a dash,
-  or right after it, sends the ball 1.25 times as fast; not the serve toss).
+  or right after it, sends the ball 1.25 times as fast, the serve too). A dash hit also sends the
+  ball halfway towards the dash direction.
 - Spectators: join a running team game as a viewer.
 - Chat in team games: Enter opens the line, Tab switches between all and team.
 - Play again: the end screen of a team game opens a new room with the same rules.

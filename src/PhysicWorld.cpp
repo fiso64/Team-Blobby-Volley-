@@ -218,7 +218,7 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input)
 	blobbyAnimationStep(player);
 }
 
-bool PhysicWorld::handleBlobbyBallCollision(PlayerSide player, bool running)
+bool PhysicWorld::handleBlobbyBallCollision(PlayerSide player)
 {
 	Vector2 collision_center = mBlobPosition[player];
 	// check for impact
@@ -241,9 +241,9 @@ bool PhysicWorld::handleBlobbyBallCollision(PlayerSide player, bool running)
 
 	// set ball velocity
 	mBallVelocity = -Vector2( mBallPosition, collision_center);
-	mBallVelocity = mBallVelocity.normalise();
-	// a hit during or just after a dash is faster (team::dashHit, as in team games)
-	const bool boost = running && MatchSettings::dashBoost() && team::dashHit(mDash[player]);
+	// a dash hit (team/Dash.h, as in team games): towards the dash direction, faster with the setting
+	mBallVelocity = team::dashHitDirection(mDash[player], mBallVelocity.normalise());
+	const bool boost = MatchSettings::dashBoost() && team::dashHit(mDash[player]);
 	mBallVelocity = mBallVelocity.scale(BALL_COLLISION_VELOCITY * (boost ? team::DASH_HIT_BOOST : 1.f));
 	mBallPosition += mBallVelocity;
 
@@ -275,8 +275,8 @@ void PhysicWorld::step(const PlayerInput& leftInput, const PlayerInput& rightInp
 	// Collision detection
 	if(isBallValid)
 	{
-		handleBlobbyBallCollision(LEFT_PLAYER, isGameRunning);
-		handleBlobbyBallCollision(RIGHT_PLAYER, isGameRunning);
+		handleBlobbyBallCollision(LEFT_PLAYER);
+		handleBlobbyBallCollision(RIGHT_PLAYER);
 	}
 
 	handleBallWorldCollisions();

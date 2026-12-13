@@ -39,8 +39,9 @@ inline int dashDelayFrames(int delay)
 	return delay == DELAY_BALL ? DASH_FRAMES : delay == DELAY_SHORT ? 25 : 75;
 }
 
-// a hit during a dash, or up to DASH_HIT_GRACE frames after it, sends the ball
-// DASH_HIT_BOOST times as fast (if the room or config.xml asks for it; not the serve toss)
+// a hit during a dash, or up to DASH_HIT_GRACE frames after it, sends the ball halfway
+// towards the dash direction (dashHitDirection) and, if the room or config.xml asks for it,
+// DASH_HIT_BOOST times as fast; the serve too
 const float DASH_HIT_BOOST = 1.25f;
 const int DASH_HIT_GRACE = 6;
 
@@ -136,6 +137,19 @@ inline Vector2 dashMove(Dash& d, Vector2& vel, float speedX)
 inline bool dashHit(const Dash& d)
 {
 	return d.running() || d.age < DASH_FRAMES + DASH_HIT_GRACE;
+}
+
+/// the direction of a hit (dir: unit vector from the contact point to the ball): during or
+/// just after a dash, halfway between it and the dash direction, so a dash pushes the ball
+/// its way
+inline Vector2 dashHitDirection(const Dash& d, Vector2 dir)
+{
+	if (!dashHit(d) || (d.dx == 0 && d.dy == 0))
+		return dir;
+	Vector2 sum = dir + Vector2((float)d.dx, (float)d.dy).normalise();
+	if (sum.length() < 0.1f)   // straight against the dash: keep the hit's own direction
+		return dir;
+	return sum.normalise();
 }
 
 }
