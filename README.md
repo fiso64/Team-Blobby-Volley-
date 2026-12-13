@@ -48,6 +48,11 @@ The build scripts below make one package per platform:
 - Linux: unpack, run `./blobby-volley-2`; `./install.sh` adds a menu entry.
 - Android 5 or newer: install the APK (allow installing from this source).
 
+Options: the left column is you (your name is also your online name), the right column the
+opponent of a local game. Each is played by a human or a CPU script; a CPU has a strength from
+BEGINNER to EXPERT. Before each local match, OPPONENT switches between a CPU (with its strength)
+and a second player on the same device.
+
 Controls on desktop: you (left) arrow keys, second local player (right) A, D, W. MOVE on the
 rules screen (before a local match, or Options, GAME RULES) switches you to A, D, W and the
 second player to the arrow keys.

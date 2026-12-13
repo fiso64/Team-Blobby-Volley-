@@ -21,6 +21,7 @@
 #include "state/OptionsState.h"
 #include "state/LocalGameState.h"
 #include "state/LobbyStates.h"
+#include "state/BotLevels.h"
 #include "state/NetworkSearchState.h"
 #include "NetworkMessage.h"
 #include <cstring>
@@ -221,6 +222,8 @@ RulesState::RulesState(bool startGame) : mStartGame(startGame)
 		// before a local game: it is a 1 vs 1
 		mEditor.previewMode = (int)team::Mode::ONE_VS_ONE;
 		mEditor.showModes = false;
+		mOpponentCpu = !c.getBool("right_player_human");
+		mCpuLevel = botlevel::fromDelay(c.getInteger("right_script_strength"));
 	}
 }
 
@@ -239,7 +242,19 @@ void RulesState::step_impl()
 		mEditor.dash = true;
 	}
 	mEditor.draw(imgui, 70, false);
-	imgui.doText(GEN_ID, Vector2(40, 470), mStartGame ? "local 1 vs 1, saved for the next match" : "used for local games and new team rooms", TF_SMALL_FONT);
+	if (mStartGame)
+	{
+		// the opponent: a CPU with a strength, or a second player on this device
+		if (imgui.doButton(GEN_ID, Vector2(40, 462), mOpponentCpu ? "OPPONENT: CPU" : "OPPONENT: PLAYER 2", TF_SMALL_FONT))
+			mOpponentCpu = !mOpponentCpu;
+		if (mOpponentCpu)
+		{
+			imgui.doSlider(GEN_ID, Vector2(330, 458), 200, mCpuLevel, 0, botlevel::COUNT - 1);
+			imgui.doText(GEN_ID, Vector2(550, 462), botlevel::NAME[mCpuLevel], TF_SMALL_FONT);
+		}
+	}
+	else
+		imgui.doText(GEN_ID, Vector2(40, 470), "used for local games and new team rooms", TF_SMALL_FONT);
 
 	// own dash key (the lone blob of a 2 vs 1)
 	if (mWaitDashKey)
@@ -282,6 +297,16 @@ void RulesState::step_impl()
 		UserConfig c;
 		c.loadFile("config.xml");
 		c.setString("dash_key", mDashKey);
+		if (mStartGame)
+		{
+			c.setBool("right_player_human", !mOpponentCpu);
+			if (mOpponentCpu)
+			{
+				c.setInteger("right_script_strength", botlevel::DELAY[mCpuLevel]);
+				if (c.getString("right_script_name").empty())
+					c.setString("right_script_name", "reduced");
+			}
+		}
 		c.saveFile("config.xml");
 		if (mStartGame)
 		{

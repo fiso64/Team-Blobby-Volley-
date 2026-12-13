@@ -225,7 +225,8 @@ PlayerInputAbs ScriptedInputSource::getNextInput()
 		// it really is. This will result in it standing further to the net in reality, and being
 		// less likely to play aggressive.
 		std::uniform_int_distribution<int> dice{0, 100};
-		if( dice(mRandom) < (mDifficulty - 15) * 8 && mSide == LEFT_PLAYER ) {
+		// (the state is swapped for a right bot, so this works on both sides)
+		if( dice(mRandom) < (mDifficulty - 15) * 8 ) {
 			std::uniform_real_distribution<float> error_dist{0.f, BALL_RADIUS};
 			mBlobPosError = -error_dist( mRandom );
 		} else {

@@ -103,6 +103,11 @@ so the dash never worked in local games (every rule file defines `HandleInput`);
 keys follow the movement keys (the side whose left key is `a` gets S / Left Shift, the other Down / Right Shift; the
 left blob also Space). MOVE on the rules screen swaps the keyboard keys of player 1 and 2 in inputconfig.xml.
 Team games take Down, S, Space and both Shifts by default.
+Build 23: CPU strength levels (`state/BotLevels.h`): BEGINNER 40, EASY 24, MEDIUM 15, HARD 7, EXPERT 0, stored as
+the reaction delay in `left/right_script_strength` (the original slider went to 25). The options screen labels its
+columns (you / opponent, name, played by, CPU strength only for a CPU); the rules screen before a local match sets
+`right_player_human` and the right CPU's strength. `ScriptedInputSource`: the blob position error of weak bots now
+applies on both sides (it was limited to a left bot, although the state is swapped for a right bot).
 Spectators (build 18): `TM_WATCH` joins a running room as a viewer (start packet with seat 255, server states
 as they come, no prediction); `TM_CHAT` (60 characters) goes to everyone in the room and is shown on the sand strip
 under the court; writing only on desktop (Enter). Team protocol 4, so the server needs `teams-install` again.

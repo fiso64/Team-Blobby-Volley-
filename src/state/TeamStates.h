@@ -45,6 +45,8 @@ public:
 private:
 	RulesEditor mEditor;
 	bool mStartGame = false;
+	bool mOpponentCpu = true;   // before a local game: the right blob is a CPU or player 2
+	int mCpuLevel = 2;          // botlevel index
 	std::string mDashKey;       // key name, empty = Space or Shift
 	bool mWaitDashKey = false;
 };

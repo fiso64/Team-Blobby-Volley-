@@ -44,6 +44,7 @@ private:
 
 	UserConfig mOptionConfig;
 	std::vector<std::string> mScriptNames;
+	std::vector<std::string> mShownNames;   // "HUMAN", "CPU: <script>"
 	unsigned mPlayerOptions[MAX_PLAYERS];
 	std::string mPlayerName[MAX_PLAYERS];
 	unsigned mPlayerNamePosition[MAX_PLAYERS];

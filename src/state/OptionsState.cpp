@@ -20,6 +20,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 
 /* header include */
 #include "OptionsState.h"
+#include "BotLevels.h"
 
 /* includes */
 #include <sstream>
@@ -62,6 +63,9 @@ void OptionState::init()
 		if (mScriptNames[i] == rightScript)
 			mPlayerOptions[RIGHT_PLAYER] = i;
 	}
+
+	for (const auto& n : mScriptNames)
+		mShownNames.push_back(mShownNames.empty() ? std::string("HUMAN") : "CPU: " + n);
 
 	if (mOptionConfig.getBool("left_player_human"))
 		mPlayerOptions[LEFT_PLAYER] = 0;
@@ -107,34 +111,32 @@ void OptionState::save()
 
 void OptionState::step_impl()
 {
-	const int MAX_BOT_DELAY = 25;		// 25 frames = 0.33s (gamespeed: normal)
-
 	IMGUI& imgui = getIMGUI();
 	imgui.doCursor();
 	imgui.doImage(GEN_ID, Vector2(400.0, 300.0), "background");
 	imgui.doOverlay(GEN_ID, Vector2(0.0, 0.0), Vector2(800.0, 600.0));
 
-	imgui.doEditbox(GEN_ID, Vector2(5.0, 10.0), 15, mPlayerName[LEFT_PLAYER], mPlayerNamePosition[LEFT_PLAYER]);
-	imgui.doEditbox(GEN_ID, Vector2(425.0, 10.0), 15, mPlayerName[RIGHT_PLAYER], mPlayerNamePosition[RIGHT_PLAYER]);
-
-	imgui.doSelectbox(GEN_ID, Vector2(5.0, 50.0), Vector2(375.0, 300.0), mScriptNames, mPlayerOptions[LEFT_PLAYER]);
-	imgui.doSelectbox(GEN_ID, Vector2(425.0, 50.0), Vector2(795.0, 300.0), mScriptNames, mPlayerOptions[RIGHT_PLAYER]);
-
-	imgui.doText(GEN_ID, Vector2(400, 310.0), TextManager::OP_DIFFICULTY, TF_ALIGN_CENTER );
-
-	float f = 1.f - (float)mBotStrength[0] / MAX_BOT_DELAY;
-	imgui.doScrollbar(GEN_ID, Vector2(15.0, 350.0), f);
-	mBotStrength[0] = static_cast<unsigned int> ((1.f-f) * MAX_BOT_DELAY + 0.5f);
-	imgui.doText(GEN_ID, Vector2(235.0, 350.0), f > 0.66 ? TextManager::OP_STRONG :
-											 	(f > 0.33 ? TextManager::OP_MEDIUM:
-												TextManager::OP_WEAK));
-
-	f = 1.f - (float)mBotStrength[1] / MAX_BOT_DELAY;
-	imgui.doScrollbar(GEN_ID, Vector2(440.0, 350.0), f);
-	mBotStrength[1] = static_cast<unsigned int> ((1.f - f) * MAX_BOT_DELAY + 0.5f);
-	imgui.doText(GEN_ID, Vector2(660.0, 350.0), f > 0.66 ? TextManager::OP_STRONG :
-											 	(f > 0.33 ? TextManager::OP_MEDIUM:
-												TextManager::OP_WEAK));
+	// two columns: the left blob (you) and the right blob (the opponent in a local game).
+	// Each is played by a human or by a CPU script; a CPU has a strength.
+	const char* title[MAX_PLAYERS] = { "YOU (LEFT)", "OPPONENT (RIGHT)" };
+	const char* nameLabel[MAX_PLAYERS] = { "YOUR NAME (ALSO ONLINE)", "NAME OF PLAYER 2" };
+	for (int s = 0; s < MAX_PLAYERS; ++s)
+	{
+		const float x = s == LEFT_PLAYER ? 5.f : 425.f;
+		imgui.doText(GEN_ID, Vector2(x, 4.0), title[s]);
+		imgui.doText(GEN_ID, Vector2(x, 38.0), nameLabel[s], TF_SMALL_FONT);
+		imgui.doEditbox(GEN_ID, Vector2(x, 54.0), 15, mPlayerName[s], mPlayerNamePosition[s]);
+		imgui.doText(GEN_ID, Vector2(x, 98.0), "PLAYED BY", TF_SMALL_FONT);
+		imgui.doSelectbox(GEN_ID, Vector2(x, 114.0), Vector2(x + 370.f, 300.0), mShownNames, mPlayerOptions[s], TF_SMALL_FONT);
+		if (mPlayerOptions[s] != 0)
+		{
+			imgui.doText(GEN_ID, Vector2(x, 312.0), "CPU STRENGTH", TF_SMALL_FONT);
+			int level = botlevel::fromDelay((int)mBotStrength[s]);
+			if (imgui.doSlider(GEN_ID, Vector2(x + 10.f, 344.0), 200, level, 0, botlevel::COUNT - 1))
+				mBotStrength[s] = botlevel::DELAY[level];
+			imgui.doText(GEN_ID, Vector2(x + 225.f, 340.0), botlevel::NAME[level], TF_SMALL_FONT);
+		}
+	}
 
 	if (imgui.doButton(GEN_ID, Vector2(40.0, 390.0), TextManager::OP_INPUT_OP))
 	{
