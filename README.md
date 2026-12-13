@@ -23,7 +23,8 @@ This fork is not made by them and is not supported by them.
   shows the rules first), in Options, GAME RULES, and for each new room on the team server.
 - One room list for every game: ONLINE GAME or LAN GAME, pick a server, then its rooms
   (1 vs 1, 2 vs 1, 2 vs 2). Whoever makes a room sets its court length, touches and dash.
-  A server without team games opens its classic 1 vs 1 lobby (standard rules) instead.
+  CLASSIC 1 VS 1 opens the server's classic lobby (standard rules), where older versions play;
+  a server without team games opens it directly.
   ADD SERVER enters an address, which is remembered.
 - Serve toss: the serving blob's first touch only throws the ball up and does not count.
 - Dash: a short fast move (also in the air), then a cooldown, with a trail. For the lone blob in

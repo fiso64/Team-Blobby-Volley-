@@ -571,8 +571,13 @@ void TeamOnlineState::lobby()
 		mEditor.load();
 		mEditor.previewMode = mCreateMode;
 	}
-	// 1 vs 1 is a room here too (rules chosen in NEW ROOM); the classic lobby
-	// opens only for a server without team games
+	// the classic 1 vs 1 lobby of this server: standard rules, for players of
+	// older versions (they do not see the rooms)
+	if (imgui.doButton(GEN_ID, Vector2(40, 530), "CLASSIC 1 VS 1"))
+	{
+		openClassicLobby();
+		return;
+	}
 	if (imgui.doButton(GEN_ID, Vector2(480, 530), TextManager::LBL_CANCEL))
 		backToServerList();
 }
