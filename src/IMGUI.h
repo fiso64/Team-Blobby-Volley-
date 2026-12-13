@@ -107,6 +107,8 @@ class IMGUI : public ObjectCounter<IMGUI>
 		bool mUsingCursor;
 		Vector2 mLastMouse;
 		bool mMouseMoved = false;
+		bool mMouseOverButton = false;   // the mouse is over a button in this frame
+		int mHoverSelected = -1;   // the button the mouse selected by hovering it (-1: none)
 		bool mNightlyUI = false;
 		bool mEditboxSeen = false;   // an edit box was drawn since the last begin()
 

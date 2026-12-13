@@ -110,6 +110,7 @@ void IMGUI::begin()
 		mMouseMoved = (m - mLastMouse).length() > 0.5f;
 		mLastMouse = m;
 	}
+	mMouseOverButton = false;
 
 	if (mInputManager->up())
 		mLastKeyAction = KeyAction::UP;
@@ -129,11 +130,23 @@ void IMGUI::begin()
 	if (mInputManager->exit())
 		mLastKeyAction = KeyAction::BACK;
 
+	// the keyboard takes over the selection
+	if (mLastKeyAction != KeyAction::NONE)
+		mHoverSelected = -1;
+
 	mIdCounter = 0;
 }
 
 void IMGUI::end(RenderManager& renderer)
 {
+	// a selection made by hovering goes away once the mouse leaves the buttons
+	if (mNightlyUI && mHoverSelected != -1 && mMouseMoved && !mMouseOverButton)
+	{
+		if (mActiveButton == mHoverSelected)
+			mActiveButton = -1;
+		mHoverSelected = -1;
+	}
+
 	int FontSize;
 	while (!mQueue->empty())
 	{
@@ -439,9 +452,11 @@ bool IMGUI::doButton(int id, const Vector2& position, const std::string& text, u
 		{
 			if (mNightlyUI)
 			{
+				mMouseOverButton = true;
 				if (mMouseMoved || mInputManager->click())
 				{
 					mActiveButton = id;
+					mHoverSelected = id;
 					obj.flags = obj.flags | TF_HIGHLIGHT | TF_SELECTED;
 				}
 			}
