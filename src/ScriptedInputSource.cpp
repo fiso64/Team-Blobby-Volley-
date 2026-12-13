@@ -31,6 +31,8 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "DuelMatch.h"
 #include "DuelMatchState.h"
 #include "GameConstants.h"
+#include "MatchSettings.h"
+#include <cmath>
 
 /* implementation */
 
@@ -83,6 +85,28 @@ PlayerInputAbs ScriptedInputSource::getNextInput()
 	DuelMatchState state = mMatch->getState();
 	if(mSide == RIGHT_PLAYER) {
 		state.swapSides();
+	}
+
+	// own serve on a long or short court: the ball waits at a quarter of the court, but the
+	// bot scripts serve from fixed spots made for the standard court (ball at 200). Shift the
+	// bot's view so the ball is where the script expects it; the script only compares its
+	// own position with these numbers, so its moves still line up with the ball.
+	// (no serving player yet at the start of a match: the side the ball waits on, as in bot_api.lua)
+	const PlayerSide serveSide = state.logicState.servingPlayer != NO_PLAYER ? state.logicState.servingPlayer :
+		state.worldState.ballPosition.x < MatchSettings::net() ? LEFT_PLAYER : RIGHT_PLAYER;
+	if (!state.logicState.isGameRunning && serveSide == LEFT_PLAYER &&
+		MatchSettings::courtWidth() != MatchSettings::DEFAULT_WIDTH)
+	{
+		// The ball moves by exactly (800 - width) / 4: some scripts (Union) wait for it at exactly
+		// x = 200. The blobs move by that rounded to whole steps from the net, as on the standard
+		// court: some scripts (hyp014) line up on that step grid at the net. The difference is
+		// at most half a step (2.25), less than the bots' own deliberate errors.
+		const float ballShift = (MatchSettings::DEFAULT_WIDTH - MatchSettings::courtWidth()) / 4;
+		const float netShift = MatchSettings::DEFAULT_WIDTH / 2 - MatchSettings::net();
+		const float blobShift = netShift + BLOBBY_SPEED * std::round((ballShift - netShift) / BLOBBY_SPEED);
+		state.worldState.ballPosition.x += ballShift;
+		state.worldState.blobPosition[LEFT_PLAYER].x += blobShift;
+		state.worldState.blobPosition[RIGHT_PLAYER].x += blobShift;
 	}
 
 	// if the ball is on the bots side, decrease the error timers more quickly.

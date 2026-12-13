@@ -35,6 +35,8 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "DuelMatch.h"
 #include "replays/ReplayRecorder.h"
 #include "FileWrite.h"
+#include "MatchSettings.h"
+#include "GameLogic.h"
 
 /* implementation */
 
@@ -52,9 +54,14 @@ void present(const DuelResult& result);
 int main(int argc, char* argv[])
 {
 	if(argc < 3) {
-		std::cerr << "Usage: " << argv[0] << " [LEFT] [RIGHT]\n";
+		std::cerr << "Usage: " << argv[0] << " LEFT RIGHT [COURT_WIDTH] [toss]\n"
+		          << "  COURT_WIDTH: 600 to 1400 (default 800); toss: the nightly serve toss\n";
 		return EXIT_FAILURE;
 	}
+	if (argc > 3)
+		MatchSettings::setCourtWidth(std::atof(argv[3]));
+	if (argc > 4 && std::string(argv[4]) == "toss")
+		IGameLogic::serveToss = true;
 
 	std::string left_bot = argv[1];
 	std::string right_bot = argv[2];
@@ -87,8 +94,8 @@ DuelResult duel(std::string left, std::string right, bool verbose) {
 	DuelMatch match{false, "default.lua"};
 	auto leftInput = std::make_shared<ScriptedInputSource>("scripts/" + left, LEFT_PLAYER, 0, &match);
 	auto rightInput = std::make_shared<ScriptedInputSource>("scripts/" + right, RIGHT_PLAYER, 0, &match);
-	leftInput->setWaitTime(5);
-	rightInput->setWaitTime(5);
+	leftInput->setWaitTime(0);
+	rightInput->setWaitTime(0);
 
 	match.setPlayers(PlayerIdentity{}, PlayerIdentity{});
 	match.setInputSources(leftInput, rightInput);
@@ -99,12 +106,49 @@ DuelResult duel(std::string left, std::string right, bool verbose) {
 	recorder.setPlayerNames(left, right);
 
 	int timer = 0;
+	// serves: how many, how many got over the net, how many hung (no touch for 20 s)
+	int serves[2] = {0, 0}, over[2] = {0, 0}, stuck[2] = {0, 0};
+	bool wasRunning = false, crossed = false;
+	int waiting = 0;
+	PlayerSide server = NO_PLAYER;
 
 	while (match.winningPlayer() == NO_PLAYER)
 	{
 		++timer;
 		recorder.record(match.getState());
 		match.step();
+		{
+			const auto st = match.getState().logicState;
+			const float bx = match.getBallPosition().x;
+			if (!st.isGameRunning)
+			{
+				if (wasRunning || server == NO_PLAYER)
+				{
+					server = st.servingPlayer != NO_PLAYER ? st.servingPlayer :
+						bx < MatchSettings::net() ? LEFT_PLAYER : RIGHT_PLAYER;
+					waiting = 0;
+					crossed = false;
+				}
+				if (++waiting == 75 * 20 && server != NO_PLAYER)
+				{
+					stuck[server]++;
+					std::cout << "serve of " << (server == LEFT_PLAYER ? "left" : "right") << " hangs at "
+					          << match.getScore(LEFT_PLAYER) << " - " << match.getScore(RIGHT_PLAYER) << "\n";
+					break;
+				}
+			}
+			else
+			{
+				if (!wasRunning && server != NO_PLAYER)
+					serves[server]++;
+				if (server != NO_PLAYER && !crossed && (server == LEFT_PLAYER ? bx > MatchSettings::net() : bx < MatchSettings::net()))
+				{
+					crossed = true;
+					over[server]++;
+				}
+			}
+			wasRunning = st.isGameRunning;
+		}
 		if(verbose && timer % 10000 == 0) {
 			std::cout << timer / 1000 << "k steps: ";
 			std::cout << match.getScore(LEFT_PLAYER) << " - " << match.getScore(RIGHT_PLAYER) << "\n";
@@ -115,6 +159,11 @@ DuelResult duel(std::string left, std::string right, bool verbose) {
 			break;
 		}
 	}
+
+	if (verbose)
+		for (int s = 0; s < 2; ++s)
+			std::cout << (s == 0 ? "left" : "right") << " serves: " << serves[s] << ", over the net: " << over[s]
+			          << ", hung: " << stuck[s] << "\n";
 
 	recorder.record( match.getState() );
 	recorder.finalize( match.getScore(LEFT_PLAYER), match.getScore(RIGHT_PLAYER) );

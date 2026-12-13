@@ -113,6 +113,13 @@ MOVE left the rules screen: SWAP KEYS in the input options (both players on the 
 keys of the two players. The rule script (config.xml `rules`) moved from the misc options to the rules screen
 (RULE SET, arrows or a click on the name; RESET picks default). The rules screen uses the normal font only;
 the preview has one size (150 high) on both screens.
+Bot serve on long and short courts: the serve ball waits at a quarter of the court, but the bot scripts
+serve from fixed spots made for 800 (ball at 200), so on any other length a bot's serve hung (it jumped in
+place far from the ball). `ScriptedInputSource` shifts the bot's view during its own serve: the ball by exactly
+(800 - width) / 4 (Union waits for x == 200), the blobs by that rounded to whole steps from the net (hyp014
+lines up on the 4.5 step grid at the net). `botbench LEFT RIGHT [WIDTH] [toss]` counts serves, serves over
+the net and hung serves; every bot serves on 600, 1000 and 1400, except hyp014 on 600 (it never reaches the
+net there). On 1400 some serves fall short of the net.
 Build 23: CPU strength levels (`state/BotLevels.h`): BEGINNER 40, EASY 24, MEDIUM 15, HARD 7, EXPERT 0, stored as
 the reaction delay in `left/right_script_strength` (the original slider went to 25). The options screen labels its
 columns (you / opponent, name, played by, CPU strength only for a CPU); the rules screen before a local match sets
