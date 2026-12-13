@@ -24,6 +24,10 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 /* other includes */
 #include "InputManager.h"
 
+#include <cstdio>
+#include <cstdlib>
+#include <SDL.h>
+
 // ********************************************************************************************************
 // 		Interface Definition
 // ********************************************************************************************************
@@ -38,6 +42,8 @@ class KeyboardInputDevice : public InputDevice
 		SDL_Keycode mRightKey;
 		SDL_Keycode mJumpKey;
 		SDL_Keycode mDashKey;
+		bool mDashWasDown = false;   // for the BLOBBY_DEBUG_DASH log
+		SDL_Keymod mModsWere = KMOD_NONE;
 	public:
 		~KeyboardInputDevice() override = default;
 		KeyboardInputDevice(InputManager* inputMgr, SDL_Keycode leftKey, SDL_Keycode rightKey, SDL_Keycode jumpKey, SDL_Keycode dashKey);
@@ -64,6 +70,10 @@ std::unique_ptr<InputDevice> createKeyboardInput(InputManager* inputMgr, SDL_Key
 KeyboardInputDevice::KeyboardInputDevice(InputManager* inputMgr, SDL_Keycode leftKey, SDL_Keycode rightKey, SDL_Keycode jumpKey, SDL_Keycode dashKey)
 	: InputDevice(inputMgr), mLeftKey(leftKey), mRightKey(rightKey), mJumpKey(jumpKey), mDashKey(dashKey)
 {
+	if (std::getenv("BLOBBY_DEBUG_DASH"))
+		std::fprintf(stderr, "dash: keyboard device, dash key %s = keycode %d = scancode %d (%s), video driver %s\n",
+		             SDL_GetKeyName(dashKey), (int)dashKey, (int)SDL_GetScancodeFromKey(dashKey),
+		             SDL_GetScancodeName(SDL_GetScancodeFromKey(dashKey)), SDL_GetCurrentVideoDriver());
 }
 
 PlayerInputAbs KeyboardInputDevice::transferInput()
@@ -72,6 +82,21 @@ PlayerInputAbs KeyboardInputDevice::transferInput()
 		    mInputManager->isKeyPressed(mRightKey),
 		    mInputManager->isKeyPressed(mJumpKey)};
 	in.setDash(mDashKey != SDLK_UNKNOWN && mInputManager->isKeyPressed(mDashKey));
+	// BLOBBY_DEBUG_DASH=1: log the dash key going down and up, with the direction keys
+	static const bool debugDash = std::getenv("BLOBBY_DEBUG_DASH") != nullptr;
+	if (debugDash && SDL_GetModState() != mModsWere)
+	{
+		// the modifier keys as SDL reports them, independent of the keyboard state array
+		mModsWere = SDL_GetModState();
+		std::fprintf(stderr, "dash: modifiers now 0x%x (left shift %d, right shift %d)\n", (unsigned)mModsWere,
+		             (mModsWere & KMOD_LSHIFT) ? 1 : 0, (mModsWere & KMOD_RSHIFT) ? 1 : 0);
+	}
+	if (debugDash && in.wantsDash() != mDashWasDown)
+	{
+		mDashWasDown = in.wantsDash();
+		std::fprintf(stderr, "dash: key %s %s, left %d right %d (ticks %u)\n", SDL_GetKeyName(mDashKey),
+		             mDashWasDown ? "down" : "up", (int)in.wantsLeft(), (int)in.wantsRight(), SDL_GetTicks());
+	}
 	return in;
 }
 

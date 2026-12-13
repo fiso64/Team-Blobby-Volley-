@@ -24,6 +24,8 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 /* includes */
 #include <algorithm>
 #include <utility>
+#include <cstdio>
+#include <cstdlib>
 
 #include "GameConstants.h"
 #include "MatchEvents.h"
@@ -166,6 +168,21 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input)
 	// the height, scaled with the court length, then a cooldown
 	if (mDashCool[player] > 0)
 		mDashCool[player]--;
+	// BLOBBY_DEBUG_DASH=1: log why a wanted dash does not start (once per reason and press)
+	static const bool debugDash = std::getenv("BLOBBY_DEBUG_DASH") != nullptr;
+	if (debugDash)
+	{
+		static const char* lastReason[2] = {nullptr, nullptr};
+		const char* reason = !input.dash ? nullptr : !MatchSettings::dash() ? "dash is off for this match" :
+			mDash[player] != 0 ? "still dashing" : mDashCool[player] > 0 ? "cooldown" :
+			input.left == input.right ? "no direction (or both)" : "starts";
+		if (reason != lastReason[player])
+		{
+			if (reason)
+				std::fprintf(stderr, "dash: player %d %s (cooldown %d)\n", (int)player, reason, mDashCool[player]);
+			lastReason[player] = reason;
+		}
+	}
 	if (MatchSettings::dash() && input.dash && mDash[player] == 0 && mDashCool[player] == 0 && input.left != input.right)
 	{
 		mDash[player] = input.right ? team::DASH_FRAMES : -team::DASH_FRAMES;
