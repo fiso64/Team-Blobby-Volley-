@@ -11,7 +11,7 @@ This fork is not made by them and is not supported by them.
 
 ## What the fork adds
 
-- Team games: 1 vs 1, 2 vs 1 and 2 vs 2 online on the team server (main menu, TEAM GAME), with
+- Team games: 1 vs 1, 2 vs 1 and 2 vs 2 online on the team server (main menu, ONLINE GAME), with
   bots for any free seat. Teammates stand on the same side; each team has a limited number of touches
   and in a team of two the same blob may not touch twice in a row. The serve rotates between
   the blobs of a team. A player who leaves a running game is replaced by a bot.
@@ -19,8 +19,11 @@ This fork is not made by them and is not supported by them.
   simulates again from every server state, so the own blob reacts at once. Classic 1 vs 1
   online games use client-side prediction instead; both work on the official servers.
 - Game rules: court length 600 to 1400 (standard 800, the view zooms out, long courts get a wide
-  beach background) and touches per side 1 to 10 or no limit. Set in Options, GAME RULES; used
-  for local 1 vs 1 games and for new rooms on the team server (1 vs 1 included).
+  beach background) and touches per side 1 to 10 or no limit. Set before each local match (START
+  shows the rules first), in Options, GAME RULES, and for each new room on the team server.
+- One online menu: ONLINE GAME, pick a server, then its room list (1 vs 1, 2 vs 1, 2 vs 2).
+  CLASSIC 1 VS 1 opens the server's normal lobby; a server without team games opens it directly.
+  ADD SERVER enters an address, which is remembered.
 - Serve toss: the serving blob's first touch only throws the ball up and does not count.
 - Dash: a short fast move (also in the air), then a cooldown, with a trail. For the lone blob in
   2 vs 1, and for both blobs in 1 vs 1: local games and 1 vs 1 rooms on the team server

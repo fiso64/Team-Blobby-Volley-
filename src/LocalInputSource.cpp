@@ -90,7 +90,7 @@ bool LocalInputSource::dashWanted(const PlayerInputAbs& in)
 	const int t = in.getTarget();
 	const float x = mMatch->getBlobPosition(mSide).x;
 	const bool jump = mPrevTarget >= 0 && std::abs(t - mPrevTarget) > 100 &&
-		std::fabs(t - x) > MatchSettings::courtWidth() * 0.25f;
+		std::fabs(in.courtTarget() - x) > MatchSettings::courtWidth() * 0.25f;
 	mPrevTarget = t;
 	return jump;
 }

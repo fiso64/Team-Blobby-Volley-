@@ -683,7 +683,7 @@ void NetworkGameState::step_impl()
 				}
 			}
 			// on-screen pause, for touch screens and anyone who does not know about Esc / Back
-			if (!isBot() && imgui.doButton(GEN_ID, Vector2(400, 56), "II", TF_ALIGN_CENTER))
+			if (!isBot() && imgui.doPauseButton(GEN_ID))
 			{
 				RakNet::BitStream ps;
 				ps.Write((unsigned char)ID_PAUSE);

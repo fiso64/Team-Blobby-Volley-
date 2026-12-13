@@ -108,6 +108,7 @@ class InputManager : public ObjectCounter<InputManager>
 		bool mExit;
 		bool mInjectBack = false;
 		bool mClick;
+		Vector2 mFingerDown;   // mobile: where the newest finger landed (the mouse follows the first finger only)
 		bool mDoubleClick;
 		bool mMouseWheelUp;
 		bool mMouseWheelDown;

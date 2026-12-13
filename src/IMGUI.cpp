@@ -307,6 +307,19 @@ void IMGUI::doText(int id, const Vector2& position, TextManager::STRING text, un
 	doText(id, position, getText(text), flags);
 }
 
+bool IMGUI::doPauseButton(int id)
+{
+	doOverlay(id, Vector2(364, 56), Vector2(436, 90), Color(0, 0, 0), 0.45);
+	doText(id + 1, Vector2(400, 61), "II", TF_ALIGN_CENTER);
+	Vector2 p = mInputManager->position();
+	if (mInputManager->click() && p.x > 344 && p.x < 456 && p.y > 40 && p.y < 110)
+	{
+		mInputManager->swallowClick();
+		return true;
+	}
+	return false;
+}
+
 void IMGUI::doOverlay(int id, const Vector2& pos1, const Vector2& pos2, const Color& col, float alpha)
 {
 	QueueObject obj;

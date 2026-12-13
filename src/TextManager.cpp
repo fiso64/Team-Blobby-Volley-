@@ -193,7 +193,7 @@ void TextManager::setDefault()
 	mStrings[GAME_QUIT] = "quit";
 
 	mStrings[NET_SERVER_SCAN] = "scan for servers";
-	mStrings[NET_DIRECT_CONNECT] = "direct connect";
+	mStrings[NET_DIRECT_CONNECT] = "add server";
 	mStrings[NET_SERVER_INFO] = "server info";
 	mStrings[NET_ACTIVE_GAMES] = "games: ";
 	mStrings[NET_WAITING_PLAYER] = "waiting player: ";

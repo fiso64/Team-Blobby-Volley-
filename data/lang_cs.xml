@@ -42,7 +42,7 @@
 	<string english = "quit" translation = "Odejít" />
 	
 	<string english = "scan for servers" translation = "Vyhledat server" />
-	<string english = "direct connect" translation = "Přímé spojení" />
+	<string english = "add server" translation = "Přidat server" />
 	<string english = "server info" translation = "Informace o serveru" />
 	<string english = "waiting player: " translation = "Čekající hráč: " />
 	<string english = "host game" translation = "Hostit hru" />

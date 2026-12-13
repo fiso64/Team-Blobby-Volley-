@@ -42,7 +42,7 @@
 	<string english = "quit" translation = "quit" />
 	
 	<string english = "scan for servers" translation = "scan for servers" />
-	<string english = "direct connect" translation = "direct connect" />
+	<string english = "add server" translation = "add server" />
 	<string english = "server info" translation = "server info" />
 	<string english = "waiting player: " translation = "waiting player: " />
 	<string english = "host game" translation = "host game" />

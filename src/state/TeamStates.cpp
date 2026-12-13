@@ -1,6 +1,7 @@
 #include "TeamStates.h"
 
 #include <algorithm>
+#include <iostream>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
@@ -19,6 +20,10 @@
 #include "Global.h"
 #include "state/OptionsState.h"
 #include "state/LocalGameState.h"
+#include "state/LobbyStates.h"
+#include "state/NetworkSearchState.h"
+#include "NetworkMessage.h"
+#include <cstring>
 
 namespace
 {
@@ -154,7 +159,7 @@ bool RulesEditor::draw(IMGUI& imgui, float top, bool compact)
 	float pw = ph * 4 / 3;
 	float px = 400 - pw / 2;
 	team::Mode modes[3] = { team::Mode::ONE_VS_ONE, team::Mode::TWO_VS_ONE, team::Mode::TWO_VS_TWO };
-	if (!compact)
+	if (!compact && showModes)
 	{
 		for (int i = 0; i < 3; ++i)
 		{
@@ -184,6 +189,12 @@ RulesState::RulesState(bool startGame) : mStartGame(startGame)
 	UserConfig c;
 	c.loadFile("config.xml");
 	mDashKey = c.getString("dash_key");
+	if (mStartGame)
+	{
+		// before a local game: it is a 1 vs 1
+		mEditor.previewMode = (int)team::Mode::ONE_VS_ONE;
+		mEditor.showModes = false;
+	}
 }
 
 void RulesState::step_impl()
@@ -193,7 +204,7 @@ void RulesState::step_impl()
 	imgui.doImage(GEN_ID, Vector2(400, 300), "background");
 	imgui.doOverlay(GEN_ID, Vector2(0, 0), Vector2(800, 600));
 
-	imgui.doText(GEN_ID, Vector2(40, 16), "GAME RULES");
+	imgui.doText(GEN_ID, Vector2(40, 16), mStartGame ? "NEXT MATCH" : "GAME RULES");
 	if (imgui.doButton(GEN_ID, Vector2(560, 16), "RESET"))
 	{
 		mEditor.width = MatchSettings::DEFAULT_WIDTH;
@@ -201,7 +212,7 @@ void RulesState::step_impl()
 		mEditor.dash = true;
 	}
 	mEditor.draw(imgui, 70, false);
-	imgui.doText(GEN_ID, Vector2(40, 470), "used for local games and new team rooms", TF_SMALL_FONT);
+	imgui.doText(GEN_ID, Vector2(40, 470), mStartGame ? "local 1 vs 1, saved for the next match" : "used for local games and new team rooms", TF_SMALL_FONT);
 
 	// own dash key (the lone blob of a 2 vs 1)
 	if (mWaitDashKey)
@@ -240,7 +251,15 @@ void RulesState::step_impl()
 		c.saveFile("config.xml");
 		if (mStartGame)
 		{
-			switchState(new LocalGameState());
+			try
+			{
+				switchState(new LocalGameState());
+			}
+			catch (const std::exception& e)
+			{
+				std::cerr << "could not start the game: " << e.what() << std::endl;
+				switchState(new MainMenuState());
+			}
 			return;
 		}
 		switchState(new OptionState());
@@ -257,7 +276,7 @@ void RulesState::step_impl()
 
 // ---------------------------------------------------------------- TeamOnlineState
 
-TeamOnlineState::TeamOnlineState(const std::string& host, int port) : mClient(new team::Client())
+TeamOnlineState::TeamOnlineState(const std::string& host, int port) : mClient(new team::Client()), mHost(host), mPort(port)
 {
 	UserConfig config;
 	config.loadFile("config.xml");
@@ -267,6 +286,16 @@ TeamOnlineState::TeamOnlineState(const std::string& host, int port) : mClient(ne
 }
 
 TeamOnlineState::~TeamOnlineState() = default;
+
+void TeamOnlineState::openClassicLobby()
+{
+	ServerInfo info("Server");
+	std::strncpy(info.hostname, mHost.c_str(), sizeof(info.hostname) - 1);
+	std::strncpy(info.name, mHost.c_str(), sizeof(info.name) - 1);
+	info.port = mPort;
+	std::memset(info.description, 0, sizeof(info.description));
+	switchState(new LobbyState(info, PreviousState::ONLINE));
+}
 
 bool TeamOnlineState::showBackButton() const
 {
@@ -467,11 +496,12 @@ void TeamOnlineState::step_impl()
 		imgui.doText(GEN_ID, Vector2(400, 250), msg, TF_ALIGN_CENTER);
 		if (st == S::NO_TEAMS)
 		{
-			imgui.doText(GEN_ID, Vector2(400, 300), "the server owner can add them with", TF_SMALL_FONT | TF_ALIGN_CENTER);
-			imgui.doText(GEN_ID, Vector2(400, 316), "blobby-setup.sh teams-install", TF_SMALL_FONT | TF_ALIGN_CENTER);
+			// a classic server: its normal 1 vs 1 lobby
+			openClassicLobby();
+			return;
 		}
 		if (imgui.doButton(GEN_ID, Vector2(400, 400), TextManager::LBL_CANCEL, TF_ALIGN_CENTER) || back)
-			switchState(new MainMenuState());
+			switchState(new OnlineSearchState());
 		return;
 	}
 
@@ -498,7 +528,7 @@ void TeamOnlineState::step_impl()
 void TeamOnlineState::lobby()
 {
 	IMGUI& imgui = getIMGUI();
-	imgui.doText(GEN_ID, Vector2(40, 16), "TEAM GAMES");
+	imgui.doText(GEN_ID, Vector2(40, 16), "ONLINE GAMES");
 
 	const auto& rooms = mClient->rooms();
 	std::vector<std::string> entries;
@@ -533,8 +563,14 @@ void TeamOnlineState::lobby()
 		mEditor.load();
 		mEditor.previewMode = mCreateMode;
 	}
+	// the classic 1 vs 1 lobby of this server (also for players of older versions)
+	if (imgui.doButton(GEN_ID, Vector2(40, 530), "CLASSIC 1 VS 1"))
+	{
+		openClassicLobby();
+		return;
+	}
 	if (imgui.doButton(GEN_ID, Vector2(480, 530), TextManager::LBL_CANCEL))
-		switchState(new MainMenuState());
+		switchState(new OnlineSearchState());
 }
 
 void TeamOnlineState::createPanel()

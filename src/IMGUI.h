@@ -68,6 +68,8 @@ class IMGUI : public ObjectCounter<IMGUI>
 		void doCursor(bool draw = true);
 
 		bool doButton(int id, const Vector2& position, const std::string& text, unsigned int flags = TF_NORMAL);
+		/// the in-game pause box under the score; a generous area, so a finger hits it
+		bool doPauseButton(int id);
 		bool doButton(int id, const Vector2& position, TextManager::STRING text, unsigned int flags = TF_NORMAL);
 
 		// draws an image that also works as a button

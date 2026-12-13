@@ -180,7 +180,7 @@ void LocalGameState::step_impl()
 
 		presentGame();
 		// on-screen pause, for touch screens and anyone who does not know about Esc / Back
-		if (imgui.doButton(GEN_ID, Vector2(400, 56), "II", TF_ALIGN_CENTER))
+		if (imgui.doPauseButton(GEN_ID))
 			mMatch->pause();
 	}
 

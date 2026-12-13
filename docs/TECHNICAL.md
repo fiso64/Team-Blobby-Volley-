@@ -6,7 +6,7 @@ These notes were written along the builds, so they mention the build in which a 
 ## Client changes (all platforms)
 - Touch input reads fingers from every touch device (Android's first device is often not the screen, so touch did nothing)
 - The accelerometer is no longer exposed as a joystick (`SDL_HINT_ACCELEROMETER_AS_JOYSTICK=0`). Otherwise holding the phone slightly tilted sent a stream of arrow-key presses, and lobby selections snapped back to "Open game". The double-tap flag is also reset every frame now.
-- Main menu "Online game" opens the normal server browser (official servers, LAN, direct connect); prediction works on every server. Only the bot (`network_bot_script` set) connects straight to `additional_network_server`
+- Main menu "Online game" opens the normal server browser (official servers, LAN, add server); prediction works on every server. Only the bot (`network_bot_script` set) connects straight to `additional_network_server`
 - Defaults: you on the left with touch (online name "Player", so opponents never see "CPU"), CPU (`reduced`) on the right, FPS counter off
 - Online names: a default name ("CPU", "Player", empty) is never sent. The other side's name is used, else a fixed per-device name like "Blob417" (`netname.xml`). Set your own in Options.
 - Touch screens get a BACK button on every menu (top right; on the server browser next to HOST GAME). A tap on it is taken from the screen below and acts as Esc/Back. `BLOBBY_FORCE_BACK=1` shows it on desktop for testing.
@@ -25,7 +25,8 @@ The port predicts instead (`NetworkState.cpp`, `predictionStep`):
 - the opponent is never guessed: server states are put on an even clock and played back ~40 ms late (adapts to jitter), so bunched or late packets still move smoothly. Replaying their last key ahead made a bot or player twitch left and right several times a second at higher ping (measured at ~240 ms: 8.8 direction changes/s drawn vs 3.6 real)
 - the ball follows the prediction on your side and the server on theirs (blended over the net), so it meets each blob where that blob is drawn. An incoming ball switches to the prediction only after the server's ball has crossed, so an opponent hit near the net no longer makes it jump on your side
 - hit and whistle sounds from the server are kept across the replay steps (they were dropped before, so online games were silent)
-- an on-screen pause button (II under the clock) opens Continue / Quit / Save replay, besides Esc / Back
+- an on-screen pause button (II under the clock) opens Continue / Quit / Save replay, besides Esc / Back. It is a box with a large hit area (`IMGUI::doPauseButton`, also in local games). On mobile a tap is hit-tested where that finger landed (`InputManager` keeps the SDL_FINGERDOWN position): SDL moves the emulated mouse with the first finger only, so a second finger tapping II while the first steers the blob hit nothing before (build 21)
+- mouse and touch targets are screen positions (0..800); `PlayerInputAbs::courtTarget()` scales them onto the court, so on a long court the blob follows the finger over the whole court (before build 21 it stopped at screen x, about half of a 1400 court)
 
 It needs no server change and stays compatible with the official server and clients.
 Turn it off with `<var name="network_prediction" value="false"/>` in `config.xml` (or `BLOBBY_NO_PREDICT=1`).
@@ -50,7 +51,7 @@ completely needs a server that queues inputs (a later step, which would mean shi
 times (3 by default), and in a team of two the same blob may not touch twice in a row (a lone blob keeps the
 classic own touches). Ball on the ground = point for the other team, which serves; the serve rotates between
 the two blobs of a team. Teammates bump into each other; walking towards each other they swap places.
-- Nightly main menu: TEAM GAME, pick a server, then the room list. NEW ROOM picks the mode, court length and
+- Nightly main menu: ONLINE GAME (one menu since build 21, before that a separate TEAM GAME), pick a server, then the room list. A server that answers "no team games" opens its classic `LobbyState`; CLASSIC 1 VS 1 in the room list does the same. The browser button "direct connect" is now "add server". NEW ROOM picks the mode, court length and
   touches; in the room, click a free seat to sit there, ADD BOT per seat or FILL WITH BOTS. The game starts when
   every seat is taken. A player who leaves a running game is replaced by a bot.
 - `src/team/TeamMatch.*`: the team engine, separate from `PhysicWorld`/`DuelMatch`, so classic 1 vs 1 online play
@@ -74,7 +75,7 @@ the two blobs of a team. Teammates bump into each other; walking towards each ot
   `team-test HOST PORT 1v1|2v1|2v2 [SEC] [leave]` (headless players plus bots play against a running server).
 
 ## Game rules: court length and touches (nightly, build 12)
-Options, GAME RULES: court length 600-1400 (standard 800, the view zooms out) and touches per side 1-10 or no
+Options, GAME RULES (and, since build 21, before each local match: START opens `RulesState(true)` with a 1 vs 1 preview): court length 600-1400 (standard 800, the view zooms out) and touches per side 1-10 or no
 limit (slider rightmost, or type INF). Both with a live preview. Used for local games and new team rooms.
 Long courts get a continuous background, not a mirrored one: `widebg.py` builds a 1400 x 1050 version of each
 beach picture (new sky with clouds, sea and sand made from the original's textures, the original blended into

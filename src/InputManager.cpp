@@ -225,6 +225,7 @@ void InputManager::updateInput()
 #elif BLOBBY_ON_MOBILE
 			case SDL_FINGERDOWN:
 				mClick = true;
+				mFingerDown = Vector2(event.tfinger.x * BASE_RESOLUTION_X, event.tfinger.y * BASE_RESOLUTION_Y);
 
 				if(SDL_GetTicks() - mLastClickTime < DOUBLE_CLICK_TIME )
 				{
@@ -359,6 +360,12 @@ Vector2 InputManager::position()
 	int windowX = 0;
 	int windowY = 0;
 
+#if BLOBBY_ON_MOBILE
+	// a tap: where that finger landed. SDL moves the mouse with the first finger
+	// only, so a tap of a second finger (one steers the blob) would hit nothing
+	if (mClick)
+		return mFingerDown;
+#endif
 	SDL_GetMouseState(&mMouseX, &mMouseY);
 
 	SDL_GetWindowSize(mApp->getWindow(), &windowX, &windowY);

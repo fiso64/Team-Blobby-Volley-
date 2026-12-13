@@ -235,9 +235,14 @@ void NetworkSearchState::step_impl()
 					skip = true;
 
 					// if one server is the one this PC is hosting, auto connect
-					if( !teamMode && mHostedServer && std::string(info.hostname) == mHostedServer->hostname &&
+					if( mHostedServer && std::string(info.hostname) == mHostedServer->hostname &&
 							info.port == mHostedServer->port)
 					{
+						if (teamMode)
+						{
+							switchState(new TeamOnlineState(info.hostname, info.port));
+							return;
+						}
 						switchState(new LobbyState(info,
 									dynamic_cast<OnlineSearchState*>(this) == nullptr ? PreviousState::LAN : PreviousState::ONLINE)
 									);
@@ -308,7 +313,7 @@ void NetworkSearchState::step_impl()
 	imgui.doInactiveMode(false);
 
 	if (teamMode)
-		imgui.doText(GEN_ID, Vector2(400.0, 580.0), "TEAM GAME - PICK A SERVER", TF_SMALL_FONT | TF_ALIGN_CENTER);
+		imgui.doText(GEN_ID, Vector2(400.0, 580.0), "ONLINE GAME - PICK A SERVER", TF_SMALL_FONT | TF_ALIGN_CENTER);
 	if (mDisplayInfo || mEnteringServer)
 	{
 		imgui.doInactiveMode(true);

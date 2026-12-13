@@ -128,7 +128,15 @@ void PlayerInputAbs::swapSides()
 	setLeft(right);
 	setRight(left);
 
-	mTarget = MatchSettings::courtWidth() - mTarget;
+	// the target is in screen units, see courtTarget()
+	mTarget = MatchSettings::DEFAULT_WIDTH - mTarget;
+}
+
+float PlayerInputAbs::courtTarget() const
+{
+	// mouse and touch targets are screen positions (0..800); a long court is
+	// zoomed out to fit the screen, so scale them onto the court
+	return mTarget * MatchSettings::courtWidth() / MatchSettings::DEFAULT_WIDTH;
 }
 
 PlayerInput PlayerInputAbs::toPlayerInput( const DuelMatch* match ) const
@@ -145,11 +153,12 @@ PlayerInput PlayerInputAbs::toPlayerInput( const DuelMatch* match ) const
 		// here we load the current position of the player.
 		float blobpos = match->getBlobPosition(side).x;
 
-		float distance = std::abs(blobpos - mTarget);
+		const float target = courtTarget();
+		float distance = std::abs(blobpos - target);
 
-		if ( std::abs(blobpos + BLOBBY_SPEED - mTarget) < distance )
+		if ( std::abs(blobpos + BLOBBY_SPEED - target) < distance )
 			right = true;
-		else if (std::abs(blobpos - BLOBBY_SPEED - mTarget) < distance)
+		else if (std::abs(blobpos - BLOBBY_SPEED - target) < distance)
 			left = true;
 		return PlayerInput( left, right, mFlags & F_JUMP, mFlags & F_DASH );
 	}

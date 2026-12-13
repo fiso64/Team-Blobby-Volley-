@@ -87,6 +87,8 @@ class PlayerInputAbs
 		bool wantsJump() const { return mFlags & 4; }
 		bool wantsDash() const { return mFlags & 16; }
 		short getTarget() const { return mTarget; }
+		/// the target on the court (mTarget is a screen position, the screen shows the whole court)
+		float courtTarget() const;
 
 		void swapSides();
 

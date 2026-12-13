@@ -130,7 +130,9 @@ void MainMenuState::step_impl()
 		}
 		if (!isBot() || host.empty() || host == "0.0.0.0")
 		{
-			NetworkSearchState::teamMode = false;
+			// nightly: one online menu; each server shows its team rooms (1 vs 1 to 2 vs 2)
+			// and falls back to the classic lobby when it has no team games
+			NetworkSearchState::teamMode = Updater::nightly();
 			switchState( new OnlineSearchState() );
 		}
 		else
@@ -143,12 +145,6 @@ void MainMenuState::step_impl()
 			switchState( new LobbyState(info, PreviousState::ONLINE) );
 		}
 	}
-	if (Updater::nightly() && imgui.doButton(GEN_ID, Vector2(560, 300.0), "TEAM GAME"))
-	{
-		NetworkSearchState::teamMode = true;
-		switchState( new OnlineSearchState() );
-		return;
-	}
 	if (imgui.doButton(GEN_ID, Vector2(34, 340.0), TextManager::MNU_LABEL_LAN))
 	{
 		NetworkSearchState::teamMode = false;
@@ -158,7 +154,11 @@ void MainMenuState::step_impl()
 	{
 		try
 		{
-			switchState(new LocalGameState());
+			// nightly: court length, touches and dash before each local match
+			if (Updater::nightly())
+				switchState(new RulesState(true));
+			else
+				switchState(new LocalGameState());
 		}
 		catch (const ScriptException& except)
 		{

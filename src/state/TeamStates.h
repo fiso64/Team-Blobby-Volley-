@@ -26,6 +26,7 @@ public:
 	int touches = 3;          // 0 = no limit
 	bool dash = true;         // dash in 1 vs 1 (local games and new 1 vs 1 rooms)
 	int previewMode = 3;      // team::Mode of the preview
+	bool showModes = true;    // mode buttons next to the preview (not before a local 1 vs 1)
 	void load();
 	void save() const;
 private:
@@ -68,6 +69,9 @@ private:
 	void chatStrip(bool canWrite);
 
 	std::unique_ptr<team::Client> mClient;
+	std::string mHost;   // the server, for its classic 1 vs 1 lobby
+	int mPort = 0;
+	void openClassicLobby();
 	std::shared_ptr<InputSource> mInput;
 	std::shared_ptr<InputSource> mInput2;   // keyboard: the other key set works too
 	int mInputSide = -1;
