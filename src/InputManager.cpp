@@ -58,15 +58,20 @@ InputManager::InputManager(BlobbyApp* app) : mApp(app)
 
 InputManager::~InputManager() = default;
 
-std::string InputManager::dashBinding(const UserConfig& input, PlayerSide side, const std::string& device)
+std::string InputManager::actionBinding(const UserConfig& input, PlayerSide side, const std::string& device, const std::string& action)
 {
 	const std::string prefix = side == LEFT_PLAYER ? "left_blobby_" : "right_blobby_";
-	std::string v = input.getString(prefix + device + "_dash");
+	std::string v = input.getString(prefix + device + "_" + action);
 	if (!v.empty())
 		return v;
+	const bool dash = action == "dash";
 	if (device == "joystick")
-		return side == LEFT_PLAYER ? "joy_0_button_4" : "joy_0_button_3";
-	if (side == LEFT_PLAYER)
+	{
+		if (dash)
+			return side == LEFT_PLAYER ? "joy_0_button_4" : "joy_0_button_3";
+		return side == LEFT_PLAYER ? "joy_0_axis_-2" : "joy_0_button_5";
+	}
+	if (dash && side == LEFT_PLAYER)
 	{
 		// before the dash key was an input option, GAME RULES kept one for player 1
 		UserConfig cfg;
@@ -75,9 +80,10 @@ std::string InputManager::dashBinding(const UserConfig& input, PlayerSide side, 
 		if (!v.empty() && SDL_GetKeyFromName(v.c_str()) != SDLK_UNKNOWN)
 			return v;
 	}
-	std::string moveLeft = input.getString(prefix + "keyboard_left");
-	SDL_Keycode l = SDL_GetKeyFromName(moveLeft.c_str());
-	return l == SDLK_a ? "s" : "down";
+	const bool wasd = SDL_GetKeyFromName(input.getString(prefix + "keyboard_left").c_str()) == SDLK_a;
+	if (dash)
+		return wasd ? "Left Shift" : "Right Shift";
+	return wasd ? "s" : "down";
 }
 
 std::unique_ptr<InputDevice> InputManager::beginGame(PlayerSide side)
@@ -115,8 +121,9 @@ std::unique_ptr<InputDevice> InputManager::beginGame(PlayerSide side)
 		SDL_Keycode lkey = SDL_GetKeyFromName((config.getString(prefix + "keyboard_left")).c_str());
 		SDL_Keycode rkey = SDL_GetKeyFromName((config.getString(prefix + "keyboard_right")).c_str());
 		SDL_Keycode jkey = SDL_GetKeyFromName((config.getString(prefix + "keyboard_jump")).c_str());
-		SDL_Keycode dkey = SDL_GetKeyFromName(dashBinding(config, side, "keyboard").c_str());
-		return createKeyboardInput(this, lkey, rkey, jkey, dkey);
+		SDL_Keycode dkey = SDL_GetKeyFromName(actionBinding(config, side, "keyboard", "dash").c_str());
+		SDL_Keycode downkey = SDL_GetKeyFromName(actionBinding(config, side, "keyboard", "down").c_str());
+		return createKeyboardInput(this, lkey, rkey, jkey, dkey, downkey);
 	}
 	// load config for joystick
 	else if (device == "joystick")
@@ -124,8 +131,9 @@ std::unique_ptr<InputDevice> InputManager::beginGame(PlayerSide side)
 		JoystickAction laction(config.getString(prefix + "joystick_left"));
 		JoystickAction raction(config.getString(prefix + "joystick_right"));
 		JoystickAction jaction(config.getString(prefix + "joystick_jump"));
-		JoystickAction daction(dashBinding(config, side, "joystick"));
-		return createJoystickInput(this, laction, raction, jaction, daction);
+		JoystickAction daction(actionBinding(config, side, "joystick", "dash"));
+		JoystickAction downaction(actionBinding(config, side, "joystick", "down"));
+		return createJoystickInput(this, laction, raction, jaction, daction, downaction);
 	}
 	// load config for touch
 	else if (device == "touch")

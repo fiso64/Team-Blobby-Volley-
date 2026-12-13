@@ -39,11 +39,11 @@ namespace RakNet
 struct PlayerInput
 {
 	// constructors
-	PlayerInput() : left(false), right(false), up(false), dash(false)
+	PlayerInput() : left(false), right(false), up(false), dash(false), down(false)
 	{
 	}
 
-	PlayerInput(bool l, bool r, bool u, bool d = false) : left(l), right(r), up(u), dash(d)
+	PlayerInput(bool l, bool r, bool u, bool d = false, bool dn = false) : left(l), right(r), up(u), dash(d), down(dn)
 	{
 	}
 
@@ -61,6 +61,8 @@ struct PlayerInput
 	/// dash (nightly local 1 vs 1 only): not in getAll(), so replays and the
 	/// classic network never see it
 	bool dash;
+	/// down (for a dash in all directions; local games only, like dash)
+	bool down;
 };
 
 
@@ -77,6 +79,7 @@ class PlayerInputAbs
 		void setRight( bool v );
 		void setJump( bool v);
 		void setDash( bool v );
+		void setDown( bool v );
 
 		void setTarget( short target, PlayerSide player );
 
@@ -86,6 +89,7 @@ class PlayerInputAbs
 		bool wantsRight() const { return mFlags & 2; }
 		bool wantsJump() const { return mFlags & 4; }
 		bool wantsDash() const { return mFlags & 16; }
+		bool wantsDown() const { return mFlags & 32; }
 		short getTarget() const { return mTarget; }
 		/// the target on the court (mTarget is a screen position, the screen shows the whole court)
 		float courtTarget() const;
@@ -107,7 +111,8 @@ class PlayerInputAbs
 			F_RIGHT = 2,
 			F_JUMP = 4,
 			F_RELATIVE = 8,
-			F_DASH = 16
+			F_DASH = 16,
+			F_DOWN = 32
 		};
 		unsigned char mFlags;
 		short mTarget;

@@ -30,7 +30,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "GameConstants.h"
 #include "MatchEvents.h"
 #include "MatchSettings.h"
-#include "team/TeamMatch.h"   // the dash constants, shared with the team engine
+#include "team/TeamMatch.h"   // DASH_HIT_BOOST and the dash (team/Dash.h), shared with the team engine
 
 /* implementation */
 // Gamefeeling relevant constants:
@@ -52,8 +52,7 @@ PhysicWorld::PhysicWorld()
 	mBlobState[LEFT_PLAYER] = 0.0;
 	mBlobState[RIGHT_PLAYER] = 0.0;
 
-	mDash[LEFT_PLAYER] = mDash[RIGHT_PLAYER] = 0;
-	mDashCool[LEFT_PLAYER] = mDashCool[RIGHT_PLAYER] = 0;
+	mDash[LEFT_PLAYER] = mDash[RIGHT_PLAYER] = team::Dash();
 
 	mBlobPosition[LEFT_PLAYER] = Vector2( MatchSettings::courtWidth() / 4, GROUND_PLANE_HEIGHT);
 	mBlobPosition[RIGHT_PLAYER] = Vector2(MatchSettings::courtWidth() * 3 / 4, GROUND_PLANE_HEIGHT);
@@ -163,40 +162,36 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input)
 	mBlobVelocity[player].x = (input.right ? BLOBBY_SPEED : 0) -
 								(input.left ? BLOBBY_SPEED : 0);
 
-	// dash (local games, MatchSettings::dash of the side): the same as in the team engine
-	// (team::Match::moveBlob): a short burst in the pressed direction that holds
-	// the height, scaled with the court length, then a cooldown
-	if (mDashCool[player] > 0)
-		mDashCool[player]--;
+	// dash (local games, MatchSettings::dashMode of the side): the same as in the team
+	// engine (team/Dash.h)
+	team::Dash& dash = mDash[player];
+	const int mode = MatchSettings::dashMode(player);
 	// BLOBBY_DEBUG_DASH=1: log why a wanted dash does not start (once per reason and press)
 	static const bool debugDash = std::getenv("BLOBBY_DEBUG_DASH") != nullptr;
 	if (debugDash)
 	{
 		static const char* lastReason[2] = {nullptr, nullptr};
-		const char* reason = !input.dash ? nullptr : !MatchSettings::dash(player) ? "dash is off for this side" :
-			mDash[player] != 0 ? "still dashing" : mDashCool[player] > 0 ? "cooldown" :
-			input.left == input.right ? "no direction (or both)" : "starts";
+		const char* reason = !input.dash ? nullptr : mode == team::DASH_OFF ? "dash is off for this side" :
+			dash.running() ? "still dashing" : !dash.armed ? "key still held from the last dash" :
+			dash.age + 1 < team::dashDelayFrames(MatchSettings::dashDelay()) ? "delay" : "starts";
 		if (reason != lastReason[player])
 		{
 			if (reason)
-				std::fprintf(stderr, "dash: player %d %s (cooldown %d)\n", (int)player, reason, mDashCool[player]);
+				std::fprintf(stderr, "dash: player %d %s (%d frames since the last)\n", (int)player, reason, dash.age);
 			lastReason[player] = reason;
 		}
 	}
-	if (MatchSettings::dash(player) && input.dash && mDash[player] == 0 && mDashCool[player] == 0 && input.left != input.right)
-	{
-		mDash[player] = input.right ? team::DASH_FRAMES : -team::DASH_FRAMES;
-		mDashCool[player] = team::DASH_COOLDOWN;
+	if (team::dashStep(dash, input.left, input.right, input.up, input.down, input.dash, mode,
+			MatchSettings::dashDelay(), player == LEFT_PLAYER ? 1 : -1))
 		blobbyStartAnimation(player);
-	}
 
-	if (mDash[player] != 0)
+	if (dash.running())
 	{
-		const float speed = team::DASH_SPEED * std::max(0.75f, MatchSettings::courtWidth() / 800.f);
-		mBlobVelocity[player].x = mDash[player] > 0 ? speed : -speed;
-		mDash[player] += mDash[player] > 0 ? -1 : 1;
-		mBlobVelocity[player].y = 0;
-		mBlobPosition[player].x += mBlobVelocity[player].x;
+		// sideways scaled with the court length; holds the height (see team::Match::handleBlob)
+		const Vector2 d = team::dashMove(dash, mBlobVelocity[player], team::DASH_SPEED * std::max(0.75f, MatchSettings::courtWidth() / 800.f),
+			team::DASH_SPEED);
+		mBlobVelocity[player] = d;
+		mBlobPosition[player] += d;
 	}
 	else
 	{
@@ -247,7 +242,7 @@ bool PhysicWorld::handleBlobbyBallCollision(PlayerSide player, bool running)
 	mBallVelocity = -Vector2( mBallPosition, collision_center);
 	mBallVelocity = mBallVelocity.normalise();
 	// a hit during or just after a dash is faster (team::dashHit, as in team games)
-	const bool boost = running && MatchSettings::dashBoost() && team::dashHit(mDash[player], mDashCool[player]);
+	const bool boost = running && MatchSettings::dashBoost() && team::dashHit(mDash[player]);
 	mBallVelocity = mBallVelocity.scale(BALL_COLLISION_VELOCITY * (boost ? team::DASH_HIT_BOOST : 1.f));
 	mBallPosition += mBallVelocity;
 
@@ -426,7 +421,6 @@ PhysicState PhysicWorld::getState() const
 	for (int i = 0; i < MAX_PLAYERS; ++i)
 	{
 		st.blobDash[i] = mDash[i];
-		st.blobDashCool[i] = mDashCool[i];
 	}
 
 	st.ballPosition = mBallPosition;
@@ -447,7 +441,6 @@ void PhysicWorld::setState(const PhysicState& ps)
 	for (int i = 0; i < MAX_PLAYERS; ++i)
 	{
 		mDash[i] = ps.blobDash[i];
-		mDashCool[i] = ps.blobDashCool[i];
 	}
 
 	mBallPosition = ps.ballPosition;

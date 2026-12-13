@@ -17,11 +17,13 @@ Rules (2D volleyball):
 
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 #include "Vector.h"
+#include "Dash.h"
 
 namespace team
 {
@@ -38,9 +40,10 @@ int playersFor(Mode m);
 struct Input
 {
 	bool left = false, right = false, up = false;
-	bool dash = false;   // a short burst, if the blob's side may dash (Settings::dash)
-	uint8_t bits() const { return (left ? 1 : 0) | (right ? 2 : 0) | (up ? 4 : 0) | (dash ? 8 : 0); }
-	static Input fromBits(uint8_t b) { Input i; i.left = b & 1; i.right = b & 2; i.up = b & 4; i.dash = b & 8; return i; }
+	bool dash = false;   // a short burst, if the blob's side may dash (Settings::dashMode)
+	bool down = false;   // only for a dash in all directions
+	uint8_t bits() const { return (left ? 1 : 0) | (right ? 2 : 0) | (up ? 4 : 0) | (dash ? 8 : 0) | (down ? 16 : 0); }
+	static Input fromBits(uint8_t b) { Input i; i.left = b & 1; i.right = b & 2; i.up = b & 4; i.dash = b & 8; i.down = b & 16; return i; }
 };
 
 struct Settings
@@ -48,11 +51,18 @@ struct Settings
 	float width = 800;      // court length, net in the middle
 	int maxTouches = 3;     // per team before the ball must go over; 0 = no limit
 	int scoreToWin = 15;
-	bool dash[2] = {true, true};   // the blobs of this side (SIDE_LEFT, SIDE_RIGHT) may dash, whatever the mode
-	bool dashBoost = true;         // a hit during or just after a dash is DASH_HIT_BOOST times as fast
-	// room flags byte: 1 = left side dashes, 2 = right side dashes, 4 = fast dash hits
-	unsigned char flags() const { return (dash[0] ? 1 : 0) | (dash[1] ? 2 : 0) | (dashBoost ? 4 : 0); }
-	void setFlags(unsigned char f) { dash[0] = f & 1; dash[1] = f & 2; dashBoost = f & 4; }
+	uint8_t dashMode[2] = {DASH_OFF, DASH_OFF};   // how the blobs of a side (SIDE_LEFT, SIDE_RIGHT) may dash, whatever the mode
+	bool dashBoost = true;                        // a hit during or just after a dash is DASH_HIT_BOOST times as fast
+	uint8_t dashDelay = DELAY_NORMAL;             // before the next dash
+	// room flags byte: bits 0-1 left dash mode, 2-3 right dash mode, 4 fast dash hits, 5-6 dash delay
+	unsigned char flags() const { return (dashMode[0] & 3) | ((dashMode[1] & 3) << 2) | (dashBoost ? 16 : 0) | ((dashDelay & 3) << 5); }
+	void setFlags(unsigned char f)
+	{
+		dashMode[0] = std::min(f & 3, (int)DASH_ALL);
+		dashMode[1] = std::min((f >> 2) & 3, (int)DASH_ALL);
+		dashBoost = f & 16;
+		dashDelay = std::min((f >> 5) & 3, (int)DELAY_NONE);
+	}
 };
 
 struct Blob
@@ -61,22 +71,8 @@ struct Blob
 	Vector2 pos, vel;
 	float anim = 0, animSpeed = 0;
 	int squish = 0;
-	int dash = 0;       // frames of dash left, negative = to the left
-	int dashCool = 0;   // frames until the next dash
+	Dash dash;
 };
-
-const int DASH_FRAMES = 10;
-const float DASH_SPEED = 4.5f * 2.6f;   // 2.6 times BLOBBY_SPEED
-const int DASH_COOLDOWN = 75;
-// with Settings::dashBoost, a hit during a dash or up to DASH_HIT_GRACE frames after it sends
-// the ball DASH_HIT_BOOST times as fast (not the serve toss); the same in the classic engine
-// (PhysicWorld, MatchSettings::dashBoost)
-const float DASH_HIT_BOOST = 1.25f;
-const int DASH_HIT_GRACE = 6;
-inline bool dashHit(int dash, int dashCool)
-{
-	return dash != 0 || dashCool > DASH_COOLDOWN - DASH_FRAMES - DASH_HIT_GRACE;
-}
 
 struct Event
 {

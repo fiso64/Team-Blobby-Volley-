@@ -413,10 +413,12 @@ void InputOptionsState::save()
 	mOptionConfig.setString("left_blobby_keyboard_left", mLeftKeyboard[IA_LEFT]);
 	mOptionConfig.setString("left_blobby_keyboard_right", mLeftKeyboard[IA_RIGHT]);
 	mOptionConfig.setString("left_blobby_keyboard_jump", mLeftKeyboard[IA_JUMP]);
+	mOptionConfig.setString("left_blobby_keyboard_down", mLeftKeyboard[IA_DOWN]);
 	mOptionConfig.setString("left_blobby_keyboard_dash", mLeftKeyboard[IA_DASH]);
 	mOptionConfig.setString("left_blobby_joystick_left", mLeftJoystick[IA_LEFT]);
 	mOptionConfig.setString("left_blobby_joystick_right", mLeftJoystick[IA_RIGHT]);
 	mOptionConfig.setString("left_blobby_joystick_jump", mLeftJoystick[IA_JUMP]);
+	mOptionConfig.setString("left_blobby_joystick_down", mLeftJoystick[IA_DOWN]);
 	mOptionConfig.setString("left_blobby_joystick_dash", mLeftJoystick[IA_DASH]);
 	//right data:
 	mOptionConfig.setString("right_blobby_device", mRightDevice);
@@ -425,10 +427,12 @@ void InputOptionsState::save()
 	mOptionConfig.setString("right_blobby_keyboard_left", mRightKeyboard[IA_LEFT]);
 	mOptionConfig.setString("right_blobby_keyboard_right", mRightKeyboard[IA_RIGHT]);
 	mOptionConfig.setString("right_blobby_keyboard_jump", mRightKeyboard[IA_JUMP]);
+	mOptionConfig.setString("right_blobby_keyboard_down", mRightKeyboard[IA_DOWN]);
 	mOptionConfig.setString("right_blobby_keyboard_dash", mRightKeyboard[IA_DASH]);
 	mOptionConfig.setString("right_blobby_joystick_left", mRightJoystick[IA_LEFT]);
 	mOptionConfig.setString("right_blobby_joystick_right", mRightJoystick[IA_RIGHT]);
 	mOptionConfig.setString("right_blobby_joystick_jump", mRightJoystick[IA_JUMP]);
+	mOptionConfig.setString("right_blobby_joystick_down", mRightJoystick[IA_DOWN]);
 	mOptionConfig.setString("right_blobby_joystick_dash", mRightJoystick[IA_DASH]);
 	//global data:
 	mOptionConfig.setInteger("blobby_touch_type", mBlobbyTouchType);
@@ -474,11 +478,13 @@ void InputOptionsState::step_impl()
 	getKeyboardInput(mLeftKeyboard[IA_LEFT], TextManager::OP_MOVING_LEFT, lastActionKey);
 	getKeyboardInput(mLeftKeyboard[IA_RIGHT], TextManager::OP_MOVING_RIGHT, lastActionKey);
 	getKeyboardInput(mLeftKeyboard[IA_JUMP], TextManager::OP_JUMPING, lastActionKey);
+	getKeyboardInput(mLeftKeyboard[IA_DOWN], TextManager::OP_MOVING_DOWN, lastActionKey);
 	getKeyboardInput(mLeftKeyboard[IA_DASH], TextManager::OP_DASHING, lastActionKey);
 
 	getJoystickInput(mLeftJoystick[IA_LEFT], TextManager::OP_MOVING_LEFT);
 	getJoystickInput(mLeftJoystick[IA_RIGHT], TextManager::OP_MOVING_RIGHT);
 	getJoystickInput(mLeftJoystick[IA_JUMP], TextManager::OP_JUMPING);
+	getJoystickInput(mLeftJoystick[IA_DOWN], TextManager::OP_MOVING_DOWN);
 	getJoystickInput(mLeftJoystick[IA_DASH], TextManager::OP_DASHING);
 
 	getMouseInput(mRightMouseJumpbutton, TextManager::OP_JUMPING);
@@ -486,11 +492,13 @@ void InputOptionsState::step_impl()
 	getKeyboardInput(mRightKeyboard[IA_LEFT], TextManager::OP_MOVING_LEFT, lastActionKey);
 	getKeyboardInput(mRightKeyboard[IA_RIGHT], TextManager::OP_MOVING_RIGHT, lastActionKey);
 	getKeyboardInput(mRightKeyboard[IA_JUMP], TextManager::OP_JUMPING, lastActionKey);
+	getKeyboardInput(mRightKeyboard[IA_DOWN], TextManager::OP_MOVING_DOWN, lastActionKey);
 	getKeyboardInput(mRightKeyboard[IA_DASH], TextManager::OP_DASHING, lastActionKey);
 
 	getJoystickInput(mRightJoystick[IA_LEFT], TextManager::OP_MOVING_LEFT);
 	getJoystickInput(mRightJoystick[IA_RIGHT], TextManager::OP_MOVING_RIGHT);
 	getJoystickInput(mRightJoystick[IA_JUMP], TextManager::OP_JUMPING);
+	getJoystickInput(mRightJoystick[IA_DOWN], TextManager::OP_MOVING_DOWN);
 	getJoystickInput(mRightJoystick[IA_DASH], TextManager::OP_DASHING);
 
 	// both on the keyboard: player 1 takes player 2's keys and the other way round (WASD or arrows)
@@ -569,90 +577,42 @@ void InputOptionsState::handleKeyboardInput(int base_x, std::string& lastActionK
 	if (imgui.doButton(GEN_ID, Vector2(base_x + 34, 420.0), TextManager::OP_SET_ALL))
 		mSetKeyboard = base_x + 1;
 
-	imgui.doText(GEN_ID, Vector2(base_x + 34.0, 120.0), TextManager::OP_LEFT_KEY);
-	if (imgui.doButton(GEN_ID, Vector2(base_x + 50, 150.0), std::string("Key ")+input[IA_LEFT]) || mSetKeyboard == base_x + 1)
+	// one name and key per action; SET ALL asks for them in turn (mSetKeyboard: base_x + 2a + 1
+	// starts action a, base_x + 2a + 2 waits for its key)
+	static const TextManager::STRING NAMES[IA_COUNT] = { TextManager::OP_LEFT_KEY, TextManager::OP_RIGHT_KEY,
+		TextManager::OP_JUMP_KEY, TextManager::OP_DOWN_KEY, TextManager::OP_DASH_KEY };
+	for (int a = 0; a < IA_COUNT; ++a)
 	{
-		lastActionKey = "";
-		mOldString = input[IA_LEFT];
-		input[IA_LEFT] = "";
+		const float y = 110 + 60 * a;
+		imgui.doText(GEN_ID, Vector2(base_x + 34.0, y), NAMES[a]);
+		if (imgui.doButton(GEN_ID, Vector2(base_x + 50, y + 26), std::string("Key ")+input[a]) || mSetKeyboard == base_x + 2 * a + 1)
+		{
+			lastActionKey = "";
+			mOldString = input[a];
+			input[a] = "";
+		}
+		if (mSetKeyboard == base_x + 2 * a + 1)
+			mSetKeyboard = base_x + 2 * a + 2;
+		if (mSetKeyboard == base_x + 2 * a + 2 && !input[a].empty())
+			mSetKeyboard = a + 1 < IA_COUNT ? base_x + 2 * a + 3 : 0;
 	}
-
-	if (mSetKeyboard == base_x + 1)
-		mSetKeyboard = base_x + 2;
-
-	if (mSetKeyboard == base_x + 2 && !input[IA_LEFT].empty())
-		mSetKeyboard = base_x + 3;
-
-	imgui.doText(GEN_ID, Vector2(base_x + 34.0, 190.0), TextManager::OP_RIGHT_KEY);
-	if (imgui.doButton(GEN_ID, Vector2(base_x + 50, 220.0), std::string("Key ")+input[IA_RIGHT]) || mSetKeyboard == base_x + 3)
-	{
-		lastActionKey = "";
-		mOldString = input[IA_RIGHT];
-		input[IA_RIGHT] = "";
-	}
-
-	if (mSetKeyboard == base_x + 3)
-		mSetKeyboard = base_x + 4;
-
-	if (mSetKeyboard == base_x + 4 && !input[IA_RIGHT].empty())
-		mSetKeyboard = base_x + 5;
-
-	imgui.doText(GEN_ID, Vector2(base_x + 34.0, 260.0), TextManager::OP_JUMP_KEY );
-	if (imgui.doButton(GEN_ID, Vector2(base_x + 50, 290.0), std::string("Key ")+input[IA_JUMP]) || mSetKeyboard == base_x + 5)
-	{
-		lastActionKey = "";
-		mOldString = input[IA_JUMP];
-		input[IA_JUMP] = "";
-	}
-
-	if (mSetKeyboard == base_x + 5)
-		mSetKeyboard = base_x + 6;
-
-	if (mSetKeyboard == base_x + 6 && !input[IA_JUMP].empty())
-		mSetKeyboard = base_x + 7;
-
-	imgui.doText(GEN_ID, Vector2(base_x + 34.0, 330.0), TextManager::OP_DASH_KEY);
-	if (imgui.doButton(GEN_ID, Vector2(base_x + 50, 360.0), std::string("Key ")+input[IA_DASH]) || mSetKeyboard == base_x + 7)
-	{
-		lastActionKey = "";
-		mOldString = input[IA_DASH];
-		input[IA_DASH] = "";
-	}
-
-	if (mSetKeyboard == base_x + 7)
-		mSetKeyboard = base_x + 8;
-
-	if (mSetKeyboard == base_x + 8 && !input[IA_DASH].empty())
-		mSetKeyboard = 0;
 }
 
 void InputOptionsState::handleJoystickInput(int base_x, std::string input[])
 {
 	auto& imgui = getIMGUI();
 
-	imgui.doText(GEN_ID, Vector2(base_x + 34.0, 120.0), TextManager::OP_LEFT_BUTTON);
-	if (imgui.doButton(GEN_ID, Vector2(base_x + 50, 150.0), input[IA_LEFT]))
+	static const TextManager::STRING NAMES[IA_COUNT] = { TextManager::OP_LEFT_BUTTON, TextManager::OP_RIGHT_BUTTON,
+		TextManager::OP_JUMP_BUTTON, TextManager::OP_DOWN_BUTTON, TextManager::OP_DASH_BUTTON };
+	for (int a = 0; a < IA_COUNT; ++a)
 	{
-		mOldString = input[IA_LEFT];
-		input[IA_LEFT] = "";
-	}
-	imgui.doText(GEN_ID, Vector2(base_x + 34.0, 190.0), TextManager::OP_RIGHT_BUTTON);
-	if (imgui.doButton(GEN_ID, Vector2(base_x + 50, 220.0), input[IA_RIGHT]))
-	{
-		mOldString = input[IA_RIGHT];
-		input[IA_RIGHT] = "";
-	}
-	imgui.doText(GEN_ID, Vector2(base_x + 34.0, 260.0), TextManager::OP_JUMP_BUTTON);
-	if (imgui.doButton(GEN_ID, Vector2(base_x + 50, 290.0), input[IA_JUMP]))
-	{
-		mOldString = input[IA_JUMP];
-		input[IA_JUMP] = "";
-	}
-	imgui.doText(GEN_ID, Vector2(base_x + 34.0, 330.0), TextManager::OP_DASH_BUTTON);
-	if (imgui.doButton(GEN_ID, Vector2(base_x + 50, 360.0), input[IA_DASH]))
-	{
-		mOldString = input[IA_DASH];
-		input[IA_DASH] = "";
+		const float y = 110 + 60 * a;
+		imgui.doText(GEN_ID, Vector2(base_x + 34.0, y), NAMES[a]);
+		if (imgui.doButton(GEN_ID, Vector2(base_x + 50, y + 26), input[a]))
+		{
+			mOldString = input[a];
+			input[a] = "";
+		}
 	}
 }
 
@@ -767,11 +727,13 @@ void InputOptionsState::step_impl()
 	getJoystickInput(mLeftJoystick[IA_LEFT], TextManager::OP_MOVING_LEFT);
 	getJoystickInput(mLeftJoystick[IA_RIGHT], TextManager::OP_MOVING_RIGHT);
 	getJoystickInput(mLeftJoystick[IA_JUMP], TextManager::OP_JUMPING);
+	getJoystickInput(mLeftJoystick[IA_DOWN], TextManager::OP_MOVING_DOWN);
 	getJoystickInput(mLeftJoystick[IA_DASH], TextManager::OP_DASHING);
 
 	getJoystickInput(mRightJoystick[IA_LEFT], TextManager::OP_MOVING_LEFT);
 	getJoystickInput(mRightJoystick[IA_RIGHT], TextManager::OP_MOVING_RIGHT);
 	getJoystickInput(mRightJoystick[IA_JUMP], TextManager::OP_JUMPING);
+	getJoystickInput(mRightJoystick[IA_DOWN], TextManager::OP_MOVING_DOWN);
 	getJoystickInput(mRightJoystick[IA_DASH], TextManager::OP_DASHING);
 
 	if (imgui.doButton(GEN_ID, Vector2(224.0, 530.0), TextManager::LBL_OK))
@@ -932,11 +894,13 @@ void InputOptionsState::init()
 	mLeftKeyboard[IA_LEFT] = mOptionConfig.getString("left_blobby_keyboard_left");
 	mLeftKeyboard[IA_RIGHT] = mOptionConfig.getString("left_blobby_keyboard_right");
 	mLeftKeyboard[IA_JUMP] = mOptionConfig.getString("left_blobby_keyboard_jump");
-	mLeftKeyboard[IA_DASH] = InputManager::dashBinding(mOptionConfig, LEFT_PLAYER, "keyboard");
+	mLeftKeyboard[IA_DOWN] = InputManager::actionBinding(mOptionConfig, LEFT_PLAYER, "keyboard", "down");
+	mLeftKeyboard[IA_DASH] = InputManager::actionBinding(mOptionConfig, LEFT_PLAYER, "keyboard", "dash");
 	mLeftJoystick[IA_LEFT] = mOptionConfig.getString("left_blobby_joystick_left");
 	mLeftJoystick[IA_RIGHT] = mOptionConfig.getString("left_blobby_joystick_right");
 	mLeftJoystick[IA_JUMP] = mOptionConfig.getString("left_blobby_joystick_jump");
-	mLeftJoystick[IA_DASH] = InputManager::dashBinding(mOptionConfig, LEFT_PLAYER, "joystick");
+	mLeftJoystick[IA_DOWN] = InputManager::actionBinding(mOptionConfig, LEFT_PLAYER, "joystick", "down");
+	mLeftJoystick[IA_DASH] = InputManager::actionBinding(mOptionConfig, LEFT_PLAYER, "joystick", "dash");
 	//right data:
 #ifdef __SWITCH__
 	mRightDevice = "joystick";
@@ -948,11 +912,13 @@ void InputOptionsState::init()
 	mRightKeyboard[IA_LEFT] = mOptionConfig.getString("right_blobby_keyboard_left");
 	mRightKeyboard[IA_RIGHT] = mOptionConfig.getString("right_blobby_keyboard_right");
 	mRightKeyboard[IA_JUMP] = mOptionConfig.getString("right_blobby_keyboard_jump");
-	mRightKeyboard[IA_DASH] = InputManager::dashBinding(mOptionConfig, RIGHT_PLAYER, "keyboard");
+	mRightKeyboard[IA_DOWN] = InputManager::actionBinding(mOptionConfig, RIGHT_PLAYER, "keyboard", "down");
+	mRightKeyboard[IA_DASH] = InputManager::actionBinding(mOptionConfig, RIGHT_PLAYER, "keyboard", "dash");
 	mRightJoystick[IA_LEFT] = mOptionConfig.getString("right_blobby_joystick_left");
 	mRightJoystick[IA_RIGHT] = mOptionConfig.getString("right_blobby_joystick_right");
 	mRightJoystick[IA_JUMP] = mOptionConfig.getString("right_blobby_joystick_jump");
-	mRightJoystick[IA_DASH] = InputManager::dashBinding(mOptionConfig, RIGHT_PLAYER, "joystick");
+	mRightJoystick[IA_DOWN] = InputManager::actionBinding(mOptionConfig, RIGHT_PLAYER, "joystick", "down");
+	mRightJoystick[IA_DASH] = InputManager::actionBinding(mOptionConfig, RIGHT_PLAYER, "joystick", "dash");
 	//global data:
 	mBlobbyTouchType = mOptionConfig.getInteger("blobby_touch_type");
 }

@@ -121,4 +121,7 @@
 	<string english = "dash button" translation = "botón de impulso" />
 	<string english = "dash key" translation = "tecla de impulso" />
 	<string english = "dashing" translation = "impulso" />
+	<string english = "down key" translation = "tecla abajo" />
+	<string english = "down button" translation = "botón abajo" />
+	<string english = "moving down" translation = "abajo" />
 </language>

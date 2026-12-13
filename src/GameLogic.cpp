@@ -555,7 +555,8 @@ PlayerInput LuaGameLogic::handleInput(PlayerInput ip, PlayerSide player)
 	ret.up = lua_toboolean(mState, -1);
 	ret.right = lua_toboolean(mState, -2);
 	ret.left = lua_toboolean(mState, -3);
-	ret.dash = ip.dash;   // the rule scripts know only left, right and up: keep the dash
+	ret.dash = ip.dash;   // the rule scripts know only left, right and up: keep the dash and down
+	ret.down = ip.down;
 
 	// cleanup stack
 	lua_pop(mState, lua_gettop(mState));

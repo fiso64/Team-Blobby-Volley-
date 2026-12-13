@@ -36,12 +36,26 @@ namespace
 
 	std::string touchText(int t) { return t == 0 ? "INF" : std::to_string(t); }
 
+	/// the dash part of a room's rules line: DASH SIDE/ALL (left/right), FAST, delay
+	std::string dashLine(const team::Settings& s)
+	{
+		if (s.dashMode[0] == team::DASH_OFF && s.dashMode[1] == team::DASH_OFF)
+			return "";
+		auto m = [](int mode) { return mode == team::DASH_ALL ? "ALL" : mode == team::DASH_SIDEWAYS ? "SIDE" : "OFF"; };
+		std::string t = std::string("   DASH ") + m(s.dashMode[0]);
+		if (s.dashMode[1] != s.dashMode[0])
+			t += std::string("/") + m(s.dashMode[1]);
+		if (s.dashBoost) t += " FAST";
+		if (s.dashDelay == team::DELAY_SHORT) t += " SHORT DELAY";
+		if (s.dashDelay == team::DELAY_NONE) t += " NO DELAY";
+		return t;
+	}
+
 	std::string rulesLine(team::Mode m, const team::Settings& s)
 	{
 		return std::string(team::modeName(m)) + "   COURT " + std::to_string((int)s.width) +
 			"   TOUCHES " + touchText(s.maxTouches) + "   TO " + std::to_string(s.scoreToWin) +
-			(s.dash[0] && s.dash[1] ? "   DASH" : s.dash[0] ? "   DASH LEFT" : s.dash[1] ? "   DASH RIGHT" : "") +
-			(s.dashBoost && (s.dash[0] || s.dash[1]) ? "   FAST HITS" : "");
+			dashLine(s);
 	}
 
 	/// view of a team state, for the game and the previews
@@ -84,11 +98,10 @@ void RulesEditor::load()
 	width = (int)cfg->getFloat("court_width", MatchSettings::DEFAULT_WIDTH);
 	width = std::max((int)MatchSettings::MIN_WIDTH, std::min((int)MatchSettings::MAX_WIDTH, width));
 	touches = std::max(0, cfg->getInteger("max_touches", MatchSettings::DEFAULT_TOUCHES));
-	// dash_1v1: the single switch of earlier versions
-	const bool old = cfg->getBool("dash_1v1", true);
-	dash[0] = cfg->getBool("dash_left", old);
-	dash[1] = cfg->getBool("dash_right", old);
+	dashMode[0] = std::max(0, std::min(2, cfg->getInteger("dash_mode_left", 0)));
+	dashMode[1] = std::max(0, std::min(2, cfg->getInteger("dash_mode_right", 0)));
 	dashBoost = cfg->getBool("dash_boost", true);
+	dashDelay = std::max(0, std::min(2, cfg->getInteger("dash_delay", 0)));
 	mShownWidth = mShownTouches = -1;
 }
 
@@ -98,25 +111,21 @@ void RulesEditor::save() const
 	cfg.loadFile("config.xml");
 	cfg.setInteger("court_width", width);
 	cfg.setInteger("max_touches", touches);
-	cfg.setBool("dash_left", dash[0]);
-	cfg.setBool("dash_right", dash[1]);
+	cfg.setInteger("dash_mode_left", dashMode[0]);
+	cfg.setInteger("dash_mode_right", dashMode[1]);
 	cfg.setBool("dash_boost", dashBoost);
+	cfg.setInteger("dash_delay", dashDelay);
 	cfg.saveFile("config.xml");
 }
 
-std::string RulesEditor::dashText() const
+const char* RulesEditor::modeText(int mode)
 {
-	return dash[0] && dash[1] ? "BOTH" : dash[0] ? "LEFT" : dash[1] ? "RIGHT" : "OFF";
+	return mode == team::DASH_ALL ? "ALL WAYS" : mode == team::DASH_SIDEWAYS ? "SIDEWAYS" : "OFF";
 }
 
-void RulesEditor::nextDash()
+const char* RulesEditor::delayText(int delay)
 {
-	// BOTH, LEFT, RIGHT, OFF
-	const bool l = dash[0], r = dash[1];
-	if (l && r) { dash[0] = true; dash[1] = false; }
-	else if (l) { dash[0] = false; dash[1] = true; }
-	else if (r) { dash[0] = false; dash[1] = false; }
-	else { dash[0] = true; dash[1] = true; }
+	return delay == team::DELAY_NONE ? "NONE" : delay == team::DELAY_SHORT ? "SHORT" : "NORMAL";
 }
 
 bool RulesEditor::draw(IMGUI& imgui, float top, bool compact)
@@ -250,8 +259,9 @@ void RulesState::step_impl()
 	{
 		mEditor.width = MatchSettings::DEFAULT_WIDTH;
 		mEditor.touches = MatchSettings::DEFAULT_TOUCHES;
-		mEditor.dash[0] = mEditor.dash[1] = true;
+		mEditor.dashMode[0] = mEditor.dashMode[1] = team::DASH_OFF;
 		mEditor.dashBoost = true;
+		mEditor.dashDelay = team::DELAY_NORMAL;
 		auto it = std::find(mRuleSets.begin(), mRuleSets.end(), std::string("default"));
 		if (it != mRuleSets.end())
 			mRuleSet = (int)(it - mRuleSets.begin());
@@ -261,8 +271,8 @@ void RulesState::step_impl()
 
 	// one row each from here, all in the normal font: the name, then the value at vx
 	const float x = 40, vx = 420;
-	float y = 400;
-	const float step = 30;
+	float y = 392;
+	const float step = 28;
 
 	// rule script of local 1 vs 1 games: arrow, NAME (click: next), arrow
 	if (!mRuleSets.empty())
@@ -279,33 +289,47 @@ void RulesState::step_impl()
 		y += step;
 	}
 
-	// which side may dash (local games and new rooms, in every mode), and fast dash hits
-	imgui.doText(GEN_ID, Vector2(x, y), "DASH");
-	if (imgui.doButton(GEN_ID, Vector2(vx, y), mEditor.dashText()))
-		mEditor.nextDash();
-	y += step;
+	// how each side may dash (local games and new rooms, in every mode), fast dash hits, delay
+	for (int side = 0; side < 2; ++side)
+	{
+		imgui.doText(GEN_ID, Vector2(x, y), side == 0 ? "LEFT DASH" : "RIGHT DASH");
+		if (imgui.doButton(GEN_ID, Vector2(vx, y), RulesEditor::modeText(mEditor.dashMode[side])))
+			mEditor.dashMode[side] = (mEditor.dashMode[side] + 1) % 3;
+		y += step;
+	}
 	imgui.doText(GEN_ID, Vector2(x, y), "FAST DASH HITS");
 	if (imgui.doButton(GEN_ID, Vector2(vx, y), mEditor.dashBoost ? "ON" : "OFF"))
 		mEditor.dashBoost = !mEditor.dashBoost;
 	y += step;
+	imgui.doText(GEN_ID, Vector2(x, y), "DASH DELAY");
+	if (imgui.doButton(GEN_ID, Vector2(vx, y), RulesEditor::delayText(mEditor.dashDelay)))
+		mEditor.dashDelay = (mEditor.dashDelay + 1) % 3;
+	y += step;
 
 	if (mStartGame)
 	{
-		// the opponent: a CPU with a strength, or a second player on this device
+		// the opponent: a second player on this device or a CPU of a strength, in one list:
+		// 0 = PLAYER 2, 1 + level = CPU of that level
 		imgui.doText(GEN_ID, Vector2(x, y), "OPPONENT");
-		if (imgui.doButton(GEN_ID, Vector2(vx, y), mOpponentCpu ? "CPU" : "PLAYER 2"))
-			mOpponentCpu = !mOpponentCpu;
-		y += step;
-		if (mOpponentCpu)
+		const int n = 1 + botlevel::COUNT;
+		int o = mOpponentCpu ? 1 + mCpuLevel : 0;
+		const int before = o;
+		if (imgui.doImageButton(GEN_ID, Vector2(vx - 22, y + 12), Vector2(24, 24), "gfx/pfeil_links.bmp"))
+			o = (o + n - 1) % n;
+		if (imgui.doButton(GEN_ID, Vector2(vx, y), o == 0 ? std::string("PLAYER 2") : std::string("CPU ") + botlevel::NAME[o - 1]))
+			o = (o + 1) % n;
+		if (imgui.doImageButton(GEN_ID, Vector2(772, y + 12), Vector2(24, 24), "gfx/pfeil_rechts.bmp"))
+			o = (o + 1) % n;
+		if (o != before)
 		{
-			imgui.doText(GEN_ID, Vector2(x, y), "CPU STRENGTH");
-			imgui.doSlider(GEN_ID, Vector2(vx, y - 2), 140, mCpuLevel, 0, botlevel::COUNT - 1);
-			imgui.doText(GEN_ID, Vector2(vx + 164, y), botlevel::NAME[mCpuLevel]);
+			mOpponentCpu = o > 0;
+			if (o > 0)
+				mCpuLevel = o - 1;
 		}
 	}
 
-	const bool okHit = mStartGame ? imgui.doButton(GEN_ID, Vector2(224, 556), "START")
-	                              : imgui.doButton(GEN_ID, Vector2(224, 556), TextManager::LBL_OK);
+	const bool okHit = mStartGame ? imgui.doButton(GEN_ID, Vector2(224, 564), "START")
+	                              : imgui.doButton(GEN_ID, Vector2(224, 564), TextManager::LBL_OK);
 	if (okHit)
 	{
 		mEditor.save();
@@ -340,7 +364,7 @@ void RulesState::step_impl()
 		switchState(new OptionState());
 		return;
 	}
-	if (imgui.doButton(GEN_ID, Vector2(424, 556), TextManager::LBL_CANCEL) || getInputMgr().exit())
+	if (imgui.doButton(GEN_ID, Vector2(424, 564), TextManager::LBL_CANCEL) || getInputMgr().exit())
 	{
 		if (mStartGame)
 			switchState(new MainMenuState());
@@ -499,6 +523,9 @@ team::Input TeamOnlineState::localInput()
 	// dash: the dash key or button of either player's controls (input options), with a direction
 	if (mInput->dashPressed() || (mInput2 && mInput2->dashPressed()))
 		in.dash = true;
+	// down: only for a dash in all directions
+	if (mInput->downPressed() || (mInput2 && mInput2->downPressed()))
+		in.down = true;
 	if (a.isRelative())
 	{
 		in.left = a.wantsLeft();
@@ -655,19 +682,24 @@ void TeamOnlineState::createPanel()
 	}
 	mEditor.previewMode = mCreateMode;
 	mEditor.draw(imgui, 64, true);
-	if (imgui.doButton(GEN_ID, Vector2(40, 420), "DASH: " + mEditor.dashText()))
-		mEditor.nextDash();
-	if (imgui.doButton(GEN_ID, Vector2(40, 452), std::string("FAST DASH HITS: ") + (mEditor.dashBoost ? "ON" : "OFF")))
+	for (int side = 0; side < 2; ++side)
+		if (imgui.doButton(GEN_ID, Vector2(40, 412 + 28 * side),
+				std::string(side == 0 ? "LEFT DASH: " : "RIGHT DASH: ") + RulesEditor::modeText(mEditor.dashMode[side])))
+			mEditor.dashMode[side] = (mEditor.dashMode[side] + 1) % 3;
+	if (imgui.doButton(GEN_ID, Vector2(40, 468), std::string("FAST HITS: ") + (mEditor.dashBoost ? "ON" : "OFF")))
 		mEditor.dashBoost = !mEditor.dashBoost;
+	if (imgui.doButton(GEN_ID, Vector2(420, 468), std::string("DELAY: ") + RulesEditor::delayText(mEditor.dashDelay)))
+		mEditor.dashDelay = (mEditor.dashDelay + 1) % 3;
 
-	if (imgui.doButton(GEN_ID, Vector2(40, 492), "CREATE"))
+	if (imgui.doButton(GEN_ID, Vector2(40, 530), "CREATE"))
 	{
 		team::Settings s;
 		s.width = mEditor.width;
 		s.maxTouches = mEditor.touches;
-		s.dash[0] = mEditor.dash[0];
-		s.dash[1] = mEditor.dash[1];
+		s.dashMode[0] = (uint8_t)mEditor.dashMode[0];
+		s.dashMode[1] = (uint8_t)mEditor.dashMode[1];
 		s.dashBoost = mEditor.dashBoost;
+		s.dashDelay = (uint8_t)mEditor.dashDelay;
 		mEditor.save();
 		mClient->create((team::Mode)mCreateMode, s);
 		mCreating = false;
@@ -750,7 +782,7 @@ void TeamOnlineState::game()
 	for (int i = 0; i < st.slots && i < 4; ++i)
 	{
 		auto& t = mTrail[i];
-		if (st.blob[i].dash != 0)
+		if (st.blob[i].dash.running())
 		{
 			t.push_back(st.blob[i].pos);
 			if (t.size() > 12) t.erase(t.begin());
@@ -795,9 +827,10 @@ void TeamOnlineState::game()
 			mCreateMode = (int)mClient->mode();
 			mEditor.width = (int)mClient->settings().width;
 			mEditor.touches = mClient->settings().maxTouches;
-			mEditor.dash[0] = mClient->settings().dash[0];
-			mEditor.dash[1] = mClient->settings().dash[1];
+			mEditor.dashMode[0] = mClient->settings().dashMode[0];
+			mEditor.dashMode[1] = mClient->settings().dashMode[1];
 			mEditor.dashBoost = mClient->settings().dashBoost;
+			mEditor.dashDelay = mClient->settings().dashDelay;
 			mEditor.previewMode = mCreateMode;
 			mClient->backToLobby();
 			mLastScore[0] = mLastScore[1] = 0;

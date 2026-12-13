@@ -89,23 +89,18 @@ void Match::handleBlob(int i, const Input& in)
 		b.animSpeed = ANIM_SPEED;
 
 	b.vel.x = (in.right ? BLOBBY_SPEED : 0) - (in.left ? BLOBBY_SPEED : 0);
-	// dash: the blobs of a side the room lets dash (Settings::dash), in any mode
-	if (b.dashCool > 0) b.dashCool--;
-	if (in.dash && b.dash == 0 && b.dashCool == 0 && in.left != in.right && mSet.dash[b.side])
+	// dash (Dash.h): the way the room lets this side dash, in any mode
+	if (dashStep(b.dash, in.left, in.right, in.up, in.down, in.dash, mSet.dashMode[b.side], mSet.dashDelay,
+			b.side == SIDE_LEFT ? 1 : -1) && b.animSpeed == 0)
+		b.animSpeed = ANIM_SPEED;
+	if (b.dash.running())
 	{
-		b.dash = in.right ? DASH_FRAMES : -DASH_FRAMES;
-		b.dashCool = DASH_COOLDOWN;
-		if (b.animSpeed == 0) b.animSpeed = ANIM_SPEED;
-	}
-	if (b.dash != 0)
-	{
-		// the dash covers the same share of a long court as of the standard one,
-		// and holds the height: no gravity while it lasts (an air dash floats)
-		const float speed = DASH_SPEED * std::max(0.75f, mSet.width / 800.f);
-		b.vel.x = b.dash > 0 ? speed : -speed;
-		b.dash += b.dash > 0 ? -1 : 1;
-		b.vel.y = 0;
-		b.pos.x += b.vel.x;
+		// sideways the dash covers the same share of a long court as of the standard one;
+		// no gravity while it lasts: a sideways dash holds the height (an air dash floats),
+		// an up or down dash keeps its speed when it ends
+		const Vector2 d = dashMove(b.dash, b.vel, DASH_SPEED * std::max(0.75f, mSet.width / 800.f), DASH_SPEED);
+		b.vel = d;
+		b.pos += d;
 	}
 	else
 	{
@@ -138,7 +133,7 @@ bool Match::hitBall(int i)
 		return false;
 
 	float intensity = std::min(1.f, Vector2(mS.ballVel, b.vel).length() / 25.f);
-	const float speed = BALL_COLLISION_VELOCITY * (mSet.dashBoost && mS.running && dashHit(b.dash, b.dashCool) ? DASH_HIT_BOOST : 1.f);
+	const float speed = BALL_COLLISION_VELOCITY * (mSet.dashBoost && mS.running && dashHit(b.dash) ? DASH_HIT_BOOST : 1.f);
 	mS.ballVel = (-Vector2(mS.ballPos, c)).normalise().scale(speed);
 	mS.ballPos += mS.ballVel;
 	if (mS.ballValid)

@@ -37,7 +37,7 @@ class JoystickInputDevice : public InputDevice
 	public:
 		~JoystickInputDevice() override = default;
 		JoystickInputDevice(InputManager* inputMgr, JoystickAction laction, JoystickAction raction,
-				JoystickAction jaction, JoystickAction daction);
+				JoystickAction jaction, JoystickAction daction, JoystickAction downaction);
 
 		PlayerInputAbs transferInput() override;
 
@@ -47,6 +47,7 @@ class JoystickInputDevice : public InputDevice
 		JoystickAction mRightAction;
 		JoystickAction mJumpAction;
 		JoystickAction mDashAction;
+		JoystickAction mDownAction;
 };
 
 // ********************************************************************************************************
@@ -57,21 +58,22 @@ class JoystickInputDevice : public InputDevice
 //		Creator Function
 // -------------------------------------------------------------------------------------------------
 
-std::unique_ptr<InputDevice> createJoystickInput(InputManager* inputMgr, JoystickAction left, JoystickAction right, JoystickAction jump, JoystickAction dash)
+std::unique_ptr<InputDevice> createJoystickInput(InputManager* inputMgr, JoystickAction left, JoystickAction right, JoystickAction jump, JoystickAction dash, JoystickAction down)
 {
-	return std::unique_ptr<InputDevice>{new JoystickInputDevice(inputMgr, left, right, jump, dash)};
+	return std::unique_ptr<InputDevice>{new JoystickInputDevice(inputMgr, left, right, jump, dash, down)};
 }
 
 // -------------------------------------------------------------------------------------------------
 // 		Joystick Input Device
 // -------------------------------------------------------------------------------------------------
 
-JoystickInputDevice::JoystickInputDevice(InputManager* inputMgr, JoystickAction laction, JoystickAction raction, JoystickAction jaction, JoystickAction daction)
+JoystickInputDevice::JoystickInputDevice(InputManager* inputMgr, JoystickAction laction, JoystickAction raction, JoystickAction jaction, JoystickAction daction, JoystickAction downaction)
 	: InputDevice(inputMgr)
 	, mLeftAction(laction)
 	, mRightAction(raction)
 	, mJumpAction(jaction)
 	, mDashAction(daction)
+	, mDownAction(downaction)
 {
 }
 
@@ -81,6 +83,7 @@ PlayerInputAbs JoystickInputDevice::transferInput()
 			 mInputManager->isJoyActionActive(mRightAction),
 			 mInputManager->isJoyActionActive(mJumpAction) };
 	in.setDash(mInputManager->isJoyActionActive(mDashAction));
+	in.setDown(mInputManager->isJoyActionActive(mDownAction));
 	return in;
 }
 

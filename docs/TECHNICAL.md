@@ -130,6 +130,20 @@ blob of a 2 vs 1 always, both blobs of a 1 vs 1 with the flag). Locally `MatchSe
 `dashBoost()` from config.xml `dash_left`, `dash_right` (default: the old `dash_1v1`, else on) and `dash_boost`
 (default on). GAME RULES: DASH cycles BOTH, LEFT, RIGHT, OFF; FAST DASH HITS ON/OFF. The test bots of the
 simulation dash to every ball, so the 2 vs 2 run without a touch limit has the dash off (its rallies would not end).
+Dash modes (team protocol 9): the dash logic is shared by both engines in `team/Dash.h` (`team::Dash` state per
+blob: frames left, frames since the last start, direction, last direction pressed, armed; `dashStep`, `dashMove`,
+`dashHit`). A dash starts on a press of the key (`armed`: the key was up since the last dash), in the last
+direction pressed (before any: towards the net), once the delay since the last start is over (`dashDelayFrames`:
+NORMAL 75, SHORT 25, NONE 10 = right after the dash). `DashMode` per side: OFF, SIDEWAYS, ALL (up = the jump
+input, down = a new input: `team::Input` bit 16, `PlayerInput::down`, `PlayerInputAbs` flag 32, keys
+`*_keyboard_down` / `*_joystick_down`, only sent locally with ALL). A dash moves without gravity; sideways it
+holds the height, up or down it keeps its speed when it ends and never slows a blob that moves faster that way
+(jump + up dash peaks about 150 px above a jump). Room flags byte: bits 0-1 left mode, 2-3 right mode, 4 fast
+hits, 5-6 delay; the network state sends the dash in 3 bytes per blob. config.xml: `dash_mode_left`,
+`dash_mode_right` (default 0 = OFF), `dash_boost`, `dash_delay`. Default dash keys are now Left Shift (next to
+A, D, W) and Right Shift (arrows), the down keys S and Down; a down key equal to the dash key is ignored.
+GAME RULES: OPPONENT is one list, PLAYER 2 and CPU of each strength (the strength slider is gone), so the
+dash rows fit.
 Build 23: CPU strength levels (`state/BotLevels.h`): BEGINNER 40, EASY 24, MEDIUM 15, HARD 7, EXPERT 0, stored as
 the reaction delay in `left/right_script_strength` (the original slider went to 25). The options screen labels its
 columns (you / opponent, name, played by, CPU strength only for a CPU); the rules screen before a local match sets

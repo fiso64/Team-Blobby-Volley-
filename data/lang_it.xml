@@ -122,4 +122,7 @@
 	<string english = "dash button" translation = "scatto" />
 	<string english = "dash key" translation = "scatto" />
 	<string english = "dashing" translation = "scattare" />
+	<string english = "down key" translation = "giù" />
+	<string english = "down button" translation = "giù" />
+	<string english = "moving down" translation = "giù" />
 </language>

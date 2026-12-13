@@ -123,4 +123,7 @@
 	<string english = "dash button" translation = "sprinten" />
 	<string english = "dash key" translation = "taste sprint" />
 	<string english = "dashing" translation = "sprinten" />
+	<string english = "down key" translation = "taste runter" />
+	<string english = "down button" translation = "runter" />
+	<string english = "moving down" translation = "runter" />
 </language>

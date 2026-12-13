@@ -43,9 +43,13 @@ PlayerInputAbs LocalInputSource::getNextInput()
 {
 	PlayerInputAbs in = mInputDevice->transferInput( );
 	mDashPressed = in.isRelative() && in.wantsDash();
-	// the dash only goes out in a local game with the dash on for this side (never to the classic online server)
-	const bool dash = mMatch && MatchSettings::dash(mSide) && dashWanted(in);
+	mDownPressed = in.isRelative() && in.wantsDown();
+	// the dash only goes out in a local game with the dash on for this side, down only with the
+	// dash in all directions (never to the classic online server)
+	const int mode = mMatch ? MatchSettings::dashMode(mSide) : 0;
+	const bool dash = mode != 0 && dashWanted(in);
 	in.setDash(dash);
+	in.setDown(mode == 2 && in.wantsDown());
 	return in;
 }
 

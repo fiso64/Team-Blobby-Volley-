@@ -273,6 +273,9 @@ void TextManager::setDefault()
 	mStrings[OP_DASH_KEY] = "dash key";
 	mStrings[OP_DASH_BUTTON] = "dash button";
 	mStrings[OP_DASHING] = "dashing";
+	mStrings[OP_DOWN_KEY] = "down key";
+	mStrings[OP_DOWN_BUTTON] = "down button";
+	mStrings[OP_MOVING_DOWN] = "moving down";
 }
 
 /// map to map abbreviations to full name (e.g. de to deutsch)

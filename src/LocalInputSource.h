@@ -40,6 +40,8 @@ class LocalInputSource : public InputSource
 		/// the dash key or button of the device was held in the last input (team games
 		/// read it here, the input itself only carries the dash in local 1 vs 1)
 		bool dashPressed() const { return mDashPressed; }
+		/// the same for the down key or button
+		bool downPressed() const { return mDownPressed; }
 
 	private:
 		bool dashWanted(const PlayerInputAbs& in);
@@ -48,6 +50,7 @@ class LocalInputSource : public InputSource
 		PlayerSide mSide;
 		const DuelMatch* mMatch;
 		bool mDashPressed = false;
+		bool mDownPressed = false;
 		int mPrevTarget = -1;              // touch / mouse: target of the last frame
 };
 

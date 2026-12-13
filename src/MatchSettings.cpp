@@ -7,15 +7,18 @@ namespace MatchSettings
 {
 	static float gWidth = DEFAULT_WIDTH;
 	static int gTouches = DEFAULT_TOUCHES;
-	static bool gDash[2] = {false, false};
+	static int gDashMode[2] = {0, 0};
 	static bool gDashBoost = false;
+	static int gDashDelay = 0;
 
 	float courtWidth() { return gWidth; }
 	void setCourtWidth(float w) { gWidth = std::max(MIN_WIDTH, std::min(MAX_WIDTH, w)); }
 	int maxTouches() { return gTouches; }
 	void setMaxTouches(int n) { gTouches = std::max(0, n); }
-	bool dash(int side) { return side >= 0 && side < 2 && gDash[side]; }
-	void setDash(int side, bool on) { if (side >= 0 && side < 2) gDash[side] = on; }
+	int dashMode(int side) { return side >= 0 && side < 2 ? gDashMode[side] : 0; }
+	void setDashMode(int side, int mode) { if (side >= 0 && side < 2) gDashMode[side] = std::max(0, std::min(2, mode)); }
+	int dashDelay() { return gDashDelay; }
+	void setDashDelay(int delay) { gDashDelay = std::max(0, std::min(2, delay)); }
 	bool dashBoost() { return gDashBoost; }
 	void setDashBoost(bool on) { gDashBoost = on; }
 
@@ -23,8 +26,9 @@ namespace MatchSettings
 	{
 		gWidth = DEFAULT_WIDTH;
 		gTouches = DEFAULT_TOUCHES;
-		gDash[0] = gDash[1] = false;
+		gDashMode[0] = gDashMode[1] = 0;
 		gDashBoost = false;
+		gDashDelay = 0;
 	}
 
 	void loadForLocalGame(bool nightly)
@@ -35,10 +39,9 @@ namespace MatchSettings
 		auto cfg = IUserConfigReader::createUserConfigReader("config.xml");
 		setCourtWidth(cfg->getFloat("court_width", DEFAULT_WIDTH));
 		setMaxTouches(cfg->getInteger("max_touches", DEFAULT_TOUCHES));
-		// dash_1v1: the single switch of earlier versions
-		const bool old = cfg->getBool("dash_1v1", true);
-		setDash(0, cfg->getBool("dash_left", old));
-		setDash(1, cfg->getBool("dash_right", old));
+		setDashMode(0, cfg->getInteger("dash_mode_left", 0));
+		setDashMode(1, cfg->getInteger("dash_mode_right", 0));
 		setDashBoost(cfg->getBool("dash_boost", true));
+		setDashDelay(cfg->getInteger("dash_delay", 0));
 	}
 }

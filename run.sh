@@ -11,6 +11,8 @@
 #                   on the desktop. The display is written to the run folder's "display" file:
 #                   DISPLAY=$(cat build/dev/run-NAME/display) import -window root shot.png / xdotool key Down
 #   BUILD_TYPE=Debug ./run.sh     a debug build (default: RelWithDebInfo)
+#   JOBS=8 ./run.sh             compile jobs at once (default: half the cores; the build runs at
+#                               low priority so the desktop stays usable)
 # Needs g++, cmake, ninja, curl and the SDL2 runtime library. The other libraries are downloaded
 # as source by platforms/fetch-deps.sh and built into build/dev. The Boost headers come from the
 # system; on Fedora without boost-devel they are unpacked from its package without root.
@@ -55,7 +57,9 @@ fi
 
 [ -f "$B/build.ninja" ] || cmake -S "$ROOT/platforms/dev" -B "$B" -G Ninja \
   -DCMAKE_BUILD_TYPE="${BUILD_TYPE:-RelWithDebInfo}" -DCMAKE_POLICY_VERSION_MINIMUM=3.5
-cmake --build "$B" --target blobby blobby-server team-test
+# not every core at once: a full rebuild with debug info needs up to 1 GB per compile job
+JOBS="${JOBS:-$(( ( $(nproc) + 1 ) / 2 ))}"
+nice -n 15 cmake --build "$B" --parallel "$JOBS" --target blobby blobby-server team-test
 
 # the game reads ./data: the repository's data with the keyboard controls, as the nightly channel
 R=$B/run${PROFILE:+-$PROFILE}   # each profile its own copy, so a launch never replaces the data of a running game

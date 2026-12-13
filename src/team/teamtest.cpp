@@ -7,6 +7,7 @@
    team-test HOST PORT 2v2|2v1 [SEC] network game against a running blobby-server
 */
 #include <cstdio>
+#include <functional>
 #include <cstdlib>
 #include <cstring>
 #include <chrono>
@@ -65,7 +66,7 @@ static void engineChecks()
 	// dash: the blobs of a side whose room flag allows it, in any mode, then a cooldown
 	{
 		auto moved = [](std::vector<int> sides, int slot, int frames, bool dashEveryFrame, bool dashL = true, bool dashR = true) {
-			Settings set; set.dash[0] = dashL; set.dash[1] = dashR;
+			Settings set; set.dashMode[0] = dashL ? DASH_SIDEWAYS : DASH_OFF; set.dashMode[1] = dashR ? DASH_SIDEWAYS : DASH_OFF;
 			Match m(sides, set);
 			State st = m.state();
 			st.blob[slot].pos.x = st.servingSide == st.blob[slot].side ? st.blob[slot].pos.x : st.blob[slot].pos.x;
@@ -94,6 +95,63 @@ static void engineChecks()
 		CHECK(std::fabs(duel - solo) < 1 && team > walk * 2, "dash: 1 vs 1 and the team of two dash when their side may");
 		CHECK(std::fabs(walk - 45) < 1 && std::fabs(teamOff - 45) < 1, "dash: no dash for a side whose flag is off");
 		CHECK(soloLong < solo + 30 * 4.5f + 1, "dash: a held dash does not repeat before the cooldown");
+		CHECK(Settings().dashMode[0] == DASH_OFF && Settings().dashMode[1] == DASH_OFF, "dash: off by default");
+	}
+	// dash: the last direction pressed, one dash per press, the delay, all directions
+	{
+		// run a 1 vs 1 with the left blob driven by script(frame) and return the left blob's track
+		auto run = [](int mode, int delay, int frames, std::function<Input(int)> script) {
+			Settings set; set.dashMode[0] = (uint8_t)mode; set.dashDelay = (uint8_t)delay;
+			Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+			std::vector<Vector2> track;
+			Input in[2];
+			for (int f = 0; f < frames; ++f)
+			{
+				in[0] = script(f);
+				m.step(in);
+				m.takeEvents();
+				track.push_back(m.state().blob[0].pos);
+			}
+			return track;
+		};
+		auto dashes = [](const std::vector<Vector2>& t) {
+			// frames in which the blob moved faster than walking: a dash runs
+			int n = 0;
+			for (size_t i = 1; i < t.size(); ++i)
+				n += std::fabs(t[i].x - t[i - 1].x) > BLOBBY_SPEED + 1 || std::fabs(t[i].y - t[i - 1].y) > 9;
+			return n;
+		};
+		// walk left (away from the net) for 5 frames, let go, then dash with no direction held
+		auto lastDir = run(DASH_SIDEWAYS, DELAY_NORMAL, 20, [](int f) { Input i; i.left = f < 5; i.dash = f == 8; return i; });
+		CHECK(lastDir[19].x < lastDir[7].x - 60, "dash: without a direction held, the dash goes the last way pressed");
+		// before any direction: towards the net
+		auto first = run(DASH_SIDEWAYS, DELAY_NORMAL, 15, [](int f) { Input i; i.dash = f == 2; return i; });
+		CHECK(first[14].x > first[1].x + 60, "dash: before any direction, the dash goes towards the net");
+		// holding the key: one dash, even without a delay
+		auto held = run(DASH_SIDEWAYS, DELAY_NONE, 60, [](int) { Input i; i.right = true; i.dash = true; return i; });
+		// tapping without a delay: a dash right after the last one
+		auto taps = run(DASH_SIDEWAYS, DELAY_NONE, 60, [](int f) { Input i; i.right = f < 30; i.left = f >= 30; i.dash = f % 12 == 0; return i; });
+		// tapping with the normal and the short delay: the second dash waits
+		auto tapsNormal = run(DASH_SIDEWAYS, DELAY_NORMAL, 60, [](int f) { Input i; i.right = f < 30; i.left = f >= 30; i.dash = f % 12 == 0; return i; });
+		auto tapsShort = run(DASH_SIDEWAYS, DELAY_SHORT, 60, [](int f) { Input i; i.right = f < 30; i.left = f >= 30; i.dash = f % 12 == 0; return i; });
+		std::printf("dash frames in 60: held key %d, taps without delay %d, short delay %d, normal delay %d\n",
+			dashes(held), dashes(taps), dashes(tapsShort), dashes(tapsNormal));
+		CHECK(dashes(held) <= DASH_FRAMES, "dash: a held key dashes once");
+		CHECK(dashes(taps) >= 3 * DASH_FRAMES && dashes(tapsShort) >= 2 * (DASH_FRAMES - 1) && dashes(tapsShort) < dashes(taps)
+			&& dashes(tapsNormal) <= DASH_FRAMES, "dash: no delay, short and normal delay between dashes");
+		// all ways: jump and dash up rises higher than the jump alone; sideways mode ignores up
+		auto jump = run(DASH_ALL, DELAY_NORMAL, 60, [](int) { Input i; i.up = true; return i; });
+		auto upDash = run(DASH_ALL, DELAY_NORMAL, 60, [](int f) { Input i; i.up = true; i.dash = f == 0; return i; });
+		auto upSideways = run(DASH_SIDEWAYS, DELAY_NORMAL, 60, [](int f) { Input i; i.up = true; i.dash = f == 0; return i; });
+		// in the air: down and dash falls faster than falling
+		auto fall = run(DASH_ALL, DELAY_NORMAL, 30, [](int f) { Input i; i.up = f < 15; return i; });
+		auto downDash = run(DASH_ALL, DELAY_NORMAL, 30, [](int f) { Input i; i.up = f < 15; i.down = f >= 15; i.dash = f == 18; return i; });
+		auto top = [](const std::vector<Vector2>& t) { float y = 1e9; for (auto& p : t) y = std::min(y, p.y); return y; };
+		std::printf("dash all ways: highest y jump %.0f, jump + up dash %.0f, sideways mode %.0f (x %.0f); y at frame 22 falling %.0f, down dash %.0f\n",
+			top(jump), top(upDash), top(upSideways), upSideways[11].x - upSideways[0].x, fall[22].y, downDash[22].y);
+		CHECK(top(upDash) < top(jump) - 40, "dash all ways: up rises higher than a jump");
+		CHECK(top(upSideways) > top(upDash) + 40 && upSideways[11].x > upSideways[0].x + 60, "dash sideways: up is ignored, the dash goes towards the net");
+		CHECK(downDash[22].y > fall[22].y + 40, "dash all ways: down falls faster");
 	}
 	// dash hit: a hit during or just after a dash sends the ball DASH_HIT_BOOST times as fast,
 	// but not the serve toss
@@ -105,8 +163,8 @@ static void engineChecks()
 			st.running = running;
 			st.servingSide = SIDE_LEFT; st.server[0] = 0;
 			Blob& b = st.blob[0];
-			b.dash = 0;   // just after a dash: within the grace frames, the blob stands still
-			b.dashCool = afterDash ? DASH_COOLDOWN - DASH_FRAMES - 1 : 0;
+			b.dash = Dash();   // just after a dash: within the grace frames, the blob stands still
+			b.dash.age = afterDash ? DASH_FRAMES + 1 : 255;
 			b.squish = 0;
 			// the ball just touching the top of the head
 			st.ballPos = Vector2(b.pos.x + 5, b.pos.y - BLOBBY_UPPER_SPHERE - (BALL_RADIUS + BLOBBY_UPPER_RADIUS) + 2);
@@ -486,8 +544,6 @@ int main(int argc, char** argv)
 		simulate({SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, "sim 2v1");
 		simulate({SIDE_LEFT, SIDE_RIGHT}, "sim 1v1");
 		Settings wide; wide.width = 1300; wide.maxTouches = 0;
-		// the test bots dash to every ball without a touch limit, rallies would never end
-		wide.dash[0] = wide.dash[1] = false;
 		simulate({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, "sim 2v2 court 1300, no touch limit", wide);
 		Settings small; small.width = 640; small.maxTouches = 1;
 		simulate({SIDE_LEFT, SIDE_RIGHT}, "sim 1v1 court 640, 1 touch", small);

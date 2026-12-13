@@ -23,8 +23,10 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "Global.h"
 #include "Vector.h"
 #include "PlayerInput.h"
+#include "team/Dash.h"
 #include "BlobbyDebug.h"
 #include "PhysicState.h"
+#include "team/Dash.h"
 #include "MatchEvents.h"
 #include <functional>	// for std::function used for the callback
 
@@ -100,8 +102,7 @@ class PhysicWorld : public ObjectCounter<PhysicWorld>
 		float mBallAngularVelocity;
 		float mBlobState[MAX_PLAYERS];
 		float mCurrentBlobbyAnimationSpeed[MAX_PLAYERS];
-		int mDash[MAX_PLAYERS];       // dash frames left, negative = to the left
-		int mDashCool[MAX_PLAYERS];   // frames until the next dash
+		team::Dash mDash[MAX_PLAYERS];
 
 		event_callback_fn mCallback;
 };

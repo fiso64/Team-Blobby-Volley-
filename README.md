@@ -27,10 +27,12 @@ This fork is not made by them and is not supported by them.
   a server without team games opens it directly.
   ADD SERVER enters an address, which is remembered.
 - Serve toss: the serving blob's first touch only throws the ball up and does not count.
-- Dash: a short fast move (also in the air), then a cooldown, with a trail. Set per side, in every
-  mode (GAME RULES and the new-room screen: DASH BOTH / LEFT / RIGHT / OFF, both by default), in
-  local games and rooms on the team server. With FAST DASH HITS (on by default), a hit during a
-  dash, or right after it, sends the ball 1.25 times as fast (not the serve toss).
+- Dash: a short fast move (also in the air) in the last direction pressed, with a trail. Set per
+  side, in every mode, in local games and rooms on the team server (GAME RULES and the new-room
+  screen): LEFT DASH / RIGHT DASH OFF (default), SIDEWAYS, or ALL WAYS (also up with jump, down
+  and diagonally); DASH DELAY before the next dash NORMAL (1 s), SHORT or NONE. With FAST DASH
+  HITS (on by default), a hit during a dash, or right after it, sends the ball 1.25 times as fast
+  (not the serve toss).
 - Spectators: join a running team game as a viewer.
 - Chat in team games: Enter opens the line, Tab switches between all and team.
 - Play again: the end screen of a team game opens a new room with the same rules.
@@ -58,9 +60,11 @@ Controls on desktop: you (left) arrow keys, second local player (right) A, D, W.
 Options, INPUT switches you to A, D, W and the second player to the arrow keys.
 The rule set of local games (the rule scripts in `data/rules`) is chosen in GAME RULES, with
 the court length, touches and the dash.
-Dash (hold it with a direction): each player's dash key or joystick button, set in Options, INPUT
-next to the move and jump keys (default Down with the arrow keys, S with A, D, W). With the mouse or
-on a touch screen, a new click or touch far from the blob. In team games either player's keys work.
+Dash (one per press, in the last direction pressed; before any, towards the net): each player's
+dash key or joystick button, set in Options, INPUT next to the move, jump and down keys (default
+Right Shift with the arrow keys, Left Shift with A, D, W; down: Down or S, only used by ALL WAYS;
+a down key that is also the dash key only dashes). With the mouse or on a touch screen, a new
+click or touch far from the blob. In team games either player's keys work.
 Replays are only saved without the dash.
 
 In-game updates are off by default. To turn them on, build with

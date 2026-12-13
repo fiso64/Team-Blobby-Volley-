@@ -17,7 +17,7 @@ early its inputs arrive (lead) so the client can keep just ahead.
 
 client -> server
   TM_HELLO   u8 protocol, str name, u32 color                          reliable
-  TM_CREATE  u8 mode, u16 width, u8 maxTouches (0 = no limit), u8 scoreToWin, u8 flags (1 = left side dashes, 2 = right side dashes, 4 = fast dash hits)
+  TM_CREATE  u8 mode, u16 width, u8 maxTouches (0 = no limit), u8 scoreToWin, u8 flags (bits 0-1 left dash mode, 2-3 right dash mode, 4 fast dash hits, 5-6 dash delay)
   TM_JOIN    u16 room
   TM_SEAT    u8 seat                   move to a free seat of the own room
   TM_ADDBOT  u8 seat (255 = first free)
@@ -51,7 +51,7 @@ str = u8 length + bytes (at most 32)
 namespace team
 {
 
-const unsigned char PROTOCOL = 8;   // 3: serve toss, dash; 4: dash scales with the court, spectators, chat; 5: team chat; 6: dash in 1 vs 1 (room flag); 7: dash hits are faster; 8: dash per side in every mode, fast dash hits a room flag
+const unsigned char PROTOCOL = 9;   // 3: serve toss, dash; 4: dash scales with the court, spectators, chat; 5: team chat; 6: dash in 1 vs 1 (room flag); 7: dash hits are faster; 8: dash per side in every mode, fast dash hits a room flag; 9: dash modes (sideways, all ways), delay, last direction, down input
 const int CHAT_MAX = 60;           // characters in a chat message
 const int INPUT_REDUNDANCY = 12;   // inputs repeated in every TM_INPUT, so lost packets don't matter
 
@@ -123,8 +123,9 @@ inline void writeState(RakNet::BitStream& s, const State& st)
 		s.Write(st.blob[i].animSpeed);
 		s.Write((unsigned char)st.blob[i].squish);
 		s.Write((unsigned char)st.input[i]);
-		s.Write((char)st.blob[i].dash);
-		s.Write((unsigned char)st.blob[i].dashCool);
+		uint8_t dash[3];
+		st.blob[i].dash.pack(dash);
+		for (uint8_t d : dash) s.Write(d);
 	}
 	writeVec(s, st.ballPos);
 	writeVec(s, st.ballVel);
@@ -146,7 +147,7 @@ inline void writeState(RakNet::BitStream& s, const State& st)
 /// sides are not sent (they never change); keep them from `st`
 inline bool readState(RakNet::BitStream& s, State& st)
 {
-	unsigned char n, sq, in, dh, dc, flags, t0, t1, s0, s1, sg;
+	unsigned char n, sq, in, flags, t0, t1, s0, s1, sg;
 	unsigned short a, b;
 	unsigned char last, win;   // -1 = none, sent as a byte; read unsigned and cast back (plain char is unsigned on ARM phones)
 	if (!s.Read(st.frame) || !s.Read(n) || n > MAX_SLOTS) return false;
@@ -154,10 +155,12 @@ inline bool readState(RakNet::BitStream& s, State& st)
 	for (int i = 0; i < n; ++i)
 	{
 		if (!readVec(s, st.blob[i].pos) || !readVec(s, st.blob[i].vel) || !s.Read(st.blob[i].anim)
-			|| !s.Read(st.blob[i].animSpeed) || !s.Read(sq) || !s.Read(in) || !s.Read(dh) || !s.Read(dc))
+			|| !s.Read(st.blob[i].animSpeed) || !s.Read(sq) || !s.Read(in))
 			return false;
-		st.blob[i].dash = (signed char)dh;
-		st.blob[i].dashCool = dc;
+		uint8_t dash[3];
+		for (uint8_t& d : dash)
+			if (!s.Read(d)) return false;
+		st.blob[i].dash.unpack(dash);
 		st.blob[i].squish = sq;
 		st.input[i] = in;
 	}

@@ -168,6 +168,9 @@ class TextManager
 			OP_DASH_KEY,
 			OP_DASH_BUTTON,
 			OP_DASHING,
+			OP_DOWN_KEY,
+			OP_DOWN_BUTTON,
+			OP_MOVING_DOWN,
 
 			COUNT
 		};

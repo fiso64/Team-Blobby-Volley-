@@ -1,0 +1,119 @@
+/*=============================================================================
+Blobby Volley 2 - the dash, shared by the team engine (team::Match) and the
+classic engine (PhysicWorld), so a dash is the same in both.
+
+A press of the dash key starts a short fast move in the last direction pressed
+(before any: towards the net). SIDEWAYS dashes left or right only; ALL WAYS also
+up (jump), down and diagonally. A held key dashes once. The next dash may start
+after a delay counted from the start of the last one.
+=============================================================================*/
+#pragma once
+
+#include <cstdint>
+
+#include "Vector.h"
+
+namespace team
+{
+
+const int DASH_FRAMES = 10;
+const float DASH_SPEED = 4.5f * 2.6f;   // 2.6 times BLOBBY_SPEED
+
+/// which way the blobs of a side may dash (room flag / config.xml)
+enum DashMode : uint8_t { DASH_OFF = 0, DASH_SIDEWAYS = 1, DASH_ALL = 2 };
+/// the delay before the next dash (room flag / config.xml)
+enum DashDelay : uint8_t { DELAY_NORMAL = 0, DELAY_SHORT = 1, DELAY_NONE = 2 };
+
+/// frames from the start of one dash to the earliest start of the next: one second,
+/// a third of one, or right after the dash
+inline int dashDelayFrames(int delay)
+{
+	return delay == DELAY_NONE ? DASH_FRAMES : delay == DELAY_SHORT ? 25 : 75;
+}
+
+// a hit during a dash, or up to DASH_HIT_GRACE frames after it, sends the ball
+// DASH_HIT_BOOST times as fast (if the room or config.xml asks for it; not the serve toss)
+const float DASH_HIT_BOOST = 1.25f;
+const int DASH_HIT_GRACE = 6;
+
+struct Dash
+{
+	int frames = 0;            // frames of the running dash left
+	int age = 255;             // frames since the last dash started, up to 255
+	int dx = 0, dy = 0;        // direction of the running dash (-1, 0, 1; dy 1 = down)
+	int lastX = 0, lastY = 0;  // the last direction pressed (0, 0: none yet)
+	bool armed = true;         // the key was up since the last dash: a held key dashes once
+
+	bool running() const { return frames > 0; }
+
+	/// the mirrored state (bots see their side as the left one)
+	void swapSides() { dx = -dx; lastX = -lastX; }
+
+	/// three bytes for the network
+	void pack(uint8_t out[3]) const
+	{
+		out[0] = (uint8_t)((frames & 0x7f) | (armed ? 0x80 : 0));
+		out[1] = (uint8_t)(age < 255 ? age : 255);
+		out[2] = (uint8_t)((dx + 1) | ((dy + 1) << 2) | ((lastX + 1) << 4) | ((lastY + 1) << 6));
+	}
+	void unpack(const uint8_t in[3])
+	{
+		frames = in[0] & 0x7f;
+		armed = in[0] & 0x80;
+		age = in[1];
+		dx = (in[2] & 3) - 1;
+		dy = ((in[2] >> 2) & 3) - 1;
+		lastX = ((in[2] >> 4) & 3) - 1;
+		lastY = ((in[2] >> 6) & 3) - 1;
+	}
+};
+
+/// one frame: remember the direction pressed and start a dash if the key asks for one
+/// and the delay is over. towardsNet: 1 for the left side, -1 for the right. Returns
+/// true when a dash starts.
+inline bool dashStep(Dash& d, bool left, bool right, bool up, bool down, bool key, int mode, int delay, int towardsNet)
+{
+	if (d.age < 255)
+		d.age++;
+	const int x = (right ? 1 : 0) - (left ? 1 : 0);
+	const int y = mode == DASH_ALL ? (down ? 1 : 0) - (up ? 1 : 0) : 0;
+	if (x != 0 || y != 0)
+	{
+		d.lastX = x;
+		d.lastY = y;
+	}
+	if (!key)
+		d.armed = true;
+	if (mode == DASH_OFF || !key || !d.armed || d.running() || d.age < dashDelayFrames(delay))
+		return false;
+	d.dx = d.lastX;
+	d.dy = mode == DASH_ALL ? d.lastY : 0;
+	if (d.dx == 0 && d.dy == 0)
+		d.dx = towardsNet;
+	d.frames = DASH_FRAMES;
+	d.age = 0;
+	d.armed = false;
+	return true;
+}
+
+/// the blob's velocity in this frame of the running dash (it counts the dash down); the
+/// blob moves by it without gravity. speedX scales with the court length, speedY does not;
+/// a diagonal is as fast as a straight dash. Up or down, a blob that already moves faster
+/// that way (a fresh jump) keeps its speed, so the dash never slows it
+inline Vector2 dashMove(Dash& d, const Vector2& vel, float speedX, float speedY)
+{
+	d.frames--;
+	const float f = d.dx != 0 && d.dy != 0 ? 0.70710678f : 1.f;
+	Vector2 v(d.dx * speedX * f, d.dy * speedY * f);
+	if (d.dy != 0 && vel.y * v.y > 0 && (vel.y > 0 ? vel.y > v.y : vel.y < v.y))
+		v.y = vel.y;
+	return v;
+}
+
+/// a hit now gets the dash boost
+inline bool dashHit(const Dash& d)
+{
+	return d.running() || d.age < DASH_FRAMES + DASH_HIT_GRACE;
+}
+
+}
