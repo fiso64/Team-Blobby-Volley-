@@ -1,9 +1,8 @@
 # Builds the nightly game clients (Linux, Windows, macOS, Android) and the team server.
 # The Android APK is signed with a throwaway debug key, so it cannot update a released APK.
+# Started by hand only (Actions tab, Run workflow), not on every push.
 name: Build
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 permissions:
   contents: read

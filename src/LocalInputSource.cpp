@@ -28,6 +28,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "MatchSettings.h"
 #include "UserConfig.h"
 
+#include <cctype>
 #include <cmath>
 #include <SDL.h>
 
@@ -38,27 +39,27 @@ LocalInputSource::LocalInputSource(std::unique_ptr<InputDevice> device, PlayerSi
 {
 	if (side == NO_PLAYER || !match)
 		return;
-	// dash keys: the left blob (arrow keys) the own key from GAME RULES, else
-	// Down, Space or Right Shift; the right blob (A, D, W) S or Left Shift
+	// dash keys follow the movement keys: on the arrows Down or Right Shift, on
+	// A, D, W S or Left Shift; player 1 (left blob) also Space, or the own key from GAME RULES
+	UserConfig input;
+	input.loadFile("inputconfig.xml");
+	std::string moveLeft = input.getString(std::string(side == LEFT_PLAYER ? "left" : "right") + "_blobby_keyboard_left");
+	for (auto& ch : moveLeft) ch = (char)std::tolower((unsigned char)ch);
+	const bool wasd = moveLeft == "a";
+	mDashScan[0] = wasd ? SDL_SCANCODE_S : SDL_SCANCODE_DOWN;
+	mDashScan[1] = wasd ? SDL_SCANCODE_LSHIFT : SDL_SCANCODE_RSHIFT;
 	if (side == LEFT_PLAYER)
 	{
+		mDashScan[2] = SDL_SCANCODE_SPACE;
 		UserConfig cfg;
 		cfg.loadFile("config.xml");
 		const std::string dk = cfg.getString("dash_key");
 		SDL_Keycode key = dk.empty() ? SDLK_UNKNOWN : SDL_GetKeyFromName(dk.c_str());
 		if (key != SDLK_UNKNOWN)
-			mDashScan[0] = SDL_GetScancodeFromKey(key);
-		else
 		{
-			mDashScan[0] = SDL_SCANCODE_DOWN;
-			mDashScan[1] = SDL_SCANCODE_SPACE;
-			mDashScan[2] = SDL_SCANCODE_RSHIFT;
+			mDashScan[0] = SDL_GetScancodeFromKey(key);
+			mDashScan[1] = mDashScan[2] = -1;
 		}
-	}
-	else
-	{
-		mDashScan[0] = SDL_SCANCODE_S;
-		mDashScan[1] = SDL_SCANCODE_LSHIFT;
 	}
 }
 

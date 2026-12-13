@@ -184,6 +184,33 @@ bool RulesEditor::draw(IMGUI& imgui, float top, bool compact)
 
 // ---------------------------------------------------------------- RulesState
 
+// player 1's movement keys (inputconfig.xml), as shown on the rules screen
+static std::string moveLayout()
+{
+	UserConfig c;
+	c.loadFile("inputconfig.xml");
+	std::string k = c.getString("left_blobby_keyboard_left");
+	std::transform(k.begin(), k.end(), k.begin(), ::tolower);
+	if (k == "a") return "WASD";
+	if (k == "left") return "ARROWS";
+	return "PLAYER 1 / 2 SWAPPED";
+}
+
+// swaps the keyboard keys of player 1 and player 2 (own keys from the input options stay, only swapped)
+static void swapMoveKeys()
+{
+	UserConfig c;
+	c.loadFile("inputconfig.xml");
+	for (const char* a : { "left", "right", "jump" })
+	{
+		const std::string l = std::string("left_blobby_keyboard_") + a, r = std::string("right_blobby_keyboard_") + a;
+		const std::string lv = c.getString(l), rv = c.getString(r);
+		c.setString(l, rv);
+		c.setString(r, lv);
+	}
+	c.saveFile("inputconfig.xml");
+}
+
 RulesState::RulesState(bool startGame) : mStartGame(startGame)
 {
 	UserConfig c;
@@ -217,7 +244,7 @@ void RulesState::step_impl()
 	// own dash key (the lone blob of a 2 vs 1)
 	if (mWaitDashKey)
 	{
-		imgui.doText(GEN_ID, Vector2(40, 496), "DASH KEY: PRESS A KEY  (ESC = SPACE / SHIFT)", TF_SMALL_FONT);
+		imgui.doText(GEN_ID, Vector2(40, 496), "DASH KEY: PRESS A KEY  (ESC = DEFAULT)", TF_SMALL_FONT);
 		std::string k = getInputMgr().getLastActionKey();
 		if (getInputMgr().exit())
 		{
@@ -232,13 +259,20 @@ void RulesState::step_impl()
 		}
 		return;
 	}
-	std::string shown = mDashKey.empty() ? std::string("SPACE / SHIFT") : mDashKey;
+	std::string shown = mDashKey.empty() ? std::string("DEFAULT") : mDashKey;
 	for (auto& ch : shown) ch = (char)std::toupper((unsigned char)ch);
 	if (imgui.doButton(GEN_ID, Vector2(40, 496), "DASH KEY: " + shown, TF_SMALL_FONT))
 		mWaitDashKey = true;
 	// dash in 1 vs 1 (local games and new 1 vs 1 rooms); the lone blob of a 2 vs 1 always dashes
 	if (imgui.doButton(GEN_ID, Vector2(440, 496), std::string("DASH IN 1 VS 1: ") + (mEditor.dash ? "ON" : "OFF"), TF_SMALL_FONT))
 		mEditor.dash = !mEditor.dash;
+
+	// movement keys of a local game: player 1 on the arrows or on WASD (player 2 gets the other set)
+	{
+		std::string layout = moveLayout();
+		if (imgui.doButton(GEN_ID, Vector2(40, 560), "MOVE: " + layout, TF_SMALL_FONT))
+			swapMoveKeys();
+	}
 
 	const bool okHit = mStartGame ? imgui.doButton(GEN_ID, Vector2(224, 530), "START")
 	                              : imgui.doButton(GEN_ID, Vector2(224, 530), TextManager::LBL_OK);
@@ -432,10 +466,10 @@ team::Input TeamOnlineState::localInput()
 			a = PlayerInputAbs(a.wantsLeft() || b.wantsLeft(), a.wantsRight() || b.wantsRight(), a.wantsJump() || b.wantsJump());
 	}
 	in.up = a.wantsJump();
-	// dash key: own key from GAME RULES, default Space or Shift (with a direction)
+	// dash key: own key from GAME RULES, default Down, S, Space or Shift (with a direction)
 	{
 		const Uint8* k = SDL_GetKeyboardState(nullptr);
-		bool down = mDashScan >= 0 ? k[mDashScan] : (k[SDL_SCANCODE_SPACE] || k[SDL_SCANCODE_LSHIFT] || k[SDL_SCANCODE_RSHIFT]);
+		bool down = mDashScan >= 0 ? k[mDashScan] : (k[SDL_SCANCODE_DOWN] || k[SDL_SCANCODE_S] || k[SDL_SCANCODE_SPACE] || k[SDL_SCANCODE_LSHIFT] || k[SDL_SCANCODE_RSHIFT]);
 		if (!mChatActive && down)
 			in.dash = true;
 	}

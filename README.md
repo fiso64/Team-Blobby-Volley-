@@ -48,10 +48,12 @@ The build scripts below make one package per platform:
 - Linux: unpack, run `./blobby-volley-2`; `./install.sh` adds a menu entry.
 - Android 5 or newer: install the APK (allow installing from this source).
 
-Controls on desktop: you (left) arrow keys, second local player (right) A, D, W.
-Dash in a local 1 vs 1: left player Down, Space or Right Shift (or the own key from GAME RULES),
-right player S or Left Shift; on a touch screen, a new touch far from the blob. In team games
-the dash key is Space or Shift (or the own key). Replays are only saved without the dash.
+Controls on desktop: you (left) arrow keys, second local player (right) A, D, W. MOVE on the
+rules screen (before a local match, or Options, GAME RULES) switches you to A, D, W and the
+second player to the arrow keys.
+Dash (hold it with a direction): on the arrow keys Down or Right Shift, on A, D, W the S key or
+Left Shift; you (left) also Space, or the own key from GAME RULES. On a touch screen, a new touch
+far from the blob. In team games either key set works. Replays are only saved without the dash.
 
 In-game updates are off by default. To turn them on, build with
 `-DBLOBBY_UPDATE_MANIFEST=https://your.host/update.txt` (format in `docs/TECHNICAL.md`); the game

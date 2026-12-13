@@ -98,6 +98,11 @@ local 1 vs 1 games (`PhysicWorld::handleBlob`, same constants, `MatchSettings::d
 default on): `PlayerInput::dash` / `PlayerInputAbs` flag 16, set by `LocalInputSource` (left: own key or Down,
 Space, Right Shift; right: S or Left Shift; touch: a new touch far from the blob). Classic online games never send it,
 and replays are not saved with the dash on (the replay format has no room for it).
+Build 22: `LuaGameLogic::handleInput` rebuilt the input from the rule script's left/right/up and dropped the dash,
+so the dash never worked in local games (every rule file defines `HandleInput`); it now keeps `ip.dash`. The dash
+keys follow the movement keys (the side whose left key is `a` gets S / Left Shift, the other Down / Right Shift; the
+left blob also Space). MOVE on the rules screen swaps the keyboard keys of player 1 and 2 in inputconfig.xml.
+Team games take Down, S, Space and both Shifts by default.
 Spectators (build 18): `TM_WATCH` joins a running room as a viewer (start packet with seat 255, server states
 as they come, no prediction); `TM_CHAT` (60 characters) goes to everyone in the room and is shown on the sand strip
 under the court; writing only on desktop (Enter). Team protocol 4, so the server needs `teams-install` again.
