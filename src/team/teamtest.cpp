@@ -93,6 +93,32 @@ static void engineChecks()
 		CHECK(std::fabs(walk - 45) < 1 && std::fabs(team - 45) < 1, "dash: no dash in 1 vs 1 without the flag or for the team of two");
 		CHECK(soloLong < solo + 30 * 4.5f + 1, "dash: a held dash does not repeat before the cooldown");
 	}
+	// dash hit: a hit during or just after a dash sends the ball DASH_HIT_BOOST times as fast,
+	// but not the serve toss
+	{
+		auto hitSpeed = [](bool afterDash, bool running) {
+			Settings set; set.dash1v1 = true;
+			Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+			State st = m.state();
+			st.running = running;
+			st.servingSide = SIDE_LEFT; st.server[0] = 0;
+			Blob& b = st.blob[0];
+			b.dash = 0;   // just after a dash: within the grace frames, the blob stands still
+			b.dashCool = afterDash ? DASH_COOLDOWN - DASH_FRAMES - 1 : 0;
+			b.squish = 0;
+			// the ball just touching the top of the head
+			st.ballPos = Vector2(b.pos.x + 5, b.pos.y - BLOBBY_UPPER_SPHERE - (BALL_RADIUS + BLOBBY_UPPER_RADIUS) + 2);
+			st.ballVel = Vector2(0, 0);
+			m.setState(st);
+			Input none[2];
+			m.step(none);
+			return m.state().ballVel.length();
+		};
+		const float plain = hitSpeed(false, true), boosted = hitSpeed(true, true), toss = hitSpeed(true, false);
+		std::printf("dash hit: plain %.2f, after a dash %.2f, serve toss after a dash %.2f\n", plain, boosted, toss);
+		CHECK(plain > 1 && std::fabs(boosted / plain - DASH_HIT_BOOST) < 0.05f, "dash hit: the ball is faster");
+		CHECK(std::fabs(toss - plain) < 0.05f * plain, "dash hit: the serve toss is not faster");
+	}
 	// 0) serve toss: the server may throw the ball up and hit it again; a third touch
 	//    in a row is a double touch (2v2), and the toss does not use up a touch
 	for (int maxT : {3, 1})

@@ -120,6 +120,10 @@ place far from the ball). `ScriptedInputSource` shifts the bot's view during its
 lines up on the 4.5 step grid at the net). `botbench LEFT RIGHT [WIDTH] [toss]` counts serves, serves over
 the net and hung serves; every bot serves on 600, 1000 and 1400, except hyp014 on 600 (it never reaches the
 net there). On 1400 some serves fall short of the net.
+Dash hit (team protocol 7): a hit while dashing or up to `DASH_HIT_GRACE` (6) frames after the dash sends the
+ball `DASH_HIT_BOOST` (1.5) times `BALL_COLLISION_VELOCITY`, in both engines (`team::dashHit` from the dash
+and cooldown counters, so no new state; `Match::hitBall`, `PhysicWorld::handleBlobbyBallCollision`). Not while
+the rally is not running, so the serve toss stays the same. The team server must run the same build.
 Build 23: CPU strength levels (`state/BotLevels.h`): BEGINNER 40, EASY 24, MEDIUM 15, HARD 7, EXPERT 0, stored as
 the reaction delay in `left/right_script_strength` (the original slider went to 25). The options screen labels its
 columns (you / opponent, name, played by, CPU strength only for a CPU); the rules screen before a local match sets

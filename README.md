@@ -29,7 +29,8 @@ This fork is not made by them and is not supported by them.
 - Serve toss: the serving blob's first touch only throws the ball up and does not count.
 - Dash: a short fast move (also in the air), then a cooldown, with a trail. For the lone blob in
   2 vs 1, and for both blobs in 1 vs 1: local games and 1 vs 1 rooms on the team server
-  (GAME RULES and the new-room screen: DASH IN 1 VS 1, on by default).
+  (GAME RULES and the new-room screen: DASH IN 1 VS 1, on by default). A hit during a dash, or
+  right after it, sends the ball 1.5 times as fast (not the serve toss).
 - Spectators: join a running team game as a viewer.
 - Chat in team games: Enter opens the line, Tab switches between all and team.
 - Play again: the end screen of a team game opens a new room with the same rules.

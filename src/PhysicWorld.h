@@ -85,7 +85,8 @@ class PhysicWorld : public ObjectCounter<PhysicWorld>
 		void handleBlob(PlayerSide player, PlayerInput input);
 
 		// Detect and handle ball to blobby collisions
-		bool handleBlobbyBallCollision(PlayerSide player);
+		/// running: the rally runs (no dash boost for the serve toss)
+		bool handleBlobbyBallCollision(PlayerSide player, bool running);
 		// calculate ball impacts vs wall, ground and net
 		void handleBallWorldCollisions();
 

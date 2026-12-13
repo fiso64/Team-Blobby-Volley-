@@ -66,6 +66,14 @@ struct Blob
 const int DASH_FRAMES = 10;
 const float DASH_SPEED = 4.5f * 2.6f;   // 2.6 times BLOBBY_SPEED
 const int DASH_COOLDOWN = 75;
+// a hit during a dash, or up to DASH_HIT_GRACE frames after it, sends the ball DASH_HIT_BOOST
+// times as fast (not the serve toss); the same in the classic engine (PhysicWorld)
+const float DASH_HIT_BOOST = 1.5f;
+const int DASH_HIT_GRACE = 6;
+inline bool dashHit(int dash, int dashCool)
+{
+	return dash != 0 || dashCool > DASH_COOLDOWN - DASH_FRAMES - DASH_HIT_GRACE;
+}
 
 struct Event
 {

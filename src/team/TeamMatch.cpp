@@ -139,7 +139,8 @@ bool Match::hitBall(int i)
 		return false;
 
 	float intensity = std::min(1.f, Vector2(mS.ballVel, b.vel).length() / 25.f);
-	mS.ballVel = (-Vector2(mS.ballPos, c)).normalise().scale(BALL_COLLISION_VELOCITY);
+	const float speed = BALL_COLLISION_VELOCITY * (mS.running && dashHit(b.dash, b.dashCool) ? DASH_HIT_BOOST : 1.f);
+	mS.ballVel = (-Vector2(mS.ballPos, c)).normalise().scale(speed);
 	mS.ballPos += mS.ballVel;
 	if (mS.ballValid)
 		onHit(i, intensity);
