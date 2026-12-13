@@ -5,6 +5,8 @@
 #     --server      build and start the team server in the foreground (UDP port 1234)
 #     --test        build and run the engine tests (team-test)
 #     --build-only  build blobby, blobby-server and team-test, start nothing
+#     --profile NAME  own settings and replays in build/dev/profiles/NAME instead of
+#                   ~/.local/share/blobby, so two people testing do not change each other's options
 #   BUILD_TYPE=Debug ./run.sh     a debug build (default: RelWithDebInfo)
 # Needs g++, cmake, ninja, curl and the SDL2 runtime library. The other libraries are downloaded
 # as source by platforms/fetch-deps.sh and built into build/dev. The Boost headers come from the
@@ -14,14 +16,15 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")" && pwd)
 B=$ROOT/build/dev
 DEPS=$ROOT/platforms/deps
-WHAT=game; BUILD_ONLY=0
+WHAT=game; BUILD_ONLY=0; PROFILE=
 while [ $# -gt 0 ]; do
   case $1 in
     --server) WHAT=server ;;
     --test) WHAT=test ;;
     --build-only) BUILD_ONLY=1 ;;
+    --profile) PROFILE=${2:?--profile needs a name}; shift ;;
     --) shift; break ;;
-    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1 (see --help)"; exit 2 ;;
   esac
   shift
@@ -51,13 +54,19 @@ fi
 cmake --build "$B" --target blobby blobby-server team-test
 
 # the game reads ./data: the repository's data with the keyboard controls, as the nightly channel
-R=$B/run
+R=$B/run${PROFILE:+-$PROFILE}   # each profile its own copy, so a launch never replaces the data of a running game
 rm -rf "$R/data"; mkdir -p "$R"; cp -r "$ROOT/data" "$R/data"; rm -f "$R/data/CMakeLists.txt"
 cp "$ROOT/platforms/desktop/inputconfig.xml" "$R/data/inputconfig.xml"
 echo nightly > "$R/data/channel.txt"
 
 [ "$BUILD_ONLY" = 1 ] && { echo "built $B/blobby/{blobby,blobby-server,team-test}"; exit 0; }
 cd "$R"
+if [ -n "$PROFILE" ]; then
+  # PhysFS keeps the settings in $XDG_DATA_HOME/blobby
+  export XDG_DATA_HOME=$B/profiles/$PROFILE
+  mkdir -p "$XDG_DATA_HOME"
+  echo "profile $PROFILE: settings in $XDG_DATA_HOME/blobby"
+fi
 case $WHAT in
   game) exec "$B/blobby/blobby" "$@" ;;
   server) exec "$B/blobby/blobby-server" -n "$@" ;;
