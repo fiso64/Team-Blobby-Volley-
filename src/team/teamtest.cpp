@@ -184,6 +184,16 @@ static void engineChecks()
 			"dash all ways: up goes at its own speed, faster than a jump");
 		CHECK(top(upSideways) > top(upDash) + 40 && upSideways[11].x > upSideways[0].x + 60, "dash sideways: up is ignored, the dash goes towards the net");
 		CHECK(downDash[22].y > fall[22].y + 40, "dash all ways: down falls faster");
+		// late in a fall too: the slam is clearly faster than the fall
+		auto lateFall = run(DASH_ALL, DELAY_NORMAL, 40, [](int f) { Input i; i.up = f < 3; return i; });
+		auto lateDown = run(DASH_ALL, DELAY_NORMAL, 40, [](int f) { Input i; i.up = f < 3; i.down = f >= 30; i.dash = f == 30; return i; });
+		float fallSpeed = 0;
+		int landFall = 40, landDown = 40;
+		for (int k = 29; k >= 0; --k) if (lateFall[k].y > lateFall[k > 0 ? k - 1 : 0].y) { fallSpeed = lateFall[k].y - lateFall[k - 1].y; break; }
+		for (int k = 30; k < 40; ++k) { if (landFall == 40 && lateFall[k].y >= GROUND_PLANE_HEIGHT) landFall = k; if (landDown == 40 && lateDown[k].y >= GROUND_PLANE_HEIGHT) landDown = k; }
+		std::printf("dash all ways: a short jump falls at %.1f px per frame at frame 29; from frame 30 it lands at frame %d, with a down dash at frame %d\n",
+			fallSpeed, landFall, landDown);
+		CHECK(DASH_SPEED_DOWN > 1.5f * fallSpeed && landDown < landFall, "dash all ways: down is clearly faster than a fall, also late in it");
 	}
 	// dash hit: a hit during or just after a dash sends the ball DASH_HIT_BOOST times as fast,
 	// but not the serve toss

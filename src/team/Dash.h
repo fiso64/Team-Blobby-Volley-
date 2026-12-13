@@ -19,8 +19,10 @@ namespace team
 
 const int DASH_FRAMES = 10;
 const float DASH_SPEED = 4.5f * 2.6f;   // sideways: 2.6 times BLOBBY_SPEED
-// up and down (ALL WAYS): faster than a jump starts (15.1), so an up dash is a burst of its own
+// up (ALL WAYS): faster than a jump starts (15.1), so an up dash is a burst of its own
 const float DASH_SPEED_Y = 20.f;
+// down: a falling blob already reaches 15 to 20 near the ground, so a slam needs much more
+const float DASH_SPEED_DOWN = 35.f;
 // an up dash leaves the blob rising at this speed (not DASH_SPEED_Y, which would throw it far off
 // the screen): jump + up dash then peaks about 150 px above a jump
 const float DASH_UP_EXIT = 13.5f;
@@ -117,13 +119,13 @@ inline bool dashStep(Dash& d, bool left, bool right, bool up, bool down, bool ke
 
 /// one frame of the running dash (it counts the dash down): returns the blob's movement and
 /// sets its velocity (the blob moves without gravity while dashing). speedX scales with the
-/// court length; up and down go at DASH_SPEED_Y; a diagonal is as fast as a straight dash.
+/// court length; up goes at DASH_SPEED_Y, down at DASH_SPEED_DOWN; a diagonal is as fast as a straight dash.
 /// A sideways dash ends at rest in height, an up dash rising at DASH_UP_EXIT, a down dash at full speed
 inline Vector2 dashMove(Dash& d, Vector2& vel, float speedX)
 {
 	d.frames--;
 	const float f = d.dx != 0 && d.dy != 0 ? 0.70710678f : 1.f;
-	const Vector2 move(d.dx * speedX * f, d.dy * DASH_SPEED_Y * f);
+	const Vector2 move(d.dx * speedX * f, d.dy * (d.dy > 0 ? DASH_SPEED_DOWN : DASH_SPEED_Y) * f);
 	vel = move;
 	if (d.frames == 0 && d.dy < 0)
 		vel.y = -DASH_UP_EXIT * f;
