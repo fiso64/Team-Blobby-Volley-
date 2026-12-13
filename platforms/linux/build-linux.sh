@@ -11,9 +11,11 @@ CHANNEL=${CHANNEL:-nightly}
 . "$ROOT/platforms/version.sh"
 
 cmake -S "$HERE" -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_DISABLE_FIND_PACKAGE_OpenGL=ON -DCMAKE_SKIP_BUILD_RPATH=ON \
-  '-DCMAKE_EXE_LINKER_FLAGS=-Wl,-rpath,$ORIGIN/lib'
+  -DCMAKE_DISABLE_FIND_PACKAGE_OpenGL=ON -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
+  '-DCMAKE_INSTALL_RPATH=$ORIGIN/lib' -UCMAKE_EXE_LINKER_FLAGS -UCMAKE_SKIP_BUILD_RPATH
 cmake --build "$B" --target blobby blobby-server team-test
+# the game must find the libraries in its own lib/ folder (a raw -rpath flag lost $ORIGIN to the shell)
+readelf -d "$B/blobby/blobby" | grep -q 'R.*PATH.*\$ORIGIN/lib' || { echo "RUNPATH is not \$ORIGIN/lib"; exit 1; }
 
 if [ "$CHANNEL" = nightly ]; then N=blobby-volley-2-nightly; NAME="Blobby Nightly"; VER="$NIGHTLY_VERSION nightly $BUILD"
 else N=blobby-volley-2; NAME="Blobby Volley 2"; VER=$STABLE_VERSION; fi
