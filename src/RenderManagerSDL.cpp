@@ -651,7 +651,8 @@ void RenderManagerSDL::refresh()
 
 void RenderManagerSDL::drawGame(const DuelMatchState& gameState)
 {
-	if (MatchSettings::courtWidth() != MatchSettings::DEFAULT_WIDTH)
+	// a long court, or the dash (its trail): the court drawing of the team games
+	if (MatchSettings::courtWidth() != MatchSettings::DEFAULT_WIDTH || MatchSettings::dash())
 	{
 		CourtView v;
 		v.width = MatchSettings::courtWidth();
@@ -663,6 +664,17 @@ void RenderManagerSDL::drawGame(const DuelMatchState& gameState)
 			v.blobPos[i] = gameState.getBlobPosition((PlayerSide)i);
 			v.blobAnim[i] = gameState.getBlobState((PlayerSide)i);
 			v.blobColor[i] = mBlobColor[i];
+			// dash trail: positions while dashing, fading out afterwards
+			auto& t = mDashTrail[i];
+			if (gameState.getBlobDash((PlayerSide)i) != 0)
+			{
+				t.push_back(v.blobPos[i]);
+				if (t.size() > 12) t.erase(t.begin());
+			}
+			else if (!t.empty())
+				t.erase(t.begin(), t.begin() + std::min<size_t>(2, t.size()));
+			for (size_t k = 0; k < t.size(); k += 2)
+				v.ghosts.push_back({t[k], i, v.blobAnim[i], 0.08f + 0.42f * (k + 1) / t.size()});
 		}
 		drawCourt(v);
 		return;

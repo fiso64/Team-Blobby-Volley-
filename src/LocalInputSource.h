@@ -24,16 +24,26 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "Global.h"
 
 class InputDevice;
+class DuelMatch;
 
 class LocalInputSource : public InputSource
 {
 	public:
-		explicit LocalInputSource(std::unique_ptr<InputDevice> device);
+		/// with a side and a match the source also sends the dash (local 1 vs 1,
+		/// when MatchSettings::dash() is on); without, it never does (online)
+		explicit LocalInputSource(std::unique_ptr<InputDevice> device, PlayerSide side = NO_PLAYER,
+		                          const DuelMatch* match = nullptr);
 		~LocalInputSource() override;
 
 		PlayerInputAbs getNextInput() override;
 
 	private:
+		bool dashWanted(const PlayerInputAbs& in);
+
 		std::unique_ptr<InputDevice> mInputDevice;
+		PlayerSide mSide;
+		const DuelMatch* mMatch;
+		int mDashScan[3] = {-1, -1, -1};   // dash keys (scancodes) of this side
+		int mPrevTarget = -1;              // touch / mouse: target of the last frame
 };
 

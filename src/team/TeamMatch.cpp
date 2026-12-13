@@ -89,10 +89,10 @@ void Match::handleBlob(int i, const Input& in)
 		b.animSpeed = ANIM_SPEED;
 
 	b.vel.x = (in.right ? BLOBBY_SPEED : 0) - (in.left ? BLOBBY_SPEED : 0);
-	// dash: only the lone blob of a 2 vs 1
+	// dash: the lone blob of a 2 vs 1, and both blobs of a 1 vs 1 if the room allows it
 	if (b.dashCool > 0) b.dashCool--;
-	if (in.dash && b.dash == 0 && b.dashCool == 0 && in.left != in.right
-		&& teamSize(b.side) == 1 && teamSize(1 - b.side) == 2)
+	if (in.dash && b.dash == 0 && b.dashCool == 0 && in.left != in.right && teamSize(b.side) == 1
+		&& (teamSize(1 - b.side) == 2 || (teamSize(1 - b.side) == 1 && mSet.dash1v1)))
 	{
 		b.dash = in.right ? DASH_FRAMES : -DASH_FRAMES;
 		b.dashCool = DASH_COOLDOWN;

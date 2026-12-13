@@ -22,11 +22,13 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "PhysicWorld.h"
 
 /* includes */
+#include <algorithm>
 #include <utility>
 
 #include "GameConstants.h"
 #include "MatchEvents.h"
 #include "MatchSettings.h"
+#include "team/TeamMatch.h"   // the dash constants, shared with the team engine
 
 /* implementation */
 // Gamefeeling relevant constants:
@@ -47,6 +49,9 @@ PhysicWorld::PhysicWorld()
 
 	mBlobState[LEFT_PLAYER] = 0.0;
 	mBlobState[RIGHT_PLAYER] = 0.0;
+
+	mDash[LEFT_PLAYER] = mDash[RIGHT_PLAYER] = 0;
+	mDashCool[LEFT_PLAYER] = mDashCool[RIGHT_PLAYER] = 0;
 
 	mBlobPosition[LEFT_PLAYER] = Vector2( MatchSettings::courtWidth() / 4, GROUND_PLANE_HEIGHT);
 	mBlobPosition[RIGHT_PLAYER] = Vector2(MatchSettings::courtWidth() * 3 / 4, GROUND_PLANE_HEIGHT);
@@ -156,11 +161,34 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input)
 	mBlobVelocity[player].x = (input.right ? BLOBBY_SPEED : 0) -
 								(input.left ? BLOBBY_SPEED : 0);
 
-	// compute blobby fall movement (dt = 1)
-	// ds = a/2 * dt^2 + v * dt
-	mBlobPosition[player] += Vector2(0, 0.5f * currentBlobbyGravity ) + mBlobVelocity[player];
-	// dv = a * dt
-	mBlobVelocity[player].y += currentBlobbyGravity;
+	// dash (local 1 vs 1, MatchSettings::dash): the same as in the team engine
+	// (team::Match::moveBlob): a short burst in the pressed direction that holds
+	// the height, scaled with the court length, then a cooldown
+	if (mDashCool[player] > 0)
+		mDashCool[player]--;
+	if (MatchSettings::dash() && input.dash && mDash[player] == 0 && mDashCool[player] == 0 && input.left != input.right)
+	{
+		mDash[player] = input.right ? team::DASH_FRAMES : -team::DASH_FRAMES;
+		mDashCool[player] = team::DASH_COOLDOWN;
+		blobbyStartAnimation(player);
+	}
+
+	if (mDash[player] != 0)
+	{
+		const float speed = team::DASH_SPEED * std::max(0.75f, MatchSettings::courtWidth() / 800.f);
+		mBlobVelocity[player].x = mDash[player] > 0 ? speed : -speed;
+		mDash[player] += mDash[player] > 0 ? -1 : 1;
+		mBlobVelocity[player].y = 0;
+		mBlobPosition[player].x += mBlobVelocity[player].x;
+	}
+	else
+	{
+		// compute blobby fall movement (dt = 1)
+		// ds = a/2 * dt^2 + v * dt
+		mBlobPosition[player] += Vector2(0, 0.5f * currentBlobbyGravity ) + mBlobVelocity[player];
+		// dv = a * dt
+		mBlobVelocity[player].y += currentBlobbyGravity;
+	}
 
 	// Hitting the ground
 	if (mBlobPosition[player].y > GROUND_PLANE_HEIGHT)
@@ -376,6 +404,11 @@ PhysicState PhysicWorld::getState() const
 	st.blobVelocity[RIGHT_PLAYER] = mBlobVelocity[RIGHT_PLAYER];
 	st.blobState[LEFT_PLAYER] = mBlobState[LEFT_PLAYER];
 	st.blobState[RIGHT_PLAYER] = mBlobState[RIGHT_PLAYER];
+	for (int i = 0; i < MAX_PLAYERS; ++i)
+	{
+		st.blobDash[i] = mDash[i];
+		st.blobDashCool[i] = mDashCool[i];
+	}
 
 	st.ballPosition = mBallPosition;
 	st.ballVelocity = mBallVelocity;
@@ -392,6 +425,11 @@ void PhysicWorld::setState(const PhysicState& ps)
 	mBlobVelocity[RIGHT_PLAYER] = ps.blobVelocity[RIGHT_PLAYER];
 	mBlobState[LEFT_PLAYER] 	= ps.blobState[LEFT_PLAYER];
 	mBlobState[RIGHT_PLAYER] 	= ps.blobState[RIGHT_PLAYER];
+	for (int i = 0; i < MAX_PLAYERS; ++i)
+	{
+		mDash[i] = ps.blobDash[i];
+		mDashCool[i] = ps.blobDashCool[i];
+	}
 
 	mBallPosition = ps.ballPosition;
 	mBallVelocity = ps.ballVelocity;

@@ -193,9 +193,9 @@ void TeamLobby::handle(const packet_ptr& packet)
 	{
 		case TM_CREATE:
 		{
-			unsigned char mode = 0, touches = 0, stw = 0;
+			unsigned char mode = 0, touches = 0, stw = 0, flags = 0;
 			unsigned short width = 0;
-			if (!s.Read(mode) || !s.Read(width) || !s.Read(touches) || !s.Read(stw))
+			if (!s.Read(mode) || !s.Read(width) || !s.Read(touches) || !s.Read(stw) || !s.Read(flags))
 				return;
 			if (mode < 1 || mode > 3)
 				return;
@@ -208,6 +208,7 @@ void TeamLobby::handle(const packet_ptr& packet)
 			r.settings.width = std::max(600, std::min<int>(1400, width));
 			r.settings.maxTouches = std::min<int>(touches, 50);
 			r.settings.scoreToWin = std::max(1, std::min<int>(stw ? stw : 15, 50));
+			r.settings.setFlags(flags);
 			r.seats.resize(playersFor(r.mode));
 			Seat& seat = r.seats[0];
 			seat.kind = SEAT_PLAYER;
@@ -438,6 +439,7 @@ void TeamLobby::sendStart(Room& r, PlayerID to, int you)
 	s.Write((unsigned short)r.settings.width);
 	s.Write((unsigned char)r.settings.maxTouches);
 	s.Write((unsigned char)r.settings.scoreToWin);
+	s.Write(r.settings.flags());
 	s.Write((unsigned char)r.seats.size());
 	s.Write((unsigned char)you);    // 255: spectator
 	for (size_t i = 0; i < r.seats.size(); ++i)

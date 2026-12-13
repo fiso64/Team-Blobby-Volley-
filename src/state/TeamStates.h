@@ -24,6 +24,7 @@ public:
 	bool draw(IMGUI& imgui, float top, bool compact);
 	int width = 800;
 	int touches = 3;          // 0 = no limit
+	bool dash = true;         // dash in 1 vs 1 (local games and new 1 vs 1 rooms)
 	int previewMode = 3;      // team::Mode of the preview
 	void load();
 	void save() const;

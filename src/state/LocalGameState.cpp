@@ -56,7 +56,7 @@ std::shared_ptr<InputSource> LocalGameState::createInputSource( IUserConfigReade
 		//  or has errors
 		if (config.getBool(prefix + "_player_human"))
 		{
-			return std::make_shared<LocalInputSource>(getInputMgr().beginGame(side));
+			return std::make_shared<LocalInputSource>(getInputMgr().beginGame(side), side, match);
 		}
 		else
 		{

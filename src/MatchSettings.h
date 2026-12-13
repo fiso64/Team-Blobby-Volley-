@@ -1,6 +1,7 @@
 /*=============================================================================
 Match settings that the nightly lets players change: court length and the
-number of touches per side. Classic online games always use the defaults.
+number of touches per side, and the dash in 1 vs 1. Classic online games
+always use the defaults (no dash).
 =============================================================================*/
 #pragma once
 
@@ -27,7 +28,11 @@ namespace MatchSettings
 	/// enforces the setting
 	inline int forRules(int n) { return tooMany(n) ? (n > 4 ? n : 4) : (n > 3 ? 3 : n); }
 
-	/// read court_width / max_touches from config.xml (nightly), else defaults
+	/// dash for both blobs (local 1 vs 1, nightly): see PhysicWorld::handleBlob
+	bool dash();
+	void setDash(bool on);
+
+	/// read court_width / max_touches / dash_1v1 from config.xml (nightly), else defaults
 	void loadForLocalGame(bool nightly);
 	void reset();
 }

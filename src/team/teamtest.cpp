@@ -62,10 +62,11 @@ static Input bot(const State& s, int slot, const Match* m, const std::vector<int
 
 static void engineChecks()
 {
-	// dash: only the lone blob of a 2 vs 1, then a cooldown
+	// dash: the lone blob of a 2 vs 1 and (room flag) both blobs of a 1 vs 1, then a cooldown
 	{
-		auto moved = [](std::vector<int> sides, int slot, int frames, bool dashEveryFrame) {
-			Match m(sides);
+		auto moved = [](std::vector<int> sides, int slot, int frames, bool dashEveryFrame, bool dash1v1 = true) {
+			Settings set; set.dash1v1 = dash1v1;
+			Match m(sides, set);
 			State st = m.state();
 			st.blob[slot].pos.x = st.servingSide == st.blob[slot].side ? st.blob[slot].pos.x : st.blob[slot].pos.x;
 			m.setState(st);
@@ -81,12 +82,15 @@ static void engineChecks()
 			return std::fabs(m.state().blob[slot].pos.x - x0);
 		};
 		float solo = moved({SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, 0, 10, false);
-		float walk = moved({SIDE_LEFT, SIDE_RIGHT}, 0, 10, false);
+		float walk = moved({SIDE_LEFT, SIDE_RIGHT}, 0, 10, false, false);
+		float duel = moved({SIDE_LEFT, SIDE_RIGHT}, 1, 10, false, true);
 		float team = moved({SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, 1, 10, false);
 		float soloLong = moved({SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, 0, 40, true);
-		std::printf("dash: lone blob %.0f px in 10 frames, walking %.0f, team blob %.0f; holding dash 40 frames %.0f\n", solo, walk, team, soloLong);
+		std::printf("dash: lone blob %.0f px in 10 frames, walking %.0f, 1 vs 1 with dash %.0f, team blob %.0f; holding dash 40 frames %.0f\n",
+			solo, walk, duel, team, soloLong);
 		CHECK(solo > walk * 2, "dash: the lone blob of 2 vs 1 dashes");
-		CHECK(std::fabs(walk - 45) < 1 && std::fabs(team - 45) < 1, "dash: no dash in 1 vs 1 or for the team of two");
+		CHECK(std::fabs(duel - solo) < 1, "dash: 1 vs 1 with the room flag dashes like the lone blob");
+		CHECK(std::fabs(walk - 45) < 1 && std::fabs(team - 45) < 1, "dash: no dash in 1 vs 1 without the flag or for the team of two");
 		CHECK(soloLong < solo + 30 * 4.5f + 1, "dash: a held dash does not repeat before the cooldown");
 	}
 	// 0) serve toss: the server may throw the ball up and hit it again; a third touch

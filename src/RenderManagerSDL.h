@@ -93,6 +93,7 @@ class RenderManagerSDL : public RenderManager
 
 		// Store color for caching
 		Color mBlobColor[MAX_PLAYERS];
+		std::vector<Vector2> mDashTrail[MAX_PLAYERS];   // dash trail of the classic game
 
 		// Rendertarget to make windowmode resizeable
 		SDL_Texture* mRenderTarget = nullptr;

@@ -19,10 +19,12 @@ This fork is not made by them and is not supported by them.
   simulates again from every server state, so the own blob reacts at once. Classic 1 vs 1
   online games use client-side prediction instead; both work on the official servers.
 - Game rules: court length 600 to 1400 (standard 800, the view zooms out, long courts get a wide
-  beach background) and touches per side 1 to 10 or no limit. Set in Options, GAME RULES.
+  beach background) and touches per side 1 to 10 or no limit. Set in Options, GAME RULES; used
+  for local 1 vs 1 games and for new rooms on the team server (1 vs 1 included).
 - Serve toss: the serving blob's first touch only throws the ball up and does not count.
-- Dash for the lone blob in 2 vs 1: a short fast move (also in the air), then a cooldown.
-  Own key (default Space or Shift), on touch screens a tap far from the blob.
+- Dash: a short fast move (also in the air), then a cooldown, with a trail. For the lone blob in
+  2 vs 1, and for both blobs in 1 vs 1: local games and 1 vs 1 rooms on the team server
+  (GAME RULES and the new-room screen: DASH IN 1 VS 1, on by default).
 - Spectators: join a running team game as a viewer.
 - Chat in team games: Enter opens the line, Tab switches between all and team.
 - Play again: the end screen of a team game opens a new room with the same rules.
@@ -42,6 +44,9 @@ The build scripts below make one package per platform:
 - Android 5 or newer: install the APK (allow installing from this source).
 
 Controls on desktop: you (left) arrow keys, second local player (right) A, D, W.
+Dash in a local 1 vs 1: left player Down, Space or Right Shift (or the own key from GAME RULES),
+right player S or Left Shift; on a touch screen, a new touch far from the blob. In team games
+the dash key is Space or Shift (or the own key). Replays are only saved without the dash.
 
 In-game updates are off by default. To turn them on, build with
 `-DBLOBBY_UPDATE_MANIFEST=https://your.host/update.txt` (format in `docs/TECHNICAL.md`); the game

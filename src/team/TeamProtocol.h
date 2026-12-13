@@ -17,7 +17,7 @@ early its inputs arrive (lead) so the client can keep just ahead.
 
 client -> server
   TM_HELLO   u8 protocol, str name, u32 color                          reliable
-  TM_CREATE  u8 mode, u16 width, u8 maxTouches (0 = no limit), u8 scoreToWin
+  TM_CREATE  u8 mode, u16 width, u8 maxTouches (0 = no limit), u8 scoreToWin, u8 flags (1 = dash in 1 vs 1)
   TM_JOIN    u16 room
   TM_SEAT    u8 seat                   move to a free seat of the own room
   TM_ADDBOT  u8 seat (255 = first free)
@@ -26,10 +26,10 @@ client -> server
 
 server -> client
   TM_ROOMS   u8 count, count x room                                     reliable
-             room = u16 id, u8 mode, u16 width, u8 maxTouches, u8 scoreToWin, u8 running,
+             room = u16 id, u8 mode, u16 width, u8 maxTouches, u8 scoreToWin, u8 flags, u8 running,
                     u8 seats, seats x (u8 kind 0 free 1 player 2 bot, str name)
   TM_INROOM  u16 room (0 = none)                                         reliable
-  TM_START   u16 room, u8 mode, u16 width, u8 maxTouches, u8 scoreToWin,
+  TM_START   u16 room, u8 mode, u16 width, u8 maxTouches, u8 scoreToWin, u8 flags,
              u8 seats, u8 yourSeat, seats x (u8 side, u8 kind, str name, u32 color)  reliable
   TM_STATE   i8 lead, State (contains the frame and every blob's input)   unreliable sequenced
   TM_SEATS   u8 seats, seats x (u8 kind, str name)   (a player was replaced by a bot) reliable
@@ -51,7 +51,7 @@ str = u8 length + bytes (at most 32)
 namespace team
 {
 
-const unsigned char PROTOCOL = 5;   // 3: serve toss, dash; 4: dash scales with the court, spectators, chat; 5: team chat
+const unsigned char PROTOCOL = 6;   // 3: serve toss, dash; 4: dash scales with the court, spectators, chat; 5: team chat; 6: dash in 1 vs 1 (room flag)
 const int CHAT_MAX = 60;           // characters in a chat message
 const int INPUT_REDUNDANCY = 12;   // inputs repeated in every TM_INPUT, so lost packets don't matter
 
@@ -195,6 +195,7 @@ inline void writeRoom(RakNet::BitStream& s, const RoomInfo& r)
 	s.Write((unsigned short)r.settings.width);
 	s.Write((unsigned char)r.settings.maxTouches);
 	s.Write((unsigned char)r.settings.scoreToWin);
+	s.Write(r.settings.flags());
 	s.Write((unsigned char)r.running);
 	s.Write((unsigned char)r.kind.size());
 	for (size_t i = 0; i < r.kind.size(); ++i)
@@ -206,10 +207,12 @@ inline void writeRoom(RakNet::BitStream& s, const RoomInfo& r)
 
 inline bool readRoom(RakNet::BitStream& s, RoomInfo& r)
 {
-	unsigned char mode, touches, stw, running, n;
+	unsigned char mode, touches, stw, flags, running, n;
 	unsigned short width;
-	if (!s.Read(r.id) || !s.Read(mode) || !s.Read(width) || !s.Read(touches) || !s.Read(stw) || !s.Read(running) || !s.Read(n) || n > MAX_SLOTS)
+	if (!s.Read(r.id) || !s.Read(mode) || !s.Read(width) || !s.Read(touches) || !s.Read(stw) || !s.Read(flags) || !s.Read(running)
+		|| !s.Read(n) || n > MAX_SLOTS)
 		return false;
+	r.settings.setFlags(flags);
 	r.mode = (Mode)mode;
 	r.settings.width = width;
 	r.settings.maxTouches = touches;

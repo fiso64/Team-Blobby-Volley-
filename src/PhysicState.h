@@ -34,6 +34,10 @@ struct PhysicState
 	Vector2 blobPosition[MAX_PLAYERS];
 	Vector2 blobVelocity[MAX_PLAYERS];
 	float   blobState[MAX_PLAYERS];
+	// dash (local 1 vs 1): frames left (negative = to the left) and cooldown;
+	// not serialized
+	int     blobDash[MAX_PLAYERS] = {0, 0};
+	int     blobDashCool[MAX_PLAYERS] = {0, 0};
 
 	Vector2 ballPosition;
 	Vector2 ballVelocity;

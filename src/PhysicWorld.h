@@ -99,6 +99,8 @@ class PhysicWorld : public ObjectCounter<PhysicWorld>
 		float mBallAngularVelocity;
 		float mBlobState[MAX_PLAYERS];
 		float mCurrentBlobbyAnimationSpeed[MAX_PLAYERS];
+		int mDash[MAX_PLAYERS];       // dash frames left, negative = to the left
+		int mDashCool[MAX_PLAYERS];   // frames until the next dash
 
 		event_callback_fn mCallback;
 };

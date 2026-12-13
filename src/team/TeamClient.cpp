@@ -61,6 +61,7 @@ void Client::create(Mode mode, const Settings& set)
 	s.Write((unsigned short)set.width);
 	s.Write((unsigned char)set.maxTouches);
 	s.Write((unsigned char)set.scoreToWin);
+	s.Write(set.flags());
 	mNet->Send(&s, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
 }
 
@@ -256,9 +257,9 @@ void Client::handle(RakNet::BitStream& s, unsigned char sub)
 void Client::startGame(RakNet::BitStream& s)
 {
 	unsigned short room;
-	unsigned char mode, touches, stw, n, you;
+	unsigned char mode, touches, stw, flags, n, you;
 	unsigned short width;
-	if (!s.Read(room) || !s.Read(mode) || !s.Read(width) || !s.Read(touches) || !s.Read(stw) || !s.Read(n) || !s.Read(you) || n > MAX_SLOTS
+	if (!s.Read(room) || !s.Read(mode) || !s.Read(width) || !s.Read(touches) || !s.Read(stw) || !s.Read(flags) || !s.Read(n) || !s.Read(you) || n > MAX_SLOTS
 		|| (you >= n && you != 255))
 		return;
 	mSpectator = you == 255;
@@ -267,6 +268,7 @@ void Client::startGame(RakNet::BitStream& s)
 	mSettings.width = width;
 	mSettings.maxTouches = touches;
 	mSettings.scoreToWin = stw;
+	mSettings.setFlags(flags);
 	mSides.assign(n, 0);
 	mKinds.assign(n, 0);
 	mNames.assign(n, "");

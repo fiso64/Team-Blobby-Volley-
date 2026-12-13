@@ -39,11 +39,11 @@ namespace RakNet
 struct PlayerInput
 {
 	// constructors
-	PlayerInput() : left(false), right(false), up(false)
+	PlayerInput() : left(false), right(false), up(false), dash(false)
 	{
 	}
 
-	PlayerInput(bool l, bool r, bool u) : left(l), right(r), up(u)
+	PlayerInput(bool l, bool r, bool u, bool d = false) : left(l), right(r), up(u), dash(d)
 	{
 	}
 
@@ -58,6 +58,9 @@ struct PlayerInput
 	bool left;
 	bool right;
 	bool up;
+	/// dash (nightly local 1 vs 1 only): not in getAll(), so replays and the
+	/// classic network never see it
+	bool dash;
 };
 
 
@@ -73,6 +76,7 @@ class PlayerInputAbs
 		void setLeft( bool v );
 		void setRight( bool v );
 		void setJump( bool v);
+		void setDash( bool v );
 
 		void setTarget( short target, PlayerSide player );
 
@@ -81,6 +85,7 @@ class PlayerInputAbs
 		bool wantsLeft() const { return mFlags & 1; }
 		bool wantsRight() const { return mFlags & 2; }
 		bool wantsJump() const { return mFlags & 4; }
+		bool wantsDash() const { return mFlags & 16; }
 		short getTarget() const { return mTarget; }
 
 		void swapSides();
@@ -99,7 +104,8 @@ class PlayerInputAbs
 			F_LEFT = 1,
 			F_RIGHT = 2,
 			F_JUMP = 4,
-			F_RELATIVE = 8
+			F_RELATIVE = 8,
+			F_DASH = 16
 		};
 		unsigned char mFlags;
 		short mTarget;

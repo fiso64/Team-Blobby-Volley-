@@ -91,6 +91,12 @@ Dash (build 17, 18): the lone blob of a 2 vs 1 gets input bit 8: 10 frames at 2.
 court length / 800 (at least 0.75), no gravity while it lasts (air dash keeps the height), then 75 frames cooldown.
 Own key (config.xml `dash_key`, empty = Space or Shift, set in GAME RULES), or a touch far from the blob. The
 client draws a trail of see-through blob copies (`CourtView::ghosts`).
+Dash in 1 vs 1 (build 20): a room flag (`Settings::dash1v1`, a flags byte after scoreToWin in TM_CREATE, the room
+list and TM_START; team protocol 6) lets both blobs of a 1 vs 1 room dash. The classic engine has the same dash for
+local 1 vs 1 games (`PhysicWorld::handleBlob`, same constants, `MatchSettings::dash()` from config.xml `dash_1v1`,
+default on): `PlayerInput::dash` / `PlayerInputAbs` flag 16, set by `LocalInputSource` (left: own key or Down,
+Space, Right Shift; right: S or Left Shift; touch: a new touch far from the blob). Classic online games never send it,
+and replays are not saved with the dash on (the replay format has no room for it).
 Spectators (build 18): `TM_WATCH` joins a running room as a viewer (start packet with seat 255, server states
 as they come, no prediction); `TM_CHAT` (60 characters) goes to everyone in the room and is shown on the sand strip
 under the court; writing only on desktop (Enter). Team protocol 4, so the server needs `teams-install` again.

@@ -62,6 +62,10 @@ void PhysicState::swapSides()
 	std::swap(blobPosition[LEFT_PLAYER], blobPosition[RIGHT_PLAYER]);
 	std::swap(blobVelocity[LEFT_PLAYER], blobVelocity[RIGHT_PLAYER]);
 	std::swap(blobState[LEFT_PLAYER], blobState[RIGHT_PLAYER]);
+	std::swap(blobDash[LEFT_PLAYER], blobDash[RIGHT_PLAYER]);
+	std::swap(blobDashCool[LEFT_PLAYER], blobDashCool[RIGHT_PLAYER]);
+	blobDash[LEFT_PLAYER] = -blobDash[LEFT_PLAYER];
+	blobDash[RIGHT_PLAYER] = -blobDash[RIGHT_PLAYER];
 
 	ballPosition.x = MatchSettings::courtWidth() - ballPosition.x;
 	ballVelocity.x = -ballVelocity.x;

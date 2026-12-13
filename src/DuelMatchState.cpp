@@ -61,6 +61,11 @@ float DuelMatchState::getBlobState( PlayerSide player ) const
 	return worldState.blobState[player];
 }
 
+int DuelMatchState::getBlobDash( PlayerSide player ) const
+{
+	return worldState.blobDash[player];
+}
+
 Vector2 DuelMatchState::getBlobVelocity(PlayerSide player) const
 {
 	return worldState.blobVelocity[player];

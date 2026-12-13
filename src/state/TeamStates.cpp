@@ -32,7 +32,8 @@ namespace
 	std::string rulesLine(team::Mode m, const team::Settings& s)
 	{
 		return std::string(team::modeName(m)) + "   COURT " + std::to_string((int)s.width) +
-			"   TOUCHES " + touchText(s.maxTouches) + "   TO " + std::to_string(s.scoreToWin);
+			"   TOUCHES " + touchText(s.maxTouches) + "   TO " + std::to_string(s.scoreToWin) +
+			(m == team::Mode::ONE_VS_ONE && s.dash1v1 ? "   DASH" : "");
 	}
 
 	/// view of a team state, for the game and the previews
@@ -75,6 +76,7 @@ void RulesEditor::load()
 	width = (int)cfg->getFloat("court_width", MatchSettings::DEFAULT_WIDTH);
 	width = std::max((int)MatchSettings::MIN_WIDTH, std::min((int)MatchSettings::MAX_WIDTH, width));
 	touches = std::max(0, cfg->getInteger("max_touches", MatchSettings::DEFAULT_TOUCHES));
+	dash = cfg->getBool("dash_1v1", true);
 	mShownWidth = mShownTouches = -1;
 }
 
@@ -84,6 +86,7 @@ void RulesEditor::save() const
 	cfg.loadFile("config.xml");
 	cfg.setInteger("court_width", width);
 	cfg.setInteger("max_touches", touches);
+	cfg.setBool("dash_1v1", dash);
 	cfg.saveFile("config.xml");
 }
 
@@ -195,6 +198,7 @@ void RulesState::step_impl()
 	{
 		mEditor.width = MatchSettings::DEFAULT_WIDTH;
 		mEditor.touches = MatchSettings::DEFAULT_TOUCHES;
+		mEditor.dash = true;
 	}
 	mEditor.draw(imgui, 70, false);
 	imgui.doText(GEN_ID, Vector2(40, 470), "used for local games and new team rooms", TF_SMALL_FONT);
@@ -221,6 +225,9 @@ void RulesState::step_impl()
 	for (auto& ch : shown) ch = (char)std::toupper((unsigned char)ch);
 	if (imgui.doButton(GEN_ID, Vector2(40, 496), "DASH KEY: " + shown, TF_SMALL_FONT))
 		mWaitDashKey = true;
+	// dash in 1 vs 1 (local games and new 1 vs 1 rooms); the lone blob of a 2 vs 1 always dashes
+	if (imgui.doButton(GEN_ID, Vector2(440, 496), std::string("DASH IN 1 VS 1: ") + (mEditor.dash ? "ON" : "OFF"), TF_SMALL_FONT))
+		mEditor.dash = !mEditor.dash;
 
 	const bool okHit = mStartGame ? imgui.doButton(GEN_ID, Vector2(224, 530), "START")
 	                              : imgui.doButton(GEN_ID, Vector2(224, 530), TextManager::LBL_OK);
@@ -543,12 +550,16 @@ void TeamOnlineState::createPanel()
 	}
 	mEditor.previewMode = mCreateMode;
 	mEditor.draw(imgui, 64, true);
+	if (mCreateMode == (int)team::Mode::ONE_VS_ONE &&
+		imgui.doButton(GEN_ID, Vector2(40, 430), std::string("DASH IN 1 VS 1: ") + (mEditor.dash ? "ON" : "OFF"), TF_SMALL_FONT))
+		mEditor.dash = !mEditor.dash;
 
 	if (imgui.doButton(GEN_ID, Vector2(40, 470), "CREATE"))
 	{
 		team::Settings s;
 		s.width = mEditor.width;
 		s.maxTouches = mEditor.touches;
+		s.dash1v1 = mEditor.dash;
 		mEditor.save();
 		mClient->create((team::Mode)mCreateMode, s);
 		mCreating = false;
@@ -676,6 +687,7 @@ void TeamOnlineState::game()
 			mCreateMode = (int)mClient->mode();
 			mEditor.width = (int)mClient->settings().width;
 			mEditor.touches = mClient->settings().maxTouches;
+			mEditor.dash = mClient->settings().dash1v1;
 			mEditor.previewMode = mCreateMode;
 			mClient->backToLobby();
 			mLastScore[0] = mLastScore[1] = 0;

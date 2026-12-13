@@ -35,6 +35,8 @@ struct DuelMatchState
 	Vector2 getBlobPosition(PlayerSide player) const;
 	Vector2 getBlobVelocity(PlayerSide player) const;
 	float getBlobState( PlayerSide player ) const;
+	/// dash frames left (local 1 vs 1), 0 = not dashing
+	int getBlobDash( PlayerSide player ) const;
 
 	// logic
 	PlayerSide getServingPlayer() const;

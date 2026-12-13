@@ -38,7 +38,7 @@ int playersFor(Mode m);
 struct Input
 {
 	bool left = false, right = false, up = false;
-	bool dash = false;   // lone blob in 2 vs 1: a short burst in the pressed direction
+	bool dash = false;   // lone blob in 2 vs 1 (and in 1 vs 1 if the room allows it): a short burst
 	uint8_t bits() const { return (left ? 1 : 0) | (right ? 2 : 0) | (up ? 4 : 0) | (dash ? 8 : 0); }
 	static Input fromBits(uint8_t b) { Input i; i.left = b & 1; i.right = b & 2; i.up = b & 4; i.dash = b & 8; return i; }
 };
@@ -48,6 +48,9 @@ struct Settings
 	float width = 800;      // court length, net in the middle
 	int maxTouches = 3;     // per team before the ball must go over; 0 = no limit
 	int scoreToWin = 15;
+	bool dash1v1 = true;    // 1 vs 1: both blobs may dash (the lone blob of a 2 vs 1 always may)
+	unsigned char flags() const { return dash1v1 ? 1 : 0; }
+	void setFlags(unsigned char f) { dash1v1 = f & 1; }
 };
 
 struct Blob

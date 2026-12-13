@@ -245,10 +245,11 @@ void GameState::setDefaultReplayName(const std::string& left, const std::string&
 
 void GameState::saveReplay(ReplayRecorder& recorder)
 {
-	if (MatchSettings::courtWidth() != MatchSettings::DEFAULT_WIDTH || MatchSettings::maxTouches() != MatchSettings::DEFAULT_TOUCHES)
+	if (MatchSettings::courtWidth() != MatchSettings::DEFAULT_WIDTH || MatchSettings::maxTouches() != MatchSettings::DEFAULT_TOUCHES ||
+		MatchSettings::dash())
 	{
-		// replay files have no room for the court settings, they would play back wrong
-		mErrorMessage = "Replays need the standard court and 3 touches";
+		// replay files have no room for the court settings or the dash, they would play back wrong
+		mErrorMessage = "Replays need the standard court, 3 touches and no dash";
 		mSaveReplay = false;
 		return;
 	}
