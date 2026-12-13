@@ -53,7 +53,7 @@ struct Settings
 	int scoreToWin = 15;
 	uint8_t dashMode[2] = {DASH_OFF, DASH_OFF};   // how the blobs of a side (SIDE_LEFT, SIDE_RIGHT) may dash, whatever the mode
 	bool dashBoost = true;                        // a hit during or just after a dash is DASH_HIT_BOOST times as fast
-	uint8_t dashDelay = DELAY_NORMAL;             // before the next dash
+	uint8_t dashDelay = DELAY_NORMAL;             // the dash cooldown (team::DashDelay)
 	// room flags byte: bits 0-1 left dash mode, 2-3 right dash mode, 4 fast dash hits, 5-6 dash delay
 	unsigned char flags() const { return (dashMode[0] & 3) | ((dashMode[1] & 3) << 2) | (dashBoost ? 16 : 0) | ((dashDelay & 3) << 5); }
 	void setFlags(unsigned char f)
@@ -61,7 +61,7 @@ struct Settings
 		dashMode[0] = std::min(f & 3, (int)DASH_ALL);
 		dashMode[1] = std::min((f >> 2) & 3, (int)DASH_ALL);
 		dashBoost = f & 16;
-		dashDelay = std::min((f >> 5) & 3, (int)DELAY_NONE);
+		dashDelay = std::min((f >> 5) & 3, (int)DELAY_BALL);
 	}
 };
 

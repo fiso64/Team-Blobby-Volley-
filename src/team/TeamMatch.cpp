@@ -91,7 +91,7 @@ void Match::handleBlob(int i, const Input& in)
 	b.vel.x = (in.right ? BLOBBY_SPEED : 0) - (in.left ? BLOBBY_SPEED : 0);
 	// dash (Dash.h): the way the room lets this side dash, in any mode
 	if (dashStep(b.dash, in.left, in.right, in.up, in.down, in.dash, mSet.dashMode[b.side], mSet.dashDelay,
-			b.side == SIDE_LEFT ? 1 : -1) && b.animSpeed == 0)
+			b.side == SIDE_LEFT ? 1 : -1, (mS.ballPos.x < mSet.width / 2) == (b.side == SIDE_LEFT)) && b.animSpeed == 0)
 		b.animSpeed = ANIM_SPEED;
 	if (b.dash.running())
 	{

@@ -128,17 +128,46 @@ static void engineChecks()
 		auto first = run(DASH_SIDEWAYS, DELAY_NORMAL, 15, [](int f) { Input i; i.dash = f == 2; return i; });
 		CHECK(first[14].x > first[1].x + 60, "dash: before any direction, the dash goes towards the net");
 		// holding the key: one dash, even without a delay
-		auto held = run(DASH_SIDEWAYS, DELAY_NONE, 60, [](int) { Input i; i.right = true; i.dash = true; return i; });
-		// tapping without a delay: a dash right after the last one
-		auto taps = run(DASH_SIDEWAYS, DELAY_NONE, 60, [](int f) { Input i; i.right = f < 30; i.left = f >= 30; i.dash = f % 12 == 0; return i; });
+		auto held = run(DASH_SIDEWAYS, DELAY_SHORT, 60, [](int) { Input i; i.right = true; i.dash = true; return i; });
 		// tapping with the normal and the short delay: the second dash waits
 		auto tapsNormal = run(DASH_SIDEWAYS, DELAY_NORMAL, 60, [](int f) { Input i; i.right = f < 30; i.left = f >= 30; i.dash = f % 12 == 0; return i; });
 		auto tapsShort = run(DASH_SIDEWAYS, DELAY_SHORT, 60, [](int f) { Input i; i.right = f < 30; i.left = f >= 30; i.dash = f % 12 == 0; return i; });
-		std::printf("dash frames in 60: held key %d, taps without delay %d, short delay %d, normal delay %d\n",
-			dashes(held), dashes(taps), dashes(tapsShort), dashes(tapsNormal));
+		std::printf("dash frames in 60: held key %d, taps with the short cooldown %d, the normal one %d\n",
+			dashes(held), dashes(tapsShort), dashes(tapsNormal));
 		CHECK(dashes(held) <= DASH_FRAMES, "dash: a held key dashes once");
-		CHECK(dashes(taps) >= 3 * DASH_FRAMES && dashes(tapsShort) >= 2 * (DASH_FRAMES - 1) && dashes(tapsShort) < dashes(taps)
-			&& dashes(tapsNormal) <= DASH_FRAMES, "dash: no delay, short and normal delay between dashes");
+		CHECK(dashes(tapsShort) >= 2 * (DASH_FRAMES - 1) && dashes(tapsNormal) <= DASH_FRAMES,
+			"dash: short and normal cooldown between dashes");
+		// once per ball: tapping the key every 12 frames, the ball held on one side or the other
+		{
+			Settings set; set.dashMode[0] = set.dashMode[1] = DASH_SIDEWAYS; set.dashDelay = DELAY_BALL;
+			Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+			int starts[2] = {0, 0}, startsBallAway[2] = {0, 0};
+			for (int f = 0; f < 120; ++f)
+			{
+				// frames 0-59 and 80-119 the ball is on the left, 60-79 on the right
+				const bool ballLeft = f < 60 || f >= 80;
+				State st = m.state();
+				st.ballPos = Vector2(ballLeft ? 150.f : 650.f, 100);
+				st.ballVel = Vector2(0, 0);
+				m.setState(st);
+				Input in[2];
+				for (int k = 0; k < 2; ++k)
+				{
+					in[k].left = (f / 12) % 2 == 0;
+					in[k].right = !in[k].left;
+					in[k].dash = f % 12 == 0;
+				}
+				m.step(in);
+				m.takeEvents();
+				for (int k = 0; k < 2; ++k)
+					if (m.state().blob[k].dash.frames == DASH_FRAMES - 1)
+						(ballLeft == (k == 0) ? starts[k] : startsBallAway[k])++;
+			}
+			std::printf("dash once per ball: left blob %d dashes in two visits of the ball (%d while it was away), right blob %d in one (%d away)\n",
+				starts[0], startsBallAway[0], starts[1], startsBallAway[1]);
+			CHECK(starts[0] == 2 && starts[1] == 1 && startsBallAway[0] == 0 && startsBallAway[1] == 0,
+				"dash once per ball: one dash per visit of the ball, none while it is on the other side");
+		}
 		// all ways: jump and dash up rises higher than the jump alone; sideways mode ignores up
 		auto jump = run(DASH_ALL, DELAY_NORMAL, 60, [](int) { Input i; i.up = true; return i; });
 		auto upDash = run(DASH_ALL, DELAY_NORMAL, 60, [](int f) { Input i; i.up = true; i.dash = f == 0; return i; });

@@ -166,6 +166,7 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input)
 	// engine (team/Dash.h)
 	team::Dash& dash = mDash[player];
 	const int mode = MatchSettings::dashMode(player);
+	const bool ballHere = (mBallPosition.x < MatchSettings::net()) == (player == LEFT_PLAYER);
 	// BLOBBY_DEBUG_DASH=1: log why a wanted dash does not start (once per reason and press)
 	static const bool debugDash = std::getenv("BLOBBY_DEBUG_DASH") != nullptr;
 	if (debugDash)
@@ -173,7 +174,9 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input)
 		static const char* lastReason[2] = {nullptr, nullptr};
 		const char* reason = !input.dash ? nullptr : mode == team::DASH_OFF ? "dash is off for this side" :
 			dash.running() ? "still dashing" : !dash.armed ? "key still held from the last dash" :
-			dash.age + 1 < team::dashDelayFrames(MatchSettings::dashDelay()) ? "delay" : "starts";
+			dash.age + 1 < team::dashDelayFrames(MatchSettings::dashDelay()) ? "cooldown" :
+			MatchSettings::dashDelay() == team::DELAY_BALL && !ballHere ? "ball not on this side" :
+			MatchSettings::dashDelay() == team::DELAY_BALL && !dash.charged && dash.ballWasHere ? "already dashed for this ball" : "starts";
 		if (reason != lastReason[player])
 		{
 			if (reason)
@@ -182,7 +185,7 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input)
 		}
 	}
 	if (team::dashStep(dash, input.left, input.right, input.up, input.down, input.dash, mode,
-			MatchSettings::dashDelay(), player == LEFT_PLAYER ? 1 : -1))
+			MatchSettings::dashDelay(), player == LEFT_PLAYER ? 1 : -1, ballHere))
 		blobbyStartAnimation(player);
 
 	if (dash.running())

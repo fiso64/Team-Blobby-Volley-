@@ -51,7 +51,7 @@ str = u8 length + bytes (at most 32)
 namespace team
 {
 
-const unsigned char PROTOCOL = 9;   // 3: serve toss, dash; 4: dash scales with the court, spectators, chat; 5: team chat; 6: dash in 1 vs 1 (room flag); 7: dash hits are faster; 8: dash per side in every mode, fast dash hits a room flag; 9: dash modes (sideways, all ways), delay, last direction, down input
+const unsigned char PROTOCOL = 10;   // 3: serve toss, dash; 4: dash scales with the court, spectators, chat; 5: team chat; 6: dash in 1 vs 1 (room flag); 7: dash hits are faster; 8: dash per side in every mode, fast dash hits a room flag; 9: dash modes (sideways, all ways), delay, last direction, down input; 10: dash cooldown once per ball
 const int CHAT_MAX = 60;           // characters in a chat message
 const int INPUT_REDUNDANCY = 12;   // inputs repeated in every TM_INPUT, so lost packets don't matter
 
@@ -123,7 +123,7 @@ inline void writeState(RakNet::BitStream& s, const State& st)
 		s.Write(st.blob[i].animSpeed);
 		s.Write((unsigned char)st.blob[i].squish);
 		s.Write((unsigned char)st.input[i]);
-		uint8_t dash[3];
+		uint8_t dash[4];
 		st.blob[i].dash.pack(dash);
 		for (uint8_t d : dash) s.Write(d);
 	}
@@ -157,7 +157,7 @@ inline bool readState(RakNet::BitStream& s, State& st)
 		if (!readVec(s, st.blob[i].pos) || !readVec(s, st.blob[i].vel) || !s.Read(st.blob[i].anim)
 			|| !s.Read(st.blob[i].animSpeed) || !s.Read(sq) || !s.Read(in))
 			return false;
-		uint8_t dash[3];
+		uint8_t dash[4];
 		for (uint8_t& d : dash)
 			if (!s.Read(d)) return false;
 		st.blob[i].dash.unpack(dash);

@@ -46,8 +46,8 @@ namespace
 		if (s.dashMode[1] != s.dashMode[0])
 			t += std::string("/") + m(s.dashMode[1]);
 		if (s.dashBoost) t += " FAST";
-		if (s.dashDelay == team::DELAY_SHORT) t += " SHORT DELAY";
-		if (s.dashDelay == team::DELAY_NONE) t += " NO DELAY";
+		if (s.dashDelay == team::DELAY_SHORT) t += " SHORT COOLDOWN";
+		if (s.dashDelay == team::DELAY_BALL) t += " ONCE PER BALL";
 		return t;
 	}
 
@@ -156,11 +156,14 @@ bool RulesEditor::drawDash(IMGUI& imgui, bool back)
 	imgui.doText(imgui.getNextId(), Vector2(x, y + 28), dashWays == team::DASH_ALL ?
 		"also up (jump), down and diagonally" : "left and right", TF_SMALL_FONT);
 	y += step;
-	imgui.doText(imgui.getNextId(), Vector2(x, y), "DASH DELAY");
-	if (imgui.doButton(imgui.getNextId(), Vector2(vx, y), dashDelay == team::DELAY_NONE ? "NONE" : dashDelay == team::DELAY_SHORT ? "SHORT" : "NORMAL"))
+	imgui.doText(imgui.getNextId(), Vector2(x, y), "DASH COOLDOWN");
+	if (imgui.doButton(imgui.getNextId(), Vector2(vx, y), dashDelay == team::DELAY_BALL ? "ONCE PER BALL" :
+			dashDelay == team::DELAY_SHORT ? "SHORT" : "LONG"))
 		dashDelay = (dashDelay + 1) % 3;
-	imgui.doText(imgui.getNextId(), Vector2(x, y + 28), dashDelay == team::DELAY_NONE ? "dash again right after a dash" :
-		dashDelay == team::DELAY_SHORT ? "a third of a second between dashes" : "one second between dashes", TF_SMALL_FONT);
+	imgui.doText(imgui.getNextId(), Vector2(x, y + 28), dashDelay == team::DELAY_BALL ?
+		"one dash per visit of the ball to your side" :
+		dashDelay == team::DELAY_SHORT ? "a third of a second from one dash to the next" : "one second from one dash to the next",
+		TF_SMALL_FONT);
 	y += step;
 	imgui.doText(imgui.getNextId(), Vector2(x, y), "FAST DASH HITS");
 	if (imgui.doButton(imgui.getNextId(), Vector2(vx, y), dashBoost ? "ON" : "OFF"))

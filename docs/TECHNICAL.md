@@ -150,6 +150,10 @@ START now starts `LocalGameState` directly with the saved settings and the cog n
 row (`RulesEditor::dashSides`: OFF, BOTH, LEFT, RIGHT) and a cog to the DASH view (`RulesEditor::drawDash`, drawn
 inside the same state so unsaved changes stay): DIRECTIONS (`dashWays`, kept in config.xml `dash_ways` while the
 dash is off), DASH DELAY, FAST DASH HITS. Saved as before in `dash_mode_left` / `dash_mode_right`.
+Dash cooldown (team protocol 10): DASH DELAY became DASH COOLDOWN: LONG 75 frames (1 s), SHORT 25, ONCE PER BALL
+(`DELAY_BALL`, value 2, which was NONE): `dashStep` gets whether the ball is on the blob's side; the ball coming
+over recharges `Dash::charged`, a dash takes the charge, and there is no dash while the ball is on the other side.
+The network state sends the dash in 4 bytes per blob (charged, ballWasHere).
 Build 23: CPU strength levels (`state/BotLevels.h`): BEGINNER 40, EASY 24, MEDIUM 15, HARD 7, EXPERT 0, stored as
 the reaction delay in `left/right_script_strength` (the original slider went to 25). The options screen labels its
 columns (you / opponent, name, played by, CPU strength only for a CPU); the rules screen before a local match sets
