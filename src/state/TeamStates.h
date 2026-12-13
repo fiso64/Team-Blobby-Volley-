@@ -52,7 +52,8 @@ private:
 class TeamOnlineState : public State
 {
 public:
-	TeamOnlineState(const std::string& host, int port);
+	/// lan: reached from the LAN list (back goes there)
+	TeamOnlineState(const std::string& host, int port, bool lan = false);
 	~TeamOnlineState() override;
 	void step_impl() override;
 	const char* getStateName() const override { return "TeamOnlineState"; }
@@ -71,6 +72,8 @@ private:
 	std::unique_ptr<team::Client> mClient;
 	std::string mHost;   // the server, for its classic 1 vs 1 lobby
 	int mPort = 0;
+	bool mLan = false;
+	void backToServerList();
 	void openClassicLobby();
 	std::shared_ptr<InputSource> mInput;
 	std::shared_ptr<InputSource> mInput2;   // keyboard: the other key set works too

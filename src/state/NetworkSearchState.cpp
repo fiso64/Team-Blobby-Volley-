@@ -240,7 +240,7 @@ void NetworkSearchState::step_impl()
 					{
 						if (teamMode)
 						{
-							switchState(new TeamOnlineState(info.hostname, info.port));
+							switchState(new TeamOnlineState(info.hostname, info.port, dynamic_cast<OnlineSearchState*>(this) == nullptr));
 							return;
 						}
 						switchState(new LobbyState(info,
@@ -313,7 +313,7 @@ void NetworkSearchState::step_impl()
 	imgui.doInactiveMode(false);
 
 	if (teamMode)
-		imgui.doText(GEN_ID, Vector2(400.0, 580.0), "ONLINE GAME - PICK A SERVER", TF_SMALL_FONT | TF_ALIGN_CENTER);
+		imgui.doText(GEN_ID, Vector2(400.0, 580.0), "PICK A SERVER", TF_SMALL_FONT | TF_ALIGN_CENTER);
 	if (mDisplayInfo || mEnteringServer)
 	{
 		imgui.doInactiveMode(true);
@@ -486,7 +486,7 @@ void NetworkSearchState::step_impl()
 		ServerInfo server = mScannedServers[mSelectedServer];
 		if (teamMode)
 		{
-			switchState(new TeamOnlineState(server.hostname, server.port));
+			switchState(new TeamOnlineState(server.hostname, server.port, dynamic_cast<OnlineSearchState*>(this) == nullptr));
 			return;
 		}
 		switchState(new LobbyState(server, dynamic_cast<OnlineSearchState*>(this) == nullptr ? PreviousState::LAN : PreviousState::ONLINE));

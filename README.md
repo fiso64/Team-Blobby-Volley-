@@ -21,8 +21,9 @@ This fork is not made by them and is not supported by them.
 - Game rules: court length 600 to 1400 (standard 800, the view zooms out, long courts get a wide
   beach background) and touches per side 1 to 10 or no limit. Set before each local match (START
   shows the rules first), in Options, GAME RULES, and for each new room on the team server.
-- One online menu: ONLINE GAME, pick a server, then its room list (1 vs 1, 2 vs 1, 2 vs 2).
-  CLASSIC 1 VS 1 opens the server's normal lobby; a server without team games opens it directly.
+- One room list for every game: ONLINE GAME or LAN GAME, pick a server, then its rooms
+  (1 vs 1, 2 vs 1, 2 vs 2). Whoever makes a room sets its court length, touches and dash.
+  A server without team games opens its classic 1 vs 1 lobby (standard rules) instead.
   ADD SERVER enters an address, which is remembered.
 - Serve toss: the serving blob's first touch only throws the ball up and does not count.
 - Dash: a short fast move (also in the air), then a cooldown, with a trail. For the lone blob in

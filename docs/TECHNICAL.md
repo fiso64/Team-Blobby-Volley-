@@ -51,7 +51,7 @@ completely needs a server that queues inputs (a later step, which would mean shi
 times (3 by default), and in a team of two the same blob may not touch twice in a row (a lone blob keeps the
 classic own touches). Ball on the ground = point for the other team, which serves; the serve rotates between
 the two blobs of a team. Teammates bump into each other; walking towards each other they swap places.
-- Nightly main menu: ONLINE GAME (one menu since build 21, before that a separate TEAM GAME), pick a server, then the room list. A server that answers "no team games" opens its classic `LobbyState`; CLASSIC 1 VS 1 in the room list does the same. The browser button "direct connect" is now "add server". NEW ROOM picks the mode, court length and
+- Nightly main menu: ONLINE GAME (one menu since build 21, before that a separate TEAM GAME), pick a server, then the room list. LAN GAME does the same (`TeamOnlineState(host, port, lan)`, back goes to the LAN list). 1 vs 1 is a room like the other modes, so the rules screen comes before every network game; a server that answers "no team games" opens its classic `LobbyState` (standard rules), the only way into it from the nightly menus. The browser button "direct connect" is now "add server". NEW ROOM picks the mode, court length and
   touches; in the room, click a free seat to sit there, ADD BOT per seat or FILL WITH BOTS. The game starts when
   every seat is taken. A player who leaves a running game is replaced by a bot.
 - `src/team/TeamMatch.*`: the team engine, separate from `PhysicWorld`/`DuelMatch`, so classic 1 vs 1 online play

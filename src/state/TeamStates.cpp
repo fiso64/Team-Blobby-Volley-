@@ -276,7 +276,7 @@ void RulesState::step_impl()
 
 // ---------------------------------------------------------------- TeamOnlineState
 
-TeamOnlineState::TeamOnlineState(const std::string& host, int port) : mClient(new team::Client()), mHost(host), mPort(port)
+TeamOnlineState::TeamOnlineState(const std::string& host, int port, bool lan) : mClient(new team::Client()), mHost(host), mPort(port), mLan(lan)
 {
 	UserConfig config;
 	config.loadFile("config.xml");
@@ -294,7 +294,15 @@ void TeamOnlineState::openClassicLobby()
 	std::strncpy(info.name, mHost.c_str(), sizeof(info.name) - 1);
 	info.port = mPort;
 	std::memset(info.description, 0, sizeof(info.description));
-	switchState(new LobbyState(info, PreviousState::ONLINE));
+	switchState(new LobbyState(info, mLan ? PreviousState::LAN : PreviousState::ONLINE));
+}
+
+void TeamOnlineState::backToServerList()
+{
+	if (mLan)
+		switchState(new LANSearchState());
+	else
+		switchState(new OnlineSearchState());
 }
 
 bool TeamOnlineState::showBackButton() const
@@ -501,7 +509,7 @@ void TeamOnlineState::step_impl()
 			return;
 		}
 		if (imgui.doButton(GEN_ID, Vector2(400, 400), TextManager::LBL_CANCEL, TF_ALIGN_CENTER) || back)
-			switchState(new OnlineSearchState());
+			backToServerList();
 		return;
 	}
 
@@ -528,7 +536,7 @@ void TeamOnlineState::step_impl()
 void TeamOnlineState::lobby()
 {
 	IMGUI& imgui = getIMGUI();
-	imgui.doText(GEN_ID, Vector2(40, 16), "ONLINE GAMES");
+	imgui.doText(GEN_ID, Vector2(40, 16), mLan ? "LAN GAMES" : "ONLINE GAMES");
 
 	const auto& rooms = mClient->rooms();
 	std::vector<std::string> entries;
@@ -563,14 +571,10 @@ void TeamOnlineState::lobby()
 		mEditor.load();
 		mEditor.previewMode = mCreateMode;
 	}
-	// the classic 1 vs 1 lobby of this server (also for players of older versions)
-	if (imgui.doButton(GEN_ID, Vector2(40, 530), "CLASSIC 1 VS 1"))
-	{
-		openClassicLobby();
-		return;
-	}
+	// 1 vs 1 is a room here too (rules chosen in NEW ROOM); the classic lobby
+	// opens only for a server without team games
 	if (imgui.doButton(GEN_ID, Vector2(480, 530), TextManager::LBL_CANCEL))
-		switchState(new OnlineSearchState());
+		backToServerList();
 }
 
 void TeamOnlineState::createPanel()

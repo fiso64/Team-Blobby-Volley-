@@ -147,7 +147,8 @@ void MainMenuState::step_impl()
 	}
 	if (imgui.doButton(GEN_ID, Vector2(34, 340.0), TextManager::MNU_LABEL_LAN))
 	{
-		NetworkSearchState::teamMode = false;
+		// nightly: LAN servers show their room list too (classic lobby when they have no team games)
+		NetworkSearchState::teamMode = Updater::nightly();
 		switchState( new LANSearchState() );
 	}
 	if (imgui.doButton(GEN_ID, Vector2(34.0, 380.0), TextManager::MNU_LABEL_START))
