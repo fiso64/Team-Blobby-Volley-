@@ -24,6 +24,7 @@
 #include "state/BotLevels.h"
 #include "state/NetworkSearchState.h"
 #include "NetworkMessage.h"
+#include "FileSystem.h"
 #include <cstring>
 
 namespace
@@ -103,12 +104,12 @@ bool RulesEditor::draw(IMGUI& imgui, float top, bool compact)
 	if (mShownWidth != width) { mWidthText = std::to_string(width); mWidthCursor = mWidthText.size(); mShownWidth = width; }
 	if (mShownTouches != touches) { mTouchText = touchText(touches); mTouchCursor = mTouchText.size(); mShownTouches = touches; }
 
-	const float x = 40, sw = 520, bx = 600;
+	const float x = 40, sw = 520, bx = 600, vx = 460;   // vx: the value in words, after the heading
 
 	// --- court length
 	imgui.doText(imgui.getNextId(), Vector2(x, top), "COURT LENGTH");
-	imgui.doText(imgui.getNextId(), Vector2(bx + 100, top + 8), width == MatchSettings::DEFAULT_WIDTH ? "STANDARD" :
-		(std::to_string(width * 100 / (int)MatchSettings::DEFAULT_WIDTH) + "%"), TF_SMALL_FONT);
+	imgui.doText(imgui.getNextId(), Vector2(vx, top), width == MatchSettings::DEFAULT_WIDTH ? "STANDARD" :
+		(std::to_string(width * 100 / (int)MatchSettings::DEFAULT_WIDTH) + "%"));
 	int wpos = (width - (int)MatchSettings::MIN_WIDTH + WIDTH_STEP / 2) / WIDTH_STEP;
 	int wmax = ((int)MatchSettings::MAX_WIDTH - (int)MatchSettings::MIN_WIDTH) / WIDTH_STEP;
 	if (imgui.doSlider(imgui.getNextId(), Vector2(x, top + 40), sw, wpos, 0, wmax))
@@ -130,15 +131,13 @@ bool RulesEditor::draw(IMGUI& imgui, float top, bool compact)
 	// --- touches
 	float ty = top + 80;
 	imgui.doText(imgui.getNextId(), Vector2(x, ty), "TOUCHES PER SIDE");
-	imgui.doText(imgui.getNextId(), Vector2(bx + 100, ty + 8), touches == 0 ? "NO LIMIT" : touches == 1 ? "ONE" : "", TF_SMALL_FONT);
+	imgui.doText(imgui.getNextId(), Vector2(vx, ty), touches == 0 ? "NO LIMIT" : touches == 1 ? "ONE" : "");
 	int tpos = touches == 0 ? TOUCH_INF : std::min(touches, (int)MatchSettings::MAX_TOUCH_SETTING);
 	if (imgui.doSlider(imgui.getNextId(), Vector2(x, ty + 40), sw, tpos, 1, TOUCH_INF))
 	{
 		touches = tpos == TOUCH_INF ? 0 : tpos;
 		changed = true;
 	}
-	imgui.doText(imgui.getNextId(), Vector2(x, ty + 56), "1", TF_SMALL_FONT);
-	imgui.doText(imgui.getNextId(), Vector2(x + sw - 24, ty + 56), "INF", TF_SMALL_FONT);
 	if (imgui.doEditbox(imgui.getNextId(), Vector2(bx, ty + 30), 4, mTouchText, mTouchCursor))
 	{
 		std::string t = mTouchText;
@@ -156,7 +155,7 @@ bool RulesEditor::draw(IMGUI& imgui, float top, bool compact)
 
 	// --- preview
 	float py = ty + 90;
-	float ph = compact ? 150 : 210;
+	float ph = 150;
 	float pw = ph * 4 / 3;
 	float px = 400 - pw / 2;
 	team::Mode modes[3] = { team::Mode::ONE_VS_ONE, team::Mode::TWO_VS_ONE, team::Mode::TWO_VS_TWO };
@@ -165,8 +164,8 @@ bool RulesEditor::draw(IMGUI& imgui, float top, bool compact)
 		for (int i = 0; i < 3; ++i)
 		{
 			if (previewMode == (int)modes[i])
-				imgui.doOverlay(imgui.getNextId(), Vector2(px - 160, py + 6 + i * 40), Vector2(px - 154, py + 34 + i * 40), Color(255, 214, 90), 1.0);
-			if (imgui.doButton(imgui.getNextId(), Vector2(px - 150, py + 10 + i * 40), team::modeName(modes[i]),
+				imgui.doOverlay(imgui.getNextId(), Vector2(px - 190, py + 26 + i * 40), Vector2(px - 184, py + 54 + i * 40), Color(255, 214, 90), 1.0);
+			if (imgui.doButton(imgui.getNextId(), Vector2(px - 180, py + 30 + i * 40), team::modeName(modes[i]),
 					previewMode == (int)modes[i] ? TF_HIGHLIGHT : TF_NORMAL))
 				previewMode = (int)modes[i];
 		}
@@ -185,41 +184,28 @@ bool RulesEditor::draw(IMGUI& imgui, float top, bool compact)
 
 // ---------------------------------------------------------------- RulesState
 
-// player 1's movement keys (inputconfig.xml), as shown on the rules screen
-static std::string moveLayout()
+// a rule script's file name as shown: "one_hit_wonder" -> "ONE HIT WONDER"
+static std::string ruleSetName(std::string n)
 {
-	UserConfig c;
-	c.loadFile("inputconfig.xml");
-	std::string k = c.getString("left_blobby_keyboard_left");
-	std::transform(k.begin(), k.end(), k.begin(), ::tolower);
-	if (k == "a") return "WASD";
-	if (k == "left") return "ARROWS";
-	return "PLAYER 1 / 2 SWAPPED";
-}
-
-// swaps the keyboard keys of player 1 and player 2 (own keys from the input options stay, only swapped)
-static void swapMoveKeys()
-{
-	UserConfig c;
-	c.loadFile("inputconfig.xml");
-	const std::string ld = InputManager::dashBinding(c, LEFT_PLAYER, "keyboard");
-	const std::string rd = InputManager::dashBinding(c, RIGHT_PLAYER, "keyboard");
-	for (const char* a : { "left", "right", "jump" })
-	{
-		const std::string l = std::string("left_blobby_keyboard_") + a, r = std::string("right_blobby_keyboard_") + a;
-		const std::string lv = c.getString(l), rv = c.getString(r);
-		c.setString(l, rv);
-		c.setString(r, lv);
-	}
-	c.setString("left_blobby_keyboard_dash", rd);
-	c.setString("right_blobby_keyboard_dash", ld);
-	c.saveFile("inputconfig.xml");
+	for (auto& ch : n)
+		ch = ch == '_' ? ' ' : (char)std::toupper((unsigned char)ch);
+	return n;
 }
 
 RulesState::RulesState(bool startGame) : mStartGame(startGame)
 {
 	UserConfig c;
 	c.loadFile("config.xml");
+	// the rule script of local 1 vs 1 games (rules/*.lua)
+	mRuleSets = FileSystem::getSingleton().enumerateFiles("rules", ".lua", false);
+	std::sort(mRuleSets.begin(), mRuleSets.end());
+	std::string current = c.getString("rules", "default.lua");
+	if (current.size() > 4 && current.compare(current.size() - 4, 4, ".lua") == 0)
+		current.resize(current.size() - 4);
+	auto it = std::find(mRuleSets.begin(), mRuleSets.end(), current);
+	if (it == mRuleSets.end())
+		it = std::find(mRuleSets.begin(), mRuleSets.end(), std::string("default"));
+	mRuleSet = it == mRuleSets.end() ? 0 : (int)(it - mRuleSets.begin());
 	if (mStartGame)
 	{
 		// before a local game: it is a 1 vs 1
@@ -238,45 +224,67 @@ void RulesState::step_impl()
 	imgui.doOverlay(GEN_ID, Vector2(0, 0), Vector2(800, 600));
 
 	imgui.doText(GEN_ID, Vector2(40, 16), mStartGame ? "NEXT MATCH" : "GAME RULES");
-	if (imgui.doButton(GEN_ID, Vector2(560, 16), "RESET"))
+	if (imgui.doButton(GEN_ID, Vector2(616, 16), "RESET"))
 	{
 		mEditor.width = MatchSettings::DEFAULT_WIDTH;
 		mEditor.touches = MatchSettings::DEFAULT_TOUCHES;
 		mEditor.dash = true;
+		auto it = std::find(mRuleSets.begin(), mRuleSets.end(), std::string("default"));
+		if (it != mRuleSets.end())
+			mRuleSet = (int)(it - mRuleSets.begin());
 	}
-	mEditor.draw(imgui, 70, false);
+	// court length, touches and the preview (y 64 to 384)
+	mEditor.draw(imgui, 64, false);
+
+	// one row each from here, all in the normal font: the name, then the value at vx
+	const float x = 40, vx = 420;
+	float y = 400;
+
+	// rule script of local 1 vs 1 games: arrow, NAME (click: next), arrow
+	if (!mRuleSets.empty())
+	{
+		const int n = (int)mRuleSets.size();
+		imgui.doText(GEN_ID, Vector2(x, y), "RULE SET");
+		// the font has no < >: the arrow pictures
+		if (imgui.doImageButton(GEN_ID, Vector2(vx - 22, y + 12), Vector2(24, 24), "gfx/pfeil_links.bmp"))
+			mRuleSet = (mRuleSet + n - 1) % n;
+		if (imgui.doButton(GEN_ID, Vector2(vx, y), ruleSetName(mRuleSets[mRuleSet])))
+			mRuleSet = (mRuleSet + 1) % n;
+		if (imgui.doImageButton(GEN_ID, Vector2(772, y + 12), Vector2(24, 24), "gfx/pfeil_rechts.bmp"))
+			mRuleSet = (mRuleSet + 1) % n;
+		y += 36;
+	}
+
+	// dash in 1 vs 1 (local games and new 1 vs 1 rooms); the lone blob of a 2 vs 1 always dashes
+	imgui.doText(GEN_ID, Vector2(x, y), "DASH IN 1 VS 1");
+	if (imgui.doButton(GEN_ID, Vector2(vx, y), mEditor.dash ? "ON" : "OFF"))
+		mEditor.dash = !mEditor.dash;
+	y += 36;
+
 	if (mStartGame)
 	{
 		// the opponent: a CPU with a strength, or a second player on this device
-		if (imgui.doButton(GEN_ID, Vector2(40, 462), mOpponentCpu ? "OPPONENT: CPU" : "OPPONENT: PLAYER 2", TF_SMALL_FONT))
+		imgui.doText(GEN_ID, Vector2(x, y), "OPPONENT");
+		if (imgui.doButton(GEN_ID, Vector2(vx, y), mOpponentCpu ? "CPU" : "PLAYER 2"))
 			mOpponentCpu = !mOpponentCpu;
+		y += 36;
 		if (mOpponentCpu)
 		{
-			imgui.doSlider(GEN_ID, Vector2(330, 458), 200, mCpuLevel, 0, botlevel::COUNT - 1);
-			imgui.doText(GEN_ID, Vector2(550, 462), botlevel::NAME[mCpuLevel], TF_SMALL_FONT);
+			imgui.doText(GEN_ID, Vector2(x, y), "CPU STRENGTH");
+			imgui.doSlider(GEN_ID, Vector2(vx, y - 2), 140, mCpuLevel, 0, botlevel::COUNT - 1);
+			imgui.doText(GEN_ID, Vector2(vx + 164, y), botlevel::NAME[mCpuLevel]);
 		}
 	}
-	else
-		imgui.doText(GEN_ID, Vector2(40, 470), "used for local games and new team rooms", TF_SMALL_FONT);
 
-	// dash in 1 vs 1 (local games and new 1 vs 1 rooms); the lone blob of a 2 vs 1 always dashes
-	if (imgui.doButton(GEN_ID, Vector2(40, 496), std::string("DASH IN 1 VS 1: ") + (mEditor.dash ? "ON" : "OFF"), TF_SMALL_FONT))
-		mEditor.dash = !mEditor.dash;
-
-	// movement keys of a local game: player 1 on the arrows or on WASD (player 2 gets the other set)
-	{
-		std::string layout = moveLayout();
-		if (imgui.doButton(GEN_ID, Vector2(40, 560), "MOVE: " + layout, TF_SMALL_FONT))
-			swapMoveKeys();
-	}
-
-	const bool okHit = mStartGame ? imgui.doButton(GEN_ID, Vector2(224, 530), "START")
-	                              : imgui.doButton(GEN_ID, Vector2(224, 530), TextManager::LBL_OK);
+	const bool okHit = mStartGame ? imgui.doButton(GEN_ID, Vector2(224, 556), "START")
+	                              : imgui.doButton(GEN_ID, Vector2(224, 556), TextManager::LBL_OK);
 	if (okHit)
 	{
 		mEditor.save();
 		UserConfig c;
 		c.loadFile("config.xml");
+		if (!mRuleSets.empty())
+			c.setString("rules", mRuleSets[mRuleSet] + ".lua");
 		if (mStartGame)
 		{
 			c.setBool("right_player_human", !mOpponentCpu);
@@ -304,7 +312,7 @@ void RulesState::step_impl()
 		switchState(new OptionState());
 		return;
 	}
-	if (imgui.doButton(GEN_ID, Vector2(424, 530), TextManager::LBL_CANCEL) || getInputMgr().exit())
+	if (imgui.doButton(GEN_ID, Vector2(424, 556), TextManager::LBL_CANCEL) || getInputMgr().exit())
 	{
 		if (mStartGame)
 			switchState(new MainMenuState());
@@ -620,7 +628,7 @@ void TeamOnlineState::createPanel()
 	mEditor.previewMode = mCreateMode;
 	mEditor.draw(imgui, 64, true);
 	if (mCreateMode == (int)team::Mode::ONE_VS_ONE &&
-		imgui.doButton(GEN_ID, Vector2(40, 430), std::string("DASH IN 1 VS 1: ") + (mEditor.dash ? "ON" : "OFF"), TF_SMALL_FONT))
+		imgui.doButton(GEN_ID, Vector2(40, 420), std::string("DASH IN 1 VS 1: ") + (mEditor.dash ? "ON" : "OFF")))
 		mEditor.dash = !mEditor.dash;
 
 	if (imgui.doButton(GEN_ID, Vector2(40, 470), "CREATE"))

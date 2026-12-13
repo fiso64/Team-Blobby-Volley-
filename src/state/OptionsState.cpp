@@ -24,6 +24,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 
 /* includes */
 #include <sstream>
+#include <utility>
 #include <string>
 
 #include "State.h"
@@ -491,6 +492,14 @@ void InputOptionsState::step_impl()
 	getJoystickInput(mRightJoystick[IA_RIGHT], TextManager::OP_MOVING_RIGHT);
 	getJoystickInput(mRightJoystick[IA_JUMP], TextManager::OP_JUMPING);
 	getJoystickInput(mRightJoystick[IA_DASH], TextManager::OP_DASHING);
+
+	// both on the keyboard: player 1 takes player 2's keys and the other way round (WASD or arrows)
+	if (mLeftDevice == "keyboard" && mRightDevice == "keyboard" &&
+		imgui.doButton(GEN_ID, Vector2(400.0, 470.0), "SWAP KEYS", TF_ALIGN_CENTER))
+	{
+		for (int a = 0; a < IA_COUNT; ++a)
+			std::swap(mLeftKeyboard[a], mRightKeyboard[a]);
+	}
 
 	if (imgui.doButton(GEN_ID, Vector2(224.0, 530.0), TextManager::LBL_OK))
 	{
@@ -961,7 +970,6 @@ void MiscOptionsState::save()
 	mOptionConfig.setInteger("network_side", mNetworkSide);
 	mOptionConfig.setString("language", mLanguage);
 	mOptionConfig.setString("background", mBackgrounds[mBackground]);
-	mOptionConfig.setString("rules", mRules[mRule] + ".lua");
 	mOptionConfig.saveFile("config.xml");
 
 	SpeedController::getMainInstance()->setDrawFPS(mOptionConfig.getBool("showfps"));
@@ -981,15 +989,13 @@ void MiscOptionsState::step_impl()
 
 	imgui.doText(GEN_ID, Vector2(34.0, 10.0), TextManager::OP_BACKGROUND);
 	unsigned tmp = mBackground;
-	imgui.doSelectbox(GEN_ID, Vector2(34.0, 40.0), Vector2(400.0, 175.0), mBackgrounds, tmp);
+	imgui.doSelectbox(GEN_ID, Vector2(34.0, 40.0), Vector2(400.0, 354.0), mBackgrounds, tmp);
 
 	if (tmp != mBackground)
 	{
 		mBackground = tmp;
 		getApp().getRenderManager().setBackground(std::string("backgrounds/") + mBackgrounds[mBackground]);
 	}
-	imgui.doText(GEN_ID, Vector2(34.0, 190.0), TextManager::OP_RULES);
-	imgui.doSelectbox(GEN_ID, Vector2(34.0, 220.0), Vector2(400.0, 354.0), mRules, mRule);
 
 	imgui.doText(GEN_ID, Vector2(484.0, 10.0), TextManager::OP_VOLUME);
 	if (imgui.doScrollbar(GEN_ID, Vector2(484.0, 50.0), mVolume))
@@ -1104,21 +1110,6 @@ void MiscOptionsState::init()
 		if (mBackgrounds[i] == currentBackground)
 		{
 			mBackground = i;
-			break;
-		}
-	}
-
-	std::string currentRules = mOptionConfig.getString("rules");
-	currentRules = currentRules.substr(0, currentRules.length() - 4);
-	mRule = -1;
-
-	mRules = FileSystem::getSingleton().enumerateFiles("rules", ".lua", false);
-
-	for(unsigned int i = 0; i < mRules.size(); ++i)
-	{
-		if (mRules[i] == currentRules)
-		{
-			mRule = i;
 			break;
 		}
 	}

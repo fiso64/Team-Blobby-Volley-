@@ -108,8 +108,11 @@ After build 23: the dash key is an input option like the jump key: `left/right_b
 `PlayerInputAbs` flag 16 (`InputManager::dashBinding`: when unset, S for the side moving on A, D, W, else Down;
 the left side first takes the old config.xml `dash_key` from GAME RULES; joystick buttons 4 / 3).
 `LocalInputSource` passes it on only in a local 1 vs 1 with the dash on and keeps it for team games
-(`dashPressed`), which take either player's binding. Space and Shift are no longer dash keys by default; MOVE
-swaps the dash keys with the others.
+(`dashPressed`), which take either player's binding. Space and Shift are no longer dash keys by default.
+MOVE left the rules screen: SWAP KEYS in the input options (both players on the keyboard) swaps all keyboard
+keys of the two players. The rule script (config.xml `rules`) moved from the misc options to the rules screen
+(RULE SET, arrows or a click on the name; RESET picks default). The rules screen uses the normal font only;
+the preview has one size (150 high) on both screens.
 Build 23: CPU strength levels (`state/BotLevels.h`): BEGINNER 40, EASY 24, MEDIUM 15, HARD 7, EXPERT 0, stored as
 the reaction delay in `left/right_script_strength` (the original slider went to 25). The options screen labels its
 columns (you / opponent, name, played by, CPU strength only for a CPU); the rules screen before a local match sets

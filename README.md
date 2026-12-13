@@ -53,9 +53,10 @@ opponent of a local game. Each is played by a human or a CPU script; a CPU has a
 BEGINNER to EXPERT. Before each local match, OPPONENT switches between a CPU (with its strength)
 and a second player on the same device.
 
-Controls on desktop: you (left) arrow keys, second local player (right) A, D, W. MOVE on the
-rules screen (before a local match, or Options, GAME RULES) switches you to A, D, W and the
-second player to the arrow keys.
+Controls on desktop: you (left) arrow keys, second local player (right) A, D, W. SWAP KEYS in
+Options, INPUT switches you to A, D, W and the second player to the arrow keys.
+The rule set of local games (the rule scripts in `data/rules`) is chosen in GAME RULES, with
+the court length, touches and the dash.
 Dash (hold it with a direction): each player's dash key or joystick button, set in Options, INPUT
 next to the move and jump keys (default Down with the arrow keys, S with A, D, W). With the mouse or
 on a touch screen, a new click or touch far from the blob. In team games either player's keys work.

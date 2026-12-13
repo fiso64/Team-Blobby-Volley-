@@ -162,8 +162,6 @@ private:
 	UserConfig mOptionConfig;
 	std::vector<std::string> mBackgrounds;
 	unsigned mBackground;
-	std::vector<std::string> mRules;
-	unsigned mRule;
 	float mVolume;
 	bool mMute;
 	int mGameFPS;
