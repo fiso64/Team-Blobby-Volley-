@@ -121,9 +121,15 @@ lines up on the 4.5 step grid at the net). `botbench LEFT RIGHT [WIDTH] [toss]` 
 the net and hung serves; every bot serves on 600, 1000 and 1400, except hyp014 on 600 (it never reaches the
 net there). On 1400 some serves fall short of the net.
 Dash hit (team protocol 7): a hit while dashing or up to `DASH_HIT_GRACE` (6) frames after the dash sends the
-ball `DASH_HIT_BOOST` (1.5) times `BALL_COLLISION_VELOCITY`, in both engines (`team::dashHit` from the dash
+ball `DASH_HIT_BOOST` (1.25) times `BALL_COLLISION_VELOCITY`, in both engines (`team::dashHit` from the dash
 and cooldown counters, so no new state; `Match::hitBall`, `PhysicWorld::handleBlobbyBallCollision`). Not while
 the rally is not running, so the serve toss stays the same. The team server must run the same build.
+Dash per side (team protocol 8): the room flags byte is now 1 = left side dashes, 2 = right side dashes, 4 = fast
+dash hits (`Settings::dash[2]`, `Settings::dashBoost`), and the dash no longer depends on the mode (before: the lone
+blob of a 2 vs 1 always, both blobs of a 1 vs 1 with the flag). Locally `MatchSettings::dash(side)` /
+`dashBoost()` from config.xml `dash_left`, `dash_right` (default: the old `dash_1v1`, else on) and `dash_boost`
+(default on). GAME RULES: DASH cycles BOTH, LEFT, RIGHT, OFF; FAST DASH HITS ON/OFF. The test bots of the
+simulation dash to every ball, so the 2 vs 2 run without a touch limit has the dash off (its rallies would not end).
 Build 23: CPU strength levels (`state/BotLevels.h`): BEGINNER 40, EASY 24, MEDIUM 15, HARD 7, EXPERT 0, stored as
 the reaction delay in `left/right_script_strength` (the original slider went to 25). The options screen labels its
 columns (you / opponent, name, played by, CPU strength only for a CPU); the rules screen before a local match sets

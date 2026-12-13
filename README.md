@@ -27,10 +27,10 @@ This fork is not made by them and is not supported by them.
   a server without team games opens it directly.
   ADD SERVER enters an address, which is remembered.
 - Serve toss: the serving blob's first touch only throws the ball up and does not count.
-- Dash: a short fast move (also in the air), then a cooldown, with a trail. For the lone blob in
-  2 vs 1, and for both blobs in 1 vs 1: local games and 1 vs 1 rooms on the team server
-  (GAME RULES and the new-room screen: DASH IN 1 VS 1, on by default). A hit during a dash, or
-  right after it, sends the ball 1.5 times as fast (not the serve toss).
+- Dash: a short fast move (also in the air), then a cooldown, with a trail. Set per side, in every
+  mode (GAME RULES and the new-room screen: DASH BOTH / LEFT / RIGHT / OFF, both by default), in
+  local games and rooms on the team server. With FAST DASH HITS (on by default), a hit during a
+  dash, or right after it, sends the ball 1.25 times as fast (not the serve toss).
 - Spectators: join a running team game as a viewer.
 - Chat in team games: Enter opens the line, Tab switches between all and team.
 - Play again: the end screen of a team game opens a new room with the same rules.

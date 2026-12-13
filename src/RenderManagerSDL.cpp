@@ -652,7 +652,7 @@ void RenderManagerSDL::refresh()
 void RenderManagerSDL::drawGame(const DuelMatchState& gameState)
 {
 	// a long court, or the dash (its trail): the court drawing of the team games
-	if (MatchSettings::courtWidth() != MatchSettings::DEFAULT_WIDTH || MatchSettings::dash())
+	if (MatchSettings::courtWidth() != MatchSettings::DEFAULT_WIDTH || MatchSettings::anyDash())
 	{
 		CourtView v;
 		v.width = MatchSettings::courtWidth();

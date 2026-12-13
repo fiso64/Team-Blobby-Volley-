@@ -116,7 +116,7 @@ Input Bot::think(const Match& m, int slot)
 	const float slack = 3 + mLevel;
 	if (me.pos.x < target - slack) in.right = true;
 	if (me.pos.x > target + slack) in.left = true;
-	// far from where the ball comes down: dash (the engine allows it to a lone blob only)
+	// far from where the ball comes down: dash (the engine lets it only if its side may dash)
 	if (s.running && std::fabs(me.pos.x - target) > 160) in.dash = true;
 
 	if (iGo)

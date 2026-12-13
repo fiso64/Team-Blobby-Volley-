@@ -89,10 +89,9 @@ void Match::handleBlob(int i, const Input& in)
 		b.animSpeed = ANIM_SPEED;
 
 	b.vel.x = (in.right ? BLOBBY_SPEED : 0) - (in.left ? BLOBBY_SPEED : 0);
-	// dash: the lone blob of a 2 vs 1, and both blobs of a 1 vs 1 if the room allows it
+	// dash: the blobs of a side the room lets dash (Settings::dash), in any mode
 	if (b.dashCool > 0) b.dashCool--;
-	if (in.dash && b.dash == 0 && b.dashCool == 0 && in.left != in.right && teamSize(b.side) == 1
-		&& (teamSize(1 - b.side) == 2 || (teamSize(1 - b.side) == 1 && mSet.dash1v1)))
+	if (in.dash && b.dash == 0 && b.dashCool == 0 && in.left != in.right && mSet.dash[b.side])
 	{
 		b.dash = in.right ? DASH_FRAMES : -DASH_FRAMES;
 		b.dashCool = DASH_COOLDOWN;
@@ -139,7 +138,7 @@ bool Match::hitBall(int i)
 		return false;
 
 	float intensity = std::min(1.f, Vector2(mS.ballVel, b.vel).length() / 25.f);
-	const float speed = BALL_COLLISION_VELOCITY * (mS.running && dashHit(b.dash, b.dashCool) ? DASH_HIT_BOOST : 1.f);
+	const float speed = BALL_COLLISION_VELOCITY * (mSet.dashBoost && mS.running && dashHit(b.dash, b.dashCool) ? DASH_HIT_BOOST : 1.f);
 	mS.ballVel = (-Vector2(mS.ballPos, c)).normalise().scale(speed);
 	mS.ballPos += mS.ballVel;
 	if (mS.ballValid)

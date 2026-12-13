@@ -25,7 +25,11 @@ public:
 	bool draw(IMGUI& imgui, float top, bool compact);
 	int width = 800;
 	int touches = 3;          // 0 = no limit
-	bool dash = true;         // dash in 1 vs 1 (local games and new 1 vs 1 rooms)
+	bool dash[2] = {true, true};   // the left / right side may dash (local games and new rooms, every mode)
+	bool dashBoost = true;         // a hit during or just after a dash is faster
+	/// dash[] as a word (BOTH, LEFT, RIGHT, OFF) and the next of these
+	std::string dashText() const;
+	void nextDash();
 	int previewMode = 3;      // team::Mode of the preview
 	bool showModes = true;    // mode buttons next to the preview (not before a local 1 vs 1)
 	void load();

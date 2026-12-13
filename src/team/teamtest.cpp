@@ -62,10 +62,10 @@ static Input bot(const State& s, int slot, const Match* m, const std::vector<int
 
 static void engineChecks()
 {
-	// dash: the lone blob of a 2 vs 1 and (room flag) both blobs of a 1 vs 1, then a cooldown
+	// dash: the blobs of a side whose room flag allows it, in any mode, then a cooldown
 	{
-		auto moved = [](std::vector<int> sides, int slot, int frames, bool dashEveryFrame, bool dash1v1 = true) {
-			Settings set; set.dash1v1 = dash1v1;
+		auto moved = [](std::vector<int> sides, int slot, int frames, bool dashEveryFrame, bool dashL = true, bool dashR = true) {
+			Settings set; set.dash[0] = dashL; set.dash[1] = dashR;
 			Match m(sides, set);
 			State st = m.state();
 			st.blob[slot].pos.x = st.servingSide == st.blob[slot].side ? st.blob[slot].pos.x : st.blob[slot].pos.x;
@@ -82,22 +82,24 @@ static void engineChecks()
 			return std::fabs(m.state().blob[slot].pos.x - x0);
 		};
 		float solo = moved({SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, 0, 10, false);
-		float walk = moved({SIDE_LEFT, SIDE_RIGHT}, 0, 10, false, false);
-		float duel = moved({SIDE_LEFT, SIDE_RIGHT}, 1, 10, false, true);
+		float walk = moved({SIDE_LEFT, SIDE_RIGHT}, 0, 10, false, false, true);
+		float duel = moved({SIDE_LEFT, SIDE_RIGHT}, 1, 10, false, false, true);
 		float team = moved({SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, 1, 10, false);
+		float teamOff = moved({SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, 1, 10, false, true, false);
 		float soloLong = moved({SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, 0, 40, true);
-		std::printf("dash: lone blob %.0f px in 10 frames, walking %.0f, 1 vs 1 with dash %.0f, team blob %.0f; holding dash 40 frames %.0f\n",
-			solo, walk, duel, team, soloLong);
+		std::printf("dash: lone blob %.0f px in 10 frames, left side off %.0f, right side in 1 vs 1 %.0f, team blob %.0f, team blob with its side off %.0f; holding dash 40 frames %.0f\n",
+			solo, walk, duel, team, teamOff, soloLong);
 		CHECK(solo > walk * 2, "dash: the lone blob of 2 vs 1 dashes");
-		CHECK(std::fabs(duel - solo) < 1, "dash: 1 vs 1 with the room flag dashes like the lone blob");
-		CHECK(std::fabs(walk - 45) < 1 && std::fabs(team - 45) < 1, "dash: no dash in 1 vs 1 without the flag or for the team of two");
+		// (the teammate it pushes slows the team blob a little)
+		CHECK(std::fabs(duel - solo) < 1 && team > walk * 2, "dash: 1 vs 1 and the team of two dash when their side may");
+		CHECK(std::fabs(walk - 45) < 1 && std::fabs(teamOff - 45) < 1, "dash: no dash for a side whose flag is off");
 		CHECK(soloLong < solo + 30 * 4.5f + 1, "dash: a held dash does not repeat before the cooldown");
 	}
 	// dash hit: a hit during or just after a dash sends the ball DASH_HIT_BOOST times as fast,
 	// but not the serve toss
 	{
-		auto hitSpeed = [](bool afterDash, bool running) {
-			Settings set; set.dash1v1 = true;
+		auto hitSpeed = [](bool afterDash, bool running, bool boostOn = true) {
+			Settings set; set.dashBoost = boostOn;
 			Match m({SIDE_LEFT, SIDE_RIGHT}, set);
 			State st = m.state();
 			st.running = running;
@@ -118,6 +120,7 @@ static void engineChecks()
 		std::printf("dash hit: plain %.2f, after a dash %.2f, serve toss after a dash %.2f\n", plain, boosted, toss);
 		CHECK(plain > 1 && std::fabs(boosted / plain - DASH_HIT_BOOST) < 0.05f, "dash hit: the ball is faster");
 		CHECK(std::fabs(toss - plain) < 0.05f * plain, "dash hit: the serve toss is not faster");
+		CHECK(std::fabs(hitSpeed(true, true, false) - plain) < 0.05f * plain, "dash hit: not faster with the room flag off");
 	}
 	// 0) serve toss: the server may throw the ball up and hit it again; a third touch
 	//    in a row is a double touch (2v2), and the toss does not use up a touch
@@ -483,6 +486,8 @@ int main(int argc, char** argv)
 		simulate({SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, "sim 2v1");
 		simulate({SIDE_LEFT, SIDE_RIGHT}, "sim 1v1");
 		Settings wide; wide.width = 1300; wide.maxTouches = 0;
+		// the test bots dash to every ball without a touch limit, rallies would never end
+		wide.dash[0] = wide.dash[1] = false;
 		simulate({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, "sim 2v2 court 1300, no touch limit", wide);
 		Settings small; small.width = 640; small.maxTouches = 1;
 		simulate({SIDE_LEFT, SIDE_RIGHT}, "sim 1v1 court 640, 1 touch", small);

@@ -30,7 +30,7 @@ class LocalInputSource : public InputSource
 {
 	public:
 		/// with a side and a match the source also sends the dash (local 1 vs 1,
-		/// when MatchSettings::dash() is on); without, it never does (online)
+		/// when MatchSettings::dash(side) is on); without, it never does (online)
 		explicit LocalInputSource(std::unique_ptr<InputDevice> device, PlayerSide side = NO_PLAYER,
 		                          const DuelMatch* match = nullptr);
 		~LocalInputSource() override;

@@ -163,7 +163,7 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input)
 	mBlobVelocity[player].x = (input.right ? BLOBBY_SPEED : 0) -
 								(input.left ? BLOBBY_SPEED : 0);
 
-	// dash (local 1 vs 1, MatchSettings::dash): the same as in the team engine
+	// dash (local games, MatchSettings::dash of the side): the same as in the team engine
 	// (team::Match::moveBlob): a short burst in the pressed direction that holds
 	// the height, scaled with the court length, then a cooldown
 	if (mDashCool[player] > 0)
@@ -173,7 +173,7 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input)
 	if (debugDash)
 	{
 		static const char* lastReason[2] = {nullptr, nullptr};
-		const char* reason = !input.dash ? nullptr : !MatchSettings::dash() ? "dash is off for this match" :
+		const char* reason = !input.dash ? nullptr : !MatchSettings::dash(player) ? "dash is off for this side" :
 			mDash[player] != 0 ? "still dashing" : mDashCool[player] > 0 ? "cooldown" :
 			input.left == input.right ? "no direction (or both)" : "starts";
 		if (reason != lastReason[player])
@@ -183,7 +183,7 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input)
 			lastReason[player] = reason;
 		}
 	}
-	if (MatchSettings::dash() && input.dash && mDash[player] == 0 && mDashCool[player] == 0 && input.left != input.right)
+	if (MatchSettings::dash(player) && input.dash && mDash[player] == 0 && mDashCool[player] == 0 && input.left != input.right)
 	{
 		mDash[player] = input.right ? team::DASH_FRAMES : -team::DASH_FRAMES;
 		mDashCool[player] = team::DASH_COOLDOWN;
@@ -247,7 +247,7 @@ bool PhysicWorld::handleBlobbyBallCollision(PlayerSide player, bool running)
 	mBallVelocity = -Vector2( mBallPosition, collision_center);
 	mBallVelocity = mBallVelocity.normalise();
 	// a hit during or just after a dash is faster (team::dashHit, as in team games)
-	const bool boost = running && MatchSettings::dash() && team::dashHit(mDash[player], mDashCool[player]);
+	const bool boost = running && MatchSettings::dashBoost() && team::dashHit(mDash[player], mDashCool[player]);
 	mBallVelocity = mBallVelocity.scale(BALL_COLLISION_VELOCITY * (boost ? team::DASH_HIT_BOOST : 1.f));
 	mBallPosition += mBallVelocity;
 
