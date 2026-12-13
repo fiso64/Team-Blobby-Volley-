@@ -71,9 +71,10 @@ KeyboardInputDevice::KeyboardInputDevice(InputManager* inputMgr, SDL_Keycode lef
 	: InputDevice(inputMgr), mLeftKey(leftKey), mRightKey(rightKey), mJumpKey(jumpKey), mDashKey(dashKey)
 {
 	if (std::getenv("BLOBBY_DEBUG_DASH"))
-		std::fprintf(stderr, "dash: keyboard device, dash key %s = keycode %d = scancode %d (%s), video driver %s\n",
+		std::fprintf(stderr, "dash: keyboard device, dash key %s = keycode %d = scancode %d (%s), video driver %s, text input %s\n",
 		             SDL_GetKeyName(dashKey), (int)dashKey, (int)SDL_GetScancodeFromKey(dashKey),
-		             SDL_GetScancodeName(SDL_GetScancodeFromKey(dashKey)), SDL_GetCurrentVideoDriver());
+		             SDL_GetScancodeName(SDL_GetScancodeFromKey(dashKey)), SDL_GetCurrentVideoDriver(),
+		             SDL_IsTextInputActive() ? "on" : "off");
 }
 
 PlayerInputAbs KeyboardInputDevice::transferInput()

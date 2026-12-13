@@ -90,11 +90,12 @@ void IMGUI::begin()
 	mUsingCursor = false;
 	mButtonReset = false;
 
-#if defined(__ANDROID__) || defined(__IPHONEOS__)
-	// close the on-screen keyboard once no edit box is on screen any more
+	// text input only while an edit box is on screen: on a phone it is the on-screen keyboard;
+	// on a computer SDL starts with it on, and then a desktop input method (Wayland text
+	// input) sees every key of a match and can keep keys like Shift, or their release, from
+	// the game
 	if (!mEditboxSeen && SDL_IsTextInputActive())
 		SDL_StopTextInput();
-#endif
 	mEditboxSeen = false;
 
 	while (!mQueue->empty())
@@ -697,6 +698,11 @@ void IMGUI::resetSelection()
 bool IMGUI::doEditbox(int id, const Vector2& position, unsigned int length, std::string& text, unsigned& cpos, unsigned int flags, bool force_active)
 {
 	mEditboxSeen = true;
+#if BLOBBY_ON_DESKTOP
+	// a computer types into the edit box without clicking it first (on a phone a click opens the keyboard)
+	if (!SDL_IsTextInputActive())
+		SDL_StartTextInput();
+#endif
 	int FontSize = (flags & TF_SMALL_FONT ? FONT_WIDTH_SMALL : FONT_WIDTH_NORMAL);
 	bool changed = false;
 	QueueObject obj;

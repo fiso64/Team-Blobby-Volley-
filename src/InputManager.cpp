@@ -24,6 +24,8 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 /* includes */
 #include <cassert>
 #include <iostream>
+#include <cstdio>
+#include <cstdlib>
 
 #include <SDL.h>
 
@@ -162,8 +164,18 @@ void InputManager::updateInput()
 	SDL_JoystickUpdate();
 
 	// process all SDL events
+	static const bool debugKeys = std::getenv("BLOBBY_DEBUG_DASH") != nullptr;
 	while (SDL_PollEvent(&event))
 	{
+		// BLOBBY_DEBUG_DASH=1: every key event as SDL delivers it
+		if (debugKeys && (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) && !event.key.repeat)
+			std::fprintf(stderr, "dash: event %s %s (scancode %d, mods 0x%x, ticks %u)\n",
+			             event.type == SDL_KEYDOWN ? "down" : "up", SDL_GetKeyName(event.key.keysym.sym),
+			             (int)event.key.keysym.scancode, (unsigned)event.key.keysym.mod, SDL_GetTicks());
+		if (debugKeys && event.type == SDL_TEXTINPUT)
+			std::fprintf(stderr, "dash: text input \"%s\"\n", event.text.text);
+		if (debugKeys && event.type == SDL_WINDOWEVENT && (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST || event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED))
+			std::fprintf(stderr, "dash: window focus %s\n", event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED ? "gained" : "lost");
 		switch (event.type)
 		{
 			case SDL_QUIT:
