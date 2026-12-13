@@ -25,12 +25,19 @@ public:
 	bool draw(IMGUI& imgui, float top, bool compact);
 	int width = 800;
 	int touches = 3;          // 0 = no limit
-	int dashMode[2] = {0, 0};   // team::DashMode of the left / right side (local games and new rooms, every mode)
+	// the dash (local games and new rooms, every mode): which sides dash, and how
+	enum { SIDES_OFF, SIDES_BOTH, SIDES_LEFT, SIDES_RIGHT };
+	int dashSides = SIDES_OFF;
+	int dashWays = 1;           // team::DASH_SIDEWAYS or DASH_ALL, for the sides that dash
 	bool dashBoost = true;      // a hit during or just after a dash is faster
 	int dashDelay = 0;          // team::DashDelay
-	/// a dash mode or delay as a word
-	static const char* modeText(int mode);
-	static const char* delayText(int delay);
+	/// team::DashMode of a side (0 = left)
+	int dashMode(int side) const;
+	void setDashModes(int left, int right);
+	/// dashSides as a word: OFF, BOTH, LEFT, RIGHT
+	const char* sidesText() const;
+	/// the DASH view (ways, delay, fast hits): returns true when it is closed (OK or back)
+	bool drawDash(IMGUI& imgui, bool back);
 	int previewMode = 3;      // team::Mode of the preview
 	bool showModes = true;    // mode buttons next to the preview (not before a local 1 vs 1)
 	void load();
@@ -55,6 +62,7 @@ private:
 	int mCpuLevel = 2;          // botlevel index
 	std::vector<std::string> mRuleSets;   // rules/*.lua without the extension
 	int mRuleSet = 0;
+	bool mDashView = false;     // the DASH view instead of the rules
 };
 
 class TeamOnlineState : public State
@@ -97,6 +105,7 @@ private:
 	std::vector<Vector2> mTrail[4];
 	unsigned mSelected = 0;
 	bool mCreating = false;
+	bool mDashView = false;     // the DASH view of the new-room panel
 	bool mQuitAsked = false;
 	int mCreateMode = 2;
 	RulesEditor mEditor;

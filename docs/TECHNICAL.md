@@ -144,6 +144,12 @@ hits, 5-6 delay; the network state sends the dash in 3 bytes per blob. config.xm
 A, D, W) and Right Shift (arrows), the down keys S and Down; a down key equal to the dash key is ignored.
 GAME RULES: OPPONENT is one list, PLAYER 2 and CPU of each strength (the strength slider is gone), so the
 dash rows fit.
+Cogs (`gfx/zahnrad.bmp`, black = see-through like the arrows; an image button, so mouse or touch only): main menu
+START now starts `LocalGameState` directly with the saved settings and the cog next to it opens `RulesState(true)`
+(NEXT MATCH); the same for PLAY AGAIN after a local match. The rules screens and the new-room panel show one DASH
+row (`RulesEditor::dashSides`: OFF, BOTH, LEFT, RIGHT) and a cog to the DASH view (`RulesEditor::drawDash`, drawn
+inside the same state so unsaved changes stay): DIRECTIONS (`dashWays`, kept in config.xml `dash_ways` while the
+dash is off), DASH DELAY, FAST DASH HITS. Saved as before in `dash_mode_left` / `dash_mode_right`.
 Build 23: CPU strength levels (`state/BotLevels.h`): BEGINNER 40, EASY 24, MEDIUM 15, HARD 7, EXPERT 0, stored as
 the reaction delay in `left/right_script_strength` (the original slider went to 25). The options screen labels its
 columns (you / opponent, name, played by, CPU strength only for a CPU); the rules screen before a local match sets

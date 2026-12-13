@@ -151,15 +151,19 @@ void MainMenuState::step_impl()
 		NetworkSearchState::teamMode = Updater::nightly();
 		switchState( new LANSearchState() );
 	}
-	if (imgui.doButton(GEN_ID, Vector2(34.0, 380.0), TextManager::MNU_LABEL_START))
+	// nightly: START plays with the saved settings, the cog next to it opens them first
+	// (court length, touches, dash, opponent)
+	const bool startHit = imgui.doButton(GEN_ID, Vector2(34.0, 380.0), TextManager::MNU_LABEL_START);
+	if (Updater::nightly() && imgui.doImageButton(GEN_ID, Vector2(196, 392), Vector2(28, 28), "gfx/zahnrad.bmp"))
+	{
+		switchState(new RulesState(true));
+		return;
+	}
+	if (startHit)
 	{
 		try
 		{
-			// nightly: court length, touches and dash before each local match
-			if (Updater::nightly())
-				switchState(new RulesState(true));
-			else
-				switchState(new LocalGameState());
+			switchState(new LocalGameState());
 		}
 		catch (const ScriptException& except)
 		{

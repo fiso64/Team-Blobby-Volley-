@@ -132,12 +132,18 @@ void LocalGameState::step_impl()
 		{
 			switchState(new MainMenuState());
 		}
-		// nightly: PLAY AGAIN opens the game rules (court, touches) with START
+		// nightly: PLAY AGAIN plays with the same settings, the cog next to it opens them first
 		if (Updater::nightly())
 		{
 			if (imgui.doButton(GEN_ID, Vector2(420, 340), "PLAY AGAIN"))
 			{
+				switchState(new LocalGameState());
+				return;
+			}
+			if (imgui.doImageButton(GEN_ID, Vector2(690, 352), Vector2(28, 28), "gfx/zahnrad.bmp"))
+			{
 				switchState(new RulesState(true));
+				return;
 			}
 		}
 		else if (imgui.doButton(GEN_ID, Vector2(420, 340), TextManager::GAME_TRY_AGAIN))
