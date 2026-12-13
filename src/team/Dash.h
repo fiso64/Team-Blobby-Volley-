@@ -18,7 +18,12 @@ namespace team
 {
 
 const int DASH_FRAMES = 10;
-const float DASH_SPEED = 4.5f * 2.6f;   // 2.6 times BLOBBY_SPEED
+const float DASH_SPEED = 4.5f * 2.6f;   // sideways: 2.6 times BLOBBY_SPEED
+// up and down (ALL WAYS): faster than a jump starts (15.1), so an up dash is a burst of its own
+const float DASH_SPEED_Y = 20.f;
+// an up dash leaves the blob rising at this speed (not DASH_SPEED_Y, which would throw it far off
+// the screen): jump + up dash then peaks about 150 px above a jump
+const float DASH_UP_EXIT = 13.5f;
 
 /// which way the blobs of a side may dash (room flag / config.xml)
 enum DashMode : uint8_t { DASH_OFF = 0, DASH_SIDEWAYS = 1, DASH_ALL = 2 };
@@ -110,18 +115,19 @@ inline bool dashStep(Dash& d, bool left, bool right, bool up, bool down, bool ke
 	return true;
 }
 
-/// the blob's velocity in this frame of the running dash (it counts the dash down); the
-/// blob moves by it without gravity. speedX scales with the court length, speedY does not;
-/// a diagonal is as fast as a straight dash. Up or down, a blob that already moves faster
-/// that way (a fresh jump) keeps its speed, so the dash never slows it
-inline Vector2 dashMove(Dash& d, const Vector2& vel, float speedX, float speedY)
+/// one frame of the running dash (it counts the dash down): returns the blob's movement and
+/// sets its velocity (the blob moves without gravity while dashing). speedX scales with the
+/// court length; up and down go at DASH_SPEED_Y; a diagonal is as fast as a straight dash.
+/// A sideways dash ends at rest in height, an up dash rising at DASH_UP_EXIT, a down dash at full speed
+inline Vector2 dashMove(Dash& d, Vector2& vel, float speedX)
 {
 	d.frames--;
 	const float f = d.dx != 0 && d.dy != 0 ? 0.70710678f : 1.f;
-	Vector2 v(d.dx * speedX * f, d.dy * speedY * f);
-	if (d.dy != 0 && vel.y * v.y > 0 && (vel.y > 0 ? vel.y > v.y : vel.y < v.y))
-		v.y = vel.y;
-	return v;
+	const Vector2 move(d.dx * speedX * f, d.dy * DASH_SPEED_Y * f);
+	vel = move;
+	if (d.frames == 0 && d.dy < 0)
+		vel.y = -DASH_UP_EXIT * f;
+	return move;
 }
 
 /// a hit now gets the dash boost

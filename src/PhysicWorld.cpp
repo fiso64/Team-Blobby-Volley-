@@ -190,11 +190,9 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input)
 
 	if (dash.running())
 	{
-		// sideways scaled with the court length; holds the height (see team::Match::handleBlob)
-		const Vector2 d = team::dashMove(dash, mBlobVelocity[player], team::DASH_SPEED * std::max(0.75f, MatchSettings::courtWidth() / 800.f),
-			team::DASH_SPEED);
-		mBlobVelocity[player] = d;
-		mBlobPosition[player] += d;
+		// sideways scaled with the court length, no gravity (see team::Match::handleBlob)
+		mBlobPosition[player] += team::dashMove(dash, mBlobVelocity[player],
+			team::DASH_SPEED * std::max(0.75f, MatchSettings::courtWidth() / 800.f));
 	}
 	else
 	{

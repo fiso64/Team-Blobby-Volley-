@@ -137,8 +137,9 @@ direction pressed (before any: towards the net), once the delay since the last s
 NORMAL 75, SHORT 25, NONE 10 = right after the dash). `DashMode` per side: OFF, SIDEWAYS, ALL (up = the jump
 input, down = a new input: `team::Input` bit 16, `PlayerInput::down`, `PlayerInputAbs` flag 32, keys
 `*_keyboard_down` / `*_joystick_down`, only sent locally with ALL). A dash moves without gravity; sideways it
-holds the height, up or down it keeps its speed when it ends and never slows a blob that moves faster that way
-(jump + up dash peaks about 150 px above a jump). Room flags byte: bits 0-1 left mode, 2-3 right mode, 4 fast
+holds the height. Up and down go at `DASH_SPEED_Y` (20 px per frame, faster than a jump starts at 15.1); an up dash
+ends rising at `DASH_UP_EXIT` (13.5: keeping 20 would throw the blob far off the screen), so jump + up dash peaks
+about 150 px above a jump; a down dash keeps its speed. Room flags byte: bits 0-1 left mode, 2-3 right mode, 4 fast
 hits, 5-6 delay; the network state sends the dash in 3 bytes per blob. config.xml: `dash_mode_left`,
 `dash_mode_right` (default 0 = OFF), `dash_boost`, `dash_delay`. Default dash keys are now Left Shift (next to
 A, D, W) and Right Shift (arrows), the down keys S and Down; a down key equal to the dash key is ignored.

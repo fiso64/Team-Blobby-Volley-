@@ -96,11 +96,8 @@ void Match::handleBlob(int i, const Input& in)
 	if (b.dash.running())
 	{
 		// sideways the dash covers the same share of a long court as of the standard one;
-		// no gravity while it lasts: a sideways dash holds the height (an air dash floats),
-		// an up or down dash keeps its speed when it ends
-		const Vector2 d = dashMove(b.dash, b.vel, DASH_SPEED * std::max(0.75f, mSet.width / 800.f), DASH_SPEED);
-		b.vel = d;
-		b.pos += d;
+		// no gravity while it lasts (see dashMove for the speed it ends with)
+		b.pos += dashMove(b.dash, b.vel, DASH_SPEED * std::max(0.75f, mSet.width / 800.f));
 	}
 	else
 	{

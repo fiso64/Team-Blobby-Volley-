@@ -179,6 +179,9 @@ static void engineChecks()
 		std::printf("dash all ways: highest y jump %.0f, jump + up dash %.0f, sideways mode %.0f (x %.0f); y at frame 22 falling %.0f, down dash %.0f\n",
 			top(jump), top(upDash), top(upSideways), upSideways[11].x - upSideways[0].x, fall[22].y, downDash[22].y);
 		CHECK(top(upDash) < top(jump) - 40, "dash all ways: up rises higher than a jump");
+		std::printf("dash all ways: up dash %.1f px per frame, a jump starts at %.1f\n", upDash[4].y - upDash[5].y, jump[0].y - jump[1].y);
+		CHECK(std::fabs((upDash[4].y - upDash[5].y) - DASH_SPEED_Y) < 0.5f && DASH_SPEED_Y > -BLOBBY_JUMP_ACCELERATION,
+			"dash all ways: up goes at its own speed, faster than a jump");
 		CHECK(top(upSideways) > top(upDash) + 40 && upSideways[11].x > upSideways[0].x + 60, "dash sideways: up is ignored, the dash goes towards the net");
 		CHECK(downDash[22].y > fall[22].y + 40, "dash all ways: down falls faster");
 	}
