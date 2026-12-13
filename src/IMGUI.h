@@ -72,10 +72,11 @@ class IMGUI : public ObjectCounter<IMGUI>
 		bool doPauseButton(int id);
 		bool doButton(int id, const Vector2& position, TextManager::STRING text, unsigned int flags = TF_NORMAL);
 
-		// draws an image that also works as a button
-		// for now, it is not included in keyboard navigation, so it is more like a clickable image than a real button
+		// draws an image (centred on position) that also works as a button, highlighted under the
+		// mouse. focusable: also in keyboard and controller navigation like a text button (the cogs);
+		// without, it is mouse and touch only (the arrows next to a value that cycles by itself)
 		/// \todo the size parameter should be calculated from the passed image
-		bool doImageButton(int id, const Vector2& position, const Vector2& size, const std::string& image);
+		bool doImageButton(int id, const Vector2& position, const Vector2& size, const std::string& image, bool focusable = false);
 
 		bool doScrollbar(int id, const Vector2& position, float& value);
 		/// integer slider: thin track, filled part and a knob; value in [minValue, maxValue]
@@ -97,6 +98,9 @@ class IMGUI : public ObjectCounter<IMGUI>
 		void setTextMgr(std::string lang);
 
 	private:
+		/// keyboard / controller navigation of a button: takes the selection on Up / Down,
+		/// marks obj selected, sets clicked on Select
+		void keyboardFocus(int id, QueueObject& obj, bool& clicked);
 		int mActiveButton;
 		int mHeldWidget;
 		KeyAction mLastKeyAction;

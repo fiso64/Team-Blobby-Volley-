@@ -66,8 +66,9 @@ struct QueueObject
 	std::vector<std::string> entries;
 	int selected;
 	int length;
-	unsigned int flags;
+	unsigned int flags = 0;
 	std::shared_ptr<CourtView> court;
+	Vector2 box;   // image buttons: the size of the button, for the selection mark
 };
 
 IMGUI::IMGUI(InputManager* inputMgr) : mInputManager(inputMgr)
@@ -155,6 +156,13 @@ void IMGUI::end(RenderManager& renderer)
 		switch (obj.type)
 		{
 			case IMAGE:
+				if (obj.flags & TF_SELECTED)
+				{
+					// the same mark as a selected text button: a bright box and a bar to the left
+					const Vector2 half = obj.box * 0.5f + Vector2(5, 4);
+					renderer.drawOverlay(0.35, obj.pos1 - half, obj.pos1 + half, Color(255, 214, 90));
+					renderer.drawOverlay(1.0, obj.pos1 - half, obj.pos1 + Vector2(-half.x + 5, half.y), Color(255, 214, 90));
+				}
 				renderer.drawImage( obj.text, obj.pos1, obj.pos2);
 				break;
 
@@ -346,6 +354,58 @@ void IMGUI::doOverlay(int id, const Vector2& pos1, const Vector2& pos2, const Co
 	mQueue->push(obj);
 }
 
+void IMGUI::keyboardFocus(int id, QueueObject& obj, bool& clicked)
+{
+	// M.W. : Activate cursorless object-highlighting once the up or down key is pressed.
+	if (mActiveButton == -1)
+	{
+		switch (mLastKeyAction)
+		{
+			case KeyAction::DOWN:
+				mActiveButton = 0;
+				mLastKeyAction = KeyAction::NONE;
+				break;
+
+			case KeyAction::UP:
+				mActiveButton = mLastWidget;
+				mLastKeyAction = KeyAction::NONE;
+				break;
+
+			default:
+				break;
+		}
+	}
+
+	// Highlight first menu object for arrow key navigation.
+	if (mActiveButton == 0 && !mButtonReset)
+		mActiveButton = id;
+
+	// React to keyboard input.
+	if (id == mActiveButton)
+	{
+		obj.flags = obj.flags | TF_HIGHLIGHT | (mNightlyUI ? TF_SELECTED : 0);
+		switch (mLastKeyAction)
+		{
+			case KeyAction::DOWN:
+				mActiveButton = 0;
+				mLastKeyAction = KeyAction::NONE;
+				break;
+
+			case KeyAction::UP:
+				mActiveButton = mLastWidget;
+				mLastKeyAction = KeyAction::NONE;
+				break;
+
+			case KeyAction::SELECT:
+				clicked = true;
+				mLastKeyAction = KeyAction::NONE;
+				break;
+			default:
+				break;
+		}
+	}
+}
+
 bool IMGUI::doButton(int id, const Vector2& position, TextManager::STRING text, unsigned int flags)
 {
 	return doButton(id, position, getText(text), flags);
@@ -377,54 +437,7 @@ bool IMGUI::doButton(int id, const Vector2& position, const std::string& text, u
 
 	if (!mInactive)
 	{
-		// M.W. : Activate cursorless object-highlighting once the up or down key is pressed.
-		if (mActiveButton == -1)
-		{
-			switch (mLastKeyAction)
-			{
-				case KeyAction::DOWN:
-					mActiveButton = 0;
-					mLastKeyAction = KeyAction::NONE;
-					break;
-
-				case KeyAction::UP:
-					mActiveButton = mLastWidget;
-					mLastKeyAction = KeyAction::NONE;
-					break;
-
-				default:
-					break;
-			}
-		}
-
-		// Highlight first menu object for arrow key navigation.
-		if (mActiveButton == 0 && !mButtonReset)
-			mActiveButton = id;
-
-		// React to keyboard input.
-		if (id == mActiveButton)
-		{
-			obj.flags = obj.flags | TF_HIGHLIGHT | (mNightlyUI ? TF_SELECTED : 0);
-			switch (mLastKeyAction)
-			{
-				case KeyAction::DOWN:
-					mActiveButton = 0;
-					mLastKeyAction = KeyAction::NONE;
-					break;
-
-				case KeyAction::UP:
-					mActiveButton = mLastWidget;
-					mLastKeyAction = KeyAction::NONE;
-					break;
-
-				case KeyAction::SELECT:
-					clicked = true;
-					mLastKeyAction = KeyAction::NONE;
-					break;
-				default:
-					break;
-			}
-		}
+		keyboardFocus(id, obj, clicked);
 
 		// React to back button
 		if (mLastKeyAction == KeyAction::BACK)
@@ -480,23 +493,51 @@ bool IMGUI::doButton(int id, const Vector2& position, const std::string& text, u
 	return clicked;
 }
 
-bool IMGUI::doImageButton(int id, const Vector2& position, const Vector2& size, const std::string& image)
+bool IMGUI::doImageButton(int id, const Vector2& position, const Vector2& size, const std::string& image, bool focusable)
 {
-	doImage(id, position, image);
+	bool clicked = false;
+	QueueObject obj;
+	obj.type = IMAGE;
+	obj.id = id;
+	obj.pos1 = position;
+	obj.text = image;
+	obj.box = size;
 
-	// React to mouse input.
-	if (mInputManager->click())
+	if (!mInactive)
 	{
+		if (focusable)
+			keyboardFocus(id, obj, clicked);
+
+		// React to mouse input.
 		Vector2 mousepos = mInputManager->position();
 		Vector2 btnpos = position - size * 0.5;
 		if (mousepos.x > btnpos.x && mousepos.y > btnpos.y &&
-				mousepos.x < btnpos.x + size.x &&	mousepos.y < btnpos.y + size.y)
+				mousepos.x < btnpos.x + size.x && mousepos.y < btnpos.y + size.y)
 		{
-			return true;
+			if (mNightlyUI)
+			{
+				mMouseOverButton = true;
+				if (focusable && (mMouseMoved || mInputManager->click()))
+				{
+					// like a text button: the mouse moves the selection here
+					mActiveButton = id;
+					mHoverSelected = id;
+				}
+				obj.flags |= TF_SELECTED;
+			}
+			if (mInputManager->click())
+			{
+				clicked = true;
+				if (focusable)
+					mActiveButton = id;
+			}
 		}
 	}
 
-	return false;
+	if (focusable)
+		mLastWidget = id;
+	mQueue->push(obj);
+	return clicked;
 }
 
 bool IMGUI::doSlider(int id, const Vector2& position, float width, int& value, int minValue, int maxValue)

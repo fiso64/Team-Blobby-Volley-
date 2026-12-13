@@ -140,7 +140,7 @@ void LocalGameState::step_impl()
 				switchState(new LocalGameState());
 				return;
 			}
-			if (imgui.doImageButton(GEN_ID, Vector2(690, 352), Vector2(28, 28), "gfx/zahnrad.bmp"))
+			if (imgui.doImageButton(GEN_ID, Vector2(690, 352), Vector2(28, 28), "gfx/zahnrad.bmp", true))
 			{
 				switchState(new RulesState(true));
 				return;

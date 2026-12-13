@@ -347,7 +347,7 @@ void RulesState::step_impl()
 	imgui.doText(GEN_ID, Vector2(x, y), "DASH");
 	if (imgui.doButton(GEN_ID, Vector2(vx, y), mEditor.sidesText()))
 		mEditor.dashSides = (mEditor.dashSides + 1) % 4;
-	if (imgui.doImageButton(GEN_ID, Vector2(vx + 172, y + 12), Vector2(28, 28), "gfx/zahnrad.bmp"))
+	if (imgui.doImageButton(GEN_ID, Vector2(vx + 172, y + 12), Vector2(28, 28), "gfx/zahnrad.bmp", true))
 	{
 		mDashView = true;
 		imgui.resetSelection();
@@ -743,7 +743,7 @@ void TeamOnlineState::createPanel()
 	// which sides dash; the cog: the DASH view
 	if (imgui.doButton(GEN_ID, Vector2(40, 430), std::string("DASH: ") + mEditor.sidesText()))
 		mEditor.dashSides = (mEditor.dashSides + 1) % 4;
-	if (imgui.doImageButton(GEN_ID, Vector2(340, 442), Vector2(28, 28), "gfx/zahnrad.bmp"))
+	if (imgui.doImageButton(GEN_ID, Vector2(340, 442), Vector2(28, 28), "gfx/zahnrad.bmp", true))
 	{
 		mDashView = true;
 		imgui.resetSelection();

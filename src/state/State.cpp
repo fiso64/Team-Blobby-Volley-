@@ -154,7 +154,7 @@ void MainMenuState::step_impl()
 	// nightly: START plays with the saved settings, the cog next to it opens them first
 	// (court length, touches, dash, opponent)
 	const bool startHit = imgui.doButton(GEN_ID, Vector2(34.0, 380.0), TextManager::MNU_LABEL_START);
-	if (Updater::nightly() && imgui.doImageButton(GEN_ID, Vector2(196, 392), Vector2(28, 28), "gfx/zahnrad.bmp"))
+	if (Updater::nightly() && imgui.doImageButton(GEN_ID, Vector2(196, 392), Vector2(28, 28), "gfx/zahnrad.bmp", true))
 	{
 		switchState(new RulesState(true));
 		return;
