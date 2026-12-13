@@ -56,6 +56,28 @@ InputManager::InputManager(BlobbyApp* app) : mApp(app)
 
 InputManager::~InputManager() = default;
 
+std::string InputManager::dashBinding(const UserConfig& input, PlayerSide side, const std::string& device)
+{
+	const std::string prefix = side == LEFT_PLAYER ? "left_blobby_" : "right_blobby_";
+	std::string v = input.getString(prefix + device + "_dash");
+	if (!v.empty())
+		return v;
+	if (device == "joystick")
+		return side == LEFT_PLAYER ? "joy_0_button_4" : "joy_0_button_3";
+	if (side == LEFT_PLAYER)
+	{
+		// before the dash key was an input option, GAME RULES kept one for player 1
+		UserConfig cfg;
+		cfg.loadFile("config.xml");
+		v = cfg.getString("dash_key");
+		if (!v.empty() && SDL_GetKeyFromName(v.c_str()) != SDLK_UNKNOWN)
+			return v;
+	}
+	std::string moveLeft = input.getString(prefix + "keyboard_left");
+	SDL_Keycode l = SDL_GetKeyFromName(moveLeft.c_str());
+	return l == SDLK_a ? "s" : "down";
+}
+
 std::unique_ptr<InputDevice> InputManager::beginGame(PlayerSide side)
 {
 	// Move Mouse to center of window
@@ -91,7 +113,8 @@ std::unique_ptr<InputDevice> InputManager::beginGame(PlayerSide side)
 		SDL_Keycode lkey = SDL_GetKeyFromName((config.getString(prefix + "keyboard_left")).c_str());
 		SDL_Keycode rkey = SDL_GetKeyFromName((config.getString(prefix + "keyboard_right")).c_str());
 		SDL_Keycode jkey = SDL_GetKeyFromName((config.getString(prefix + "keyboard_jump")).c_str());
-		return createKeyboardInput(this, lkey, rkey, jkey);
+		SDL_Keycode dkey = SDL_GetKeyFromName(dashBinding(config, side, "keyboard").c_str());
+		return createKeyboardInput(this, lkey, rkey, jkey, dkey);
 	}
 	// load config for joystick
 	else if (device == "joystick")
@@ -99,7 +122,8 @@ std::unique_ptr<InputDevice> InputManager::beginGame(PlayerSide side)
 		JoystickAction laction(config.getString(prefix + "joystick_left"));
 		JoystickAction raction(config.getString(prefix + "joystick_right"));
 		JoystickAction jaction(config.getString(prefix + "joystick_jump"));
-		return createJoystickInput(this, laction, raction, jaction);
+		JoystickAction daction(dashBinding(config, side, "joystick"));
+		return createJoystickInput(this, laction, raction, jaction, daction);
 	}
 	// load config for touch
 	else if (device == "touch")

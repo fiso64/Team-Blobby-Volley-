@@ -103,6 +103,13 @@ so the dash never worked in local games (every rule file defines `HandleInput`);
 keys follow the movement keys (the side whose left key is `a` gets S / Left Shift, the other Down / Right Shift; the
 left blob also Space). MOVE on the rules screen swaps the keyboard keys of player 1 and 2 in inputconfig.xml.
 Team games take Down, S, Space and both Shifts by default.
+After build 23: the dash key is an input option like the jump key: `left/right_blobby_keyboard_dash` and
+`left/right_blobby_joystick_dash` in inputconfig.xml, read by the keyboard and joystick devices into
+`PlayerInputAbs` flag 16 (`InputManager::dashBinding`: when unset, S for the side moving on A, D, W, else Down;
+the left side first takes the old config.xml `dash_key` from GAME RULES; joystick buttons 4 / 3).
+`LocalInputSource` passes it on only in a local 1 vs 1 with the dash on and keeps it for team games
+(`dashPressed`), which take either player's binding. Space and Shift are no longer dash keys by default; MOVE
+swaps the dash keys with the others.
 Build 23: CPU strength levels (`state/BotLevels.h`): BEGINNER 40, EASY 24, MEDIUM 15, HARD 7, EXPERT 0, stored as
 the reaction delay in `left/right_script_strength` (the original slider went to 25). The options screen labels its
 columns (you / opponent, name, played by, CPU strength only for a CPU); the rules screen before a local match sets

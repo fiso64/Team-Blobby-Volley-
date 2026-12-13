@@ -12,6 +12,7 @@ online (rooms, seats, bots, the game itself).
 #include "team/TeamClient.h"
 
 class InputSource;
+class LocalInputSource;
 class IMGUI;
 
 /// slider + number box + preview for court length and touches; used by the
@@ -47,8 +48,6 @@ private:
 	bool mStartGame = false;
 	bool mOpponentCpu = true;   // before a local game: the right blob is a CPU or player 2
 	int mCpuLevel = 2;          // botlevel index
-	std::string mDashKey;       // key name, empty = Space or Shift
-	bool mWaitDashKey = false;
 };
 
 class TeamOnlineState : public State
@@ -77,12 +76,11 @@ private:
 	bool mLan = false;
 	void backToServerList();
 	void openClassicLobby();
-	std::shared_ptr<InputSource> mInput;
-	std::shared_ptr<InputSource> mInput2;   // keyboard: the other key set works too
+	std::shared_ptr<LocalInputSource> mInput;
+	std::shared_ptr<LocalInputSource> mInput2;   // keyboard: the other key set works too
 	int mInputSide = -1;
-	// dash: Space / Shift, or a touch far from the blob
+	// dash: the players' dash keys (input options), or a touch far from the blob
 	int mPrevTarget = -1;
-	int mDashScan = -1;   // own dash key (scancode), -1 = Space or Shift
 	// chat
 	bool mChatActive = false;
 	bool mChatTeam = false;   // the open line goes to the own team only

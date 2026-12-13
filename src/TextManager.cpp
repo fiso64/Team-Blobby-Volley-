@@ -269,6 +269,10 @@ void TextManager::setDefault()
 	mStrings[OP_RULES] = "rules:";
 
 	mStrings[UPDATE_NOTIFICATION] = "please visit https://blobbyvolley.de for a new version of blobby volley";
+
+	mStrings[OP_DASH_KEY] = "dash key";
+	mStrings[OP_DASH_BUTTON] = "dash button";
+	mStrings[OP_DASHING] = "dashing";
 }
 
 /// map to map abbreviations to full name (e.g. de to deutsch)

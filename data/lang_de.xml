@@ -120,4 +120,7 @@
 	<string english = "rules:" translation = "Regeln:" />
 	
 	<string english = "please visit https://blobbyvolley.de for a new version of blobby volley" translation = "Besuche https://blobbyvolley.de für eine neue Version von blobby volley" />
+	<string english = "dash button" translation = "sprinten" />
+	<string english = "dash key" translation = "taste sprint" />
+	<string english = "dashing" translation = "sprinten" />
 </language>

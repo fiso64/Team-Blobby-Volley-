@@ -37,13 +37,17 @@ class LocalInputSource : public InputSource
 
 		PlayerInputAbs getNextInput() override;
 
+		/// the dash key or button of the device was held in the last input (team games
+		/// read it here, the input itself only carries the dash in local 1 vs 1)
+		bool dashPressed() const { return mDashPressed; }
+
 	private:
 		bool dashWanted(const PlayerInputAbs& in);
 
 		std::unique_ptr<InputDevice> mInputDevice;
 		PlayerSide mSide;
 		const DuelMatch* mMatch;
-		int mDashScan[3] = {-1, -1, -1};   // dash keys (scancodes) of this side
+		bool mDashPressed = false;
 		int mPrevTarget = -1;              // touch / mouse: target of the last frame
 };
 

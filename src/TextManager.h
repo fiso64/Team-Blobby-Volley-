@@ -165,6 +165,10 @@ class TextManager
 
 			UPDATE_NOTIFICATION,
 
+			OP_DASH_KEY,
+			OP_DASH_BUTTON,
+			OP_DASHING,
+
 			COUNT
 		};
 

@@ -26,41 +26,14 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "InputDevice.h"
 #include "DuelMatch.h"
 #include "MatchSettings.h"
-#include "UserConfig.h"
 
-#include <cctype>
 #include <cmath>
-#include <SDL.h>
 
 /* implementation */
 
 LocalInputSource::LocalInputSource(std::unique_ptr<InputDevice> device, PlayerSide side, const DuelMatch* match)
 : mInputDevice(std::move(device)), mSide(side), mMatch(match)
 {
-	if (side == NO_PLAYER || !match)
-		return;
-	// dash keys follow the movement keys: on the arrows Down or Right Shift, on
-	// A, D, W S or Left Shift; player 1 (left blob) also Space, or the own key from GAME RULES
-	UserConfig input;
-	input.loadFile("inputconfig.xml");
-	std::string moveLeft = input.getString(std::string(side == LEFT_PLAYER ? "left" : "right") + "_blobby_keyboard_left");
-	for (auto& ch : moveLeft) ch = (char)std::tolower((unsigned char)ch);
-	const bool wasd = moveLeft == "a";
-	mDashScan[0] = wasd ? SDL_SCANCODE_S : SDL_SCANCODE_DOWN;
-	mDashScan[1] = wasd ? SDL_SCANCODE_LSHIFT : SDL_SCANCODE_RSHIFT;
-	if (side == LEFT_PLAYER)
-	{
-		mDashScan[2] = SDL_SCANCODE_SPACE;
-		UserConfig cfg;
-		cfg.loadFile("config.xml");
-		const std::string dk = cfg.getString("dash_key");
-		SDL_Keycode key = dk.empty() ? SDLK_UNKNOWN : SDL_GetKeyFromName(dk.c_str());
-		if (key != SDLK_UNKNOWN)
-		{
-			mDashScan[0] = SDL_GetScancodeFromKey(key);
-			mDashScan[1] = mDashScan[2] = -1;
-		}
-	}
 }
 
 LocalInputSource::~LocalInputSource() = default;
@@ -69,8 +42,10 @@ LocalInputSource::~LocalInputSource() = default;
 PlayerInputAbs LocalInputSource::getNextInput()
 {
 	PlayerInputAbs in = mInputDevice->transferInput( );
-	if (mMatch && MatchSettings::dash() && dashWanted(in))
-		in.setDash(true);
+	mDashPressed = in.isRelative() && in.wantsDash();
+	// the dash only goes out in a local 1 vs 1 with the dash on (never to the classic online server)
+	const bool dash = mMatch && MatchSettings::dash() && dashWanted(in);
+	in.setDash(dash);
 	return in;
 }
 
@@ -79,12 +54,8 @@ bool LocalInputSource::dashWanted(const PlayerInputAbs& in)
 	if (in.isRelative())
 	{
 		mPrevTarget = -1;
-		// keyboard (also a joystick with a keyboard dash key): the dash key with a direction
-		const Uint8* k = SDL_GetKeyboardState(nullptr);
-		for (int sc : mDashScan)
-			if (sc >= 0 && k[sc])
-				return true;
-		return false;
+		// keyboard or joystick: the dash key or button of this player (with a direction)
+		return in.wantsDash();
 	}
 	// mouse / touch: the finger lands far from the blob (a new touch, not a
 	// slide): dash there, like in team games

@@ -120,4 +120,7 @@
 	<string english = "rules:" translation = "Pravidla:" />
 	
 	<string english = "please visit https://blobbyvolley.de for a new version of blobby volley" translation = "Navštivte, prosím, https://blobbyvolley.de kvůli nové verzi Blobby Volley" />
+	<string english = "dash button" translation = "Výpad" />
+	<string english = "dash key" translation = "Výpad" />
+	<string english = "dashing" translation = "výpad" />
 </language>

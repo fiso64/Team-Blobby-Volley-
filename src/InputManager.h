@@ -45,6 +45,7 @@ class BlobbyApp;
 struct _SDL_Joystick;
 typedef struct _SDL_Joystick SDL_Joystick;
 struct JoystickAction;
+class UserConfig;
 
 /// \brief class for managing input
 class InputManager : public ObjectCounter<InputManager>
@@ -54,6 +55,11 @@ class InputManager : public ObjectCounter<InputManager>
 		~InputManager();
 
 		std::unique_ptr<InputDevice> beginGame(PlayerSide side);
+
+		/// the dash key ("keyboard") or joystick action ("joystick") of a side from
+		/// inputconfig.xml; when it is not set there: S with A, D, W movement, else Down
+		/// (left side: the old own dash key from config.xml first), joystick button 4 / 3
+		static std::string dashBinding(const UserConfig& input, PlayerSide side, const std::string& device);
 
 		bool running() const;
 		void setEndBlobby();	// call to trigger the event that ends blobby, i.e. running will return false after this call.

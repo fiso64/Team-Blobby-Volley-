@@ -37,9 +37,10 @@ class KeyboardInputDevice : public InputDevice
 		SDL_Keycode mLeftKey;
 		SDL_Keycode mRightKey;
 		SDL_Keycode mJumpKey;
+		SDL_Keycode mDashKey;
 	public:
 		~KeyboardInputDevice() override = default;
-		KeyboardInputDevice(InputManager* inputMgr, SDL_Keycode leftKey, SDL_Keycode rightKey, SDL_Keycode jumpKey);
+		KeyboardInputDevice(InputManager* inputMgr, SDL_Keycode leftKey, SDL_Keycode rightKey, SDL_Keycode jumpKey, SDL_Keycode dashKey);
 		PlayerInputAbs transferInput() override;
 };
 
@@ -51,25 +52,27 @@ class KeyboardInputDevice : public InputDevice
 //		Creator Function
 // -------------------------------------------------------------------------------------------------
 
-std::unique_ptr<InputDevice> createKeyboardInput(InputManager* inputMgr, SDL_Keycode left, SDL_Keycode right, SDL_Keycode jump)
+std::unique_ptr<InputDevice> createKeyboardInput(InputManager* inputMgr, SDL_Keycode left, SDL_Keycode right, SDL_Keycode jump, SDL_Keycode dash)
 {
-	return std::unique_ptr<InputDevice>{new KeyboardInputDevice(inputMgr, left, right, jump)};
+	return std::unique_ptr<InputDevice>{new KeyboardInputDevice(inputMgr, left, right, jump, dash)};
 }
 
 // -------------------------------------------------------------------------------------------------
 // 		Keyboard Input Device
 // -------------------------------------------------------------------------------------------------
 
-KeyboardInputDevice::KeyboardInputDevice(InputManager* inputMgr, SDL_Keycode leftKey, SDL_Keycode rightKey, SDL_Keycode jumpKey)
-	: InputDevice(inputMgr), mLeftKey(leftKey), mRightKey(rightKey), mJumpKey(jumpKey)
+KeyboardInputDevice::KeyboardInputDevice(InputManager* inputMgr, SDL_Keycode leftKey, SDL_Keycode rightKey, SDL_Keycode jumpKey, SDL_Keycode dashKey)
+	: InputDevice(inputMgr), mLeftKey(leftKey), mRightKey(rightKey), mJumpKey(jumpKey), mDashKey(dashKey)
 {
 }
 
 PlayerInputAbs KeyboardInputDevice::transferInput()
 {
-	return {mInputManager->isKeyPressed(mLeftKey),
+	PlayerInputAbs in{mInputManager->isKeyPressed(mLeftKey),
 		    mInputManager->isKeyPressed(mRightKey),
 		    mInputManager->isKeyPressed(mJumpKey)};
+	in.setDash(mDashKey != SDLK_UNKNOWN && mInputManager->isKeyPressed(mDashKey));
+	return in;
 }
 
 

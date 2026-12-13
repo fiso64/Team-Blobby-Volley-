@@ -92,6 +92,7 @@ private:
 		IA_LEFT,
 		IA_RIGHT,
 		IA_JUMP,
+		IA_DASH,
 		IA_COUNT
 	};
 
