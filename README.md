@@ -92,6 +92,18 @@ containing `nightly`; all build scripts make the nightly package unless `CHANNEL
 
 Each script writes its output to `build/<platform>/`.
 
+### Development build and run (any Linux)
+
+    ./run.sh                 # build and start the game
+    ./run.sh --server        # build and start the team server (foreground, UDP 1234)
+    ./run.sh --test          # build and run team-test
+    ./run.sh --build-only
+
+Needs only g++, cmake, ninja, curl and the SDL2 runtime library: Lua, PhysFS and TinyXML2 are
+built from the pinned sources (`platforms/fetch-deps.sh`, `platforms/dev/CMakeLists.txt`), and
+on Fedora without `boost-devel` the Boost headers are unpacked from its package without root.
+Output in `build/dev/`; the game runs from `build/dev/run/` with a fresh copy of `data/`.
+
 ### Linux (game, server, tests)
 
 Ubuntu or Debian:

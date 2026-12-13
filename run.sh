@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Builds the game for development on Linux and starts it.
+#   ./run.sh [--build-only] [--server | --test] [-- ARGS...]
+#     (no option)   build and start the game
+#     --server      build and start the team server in the foreground (UDP port 1234)
+#     --test        build and run the engine tests (team-test)
+#     --build-only  build blobby, blobby-server and team-test, start nothing
+#   BUILD_TYPE=Debug ./run.sh     a debug build (default: RelWithDebInfo)
+# Needs g++, cmake, ninja, curl and the SDL2 runtime library. The other libraries are downloaded
+# as source by platforms/fetch-deps.sh and built into build/dev. The Boost headers come from the
+# system; on Fedora without boost-devel they are unpacked from its package without root.
+# Release packages are made by platforms/linux/build-linux.sh instead.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")" && pwd)
+B=$ROOT/build/dev
+DEPS=$ROOT/platforms/deps
+WHAT=game; BUILD_ONLY=0
+while [ $# -gt 0 ]; do
+  case $1 in
+    --server) WHAT=server ;;
+    --test) WHAT=test ;;
+    --build-only) BUILD_ONLY=1 ;;
+    --) shift; break ;;
+    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "unknown option: $1 (see --help)"; exit 2 ;;
+  esac
+  shift
+done
+
+for t in g++ cmake ninja curl; do
+  command -v "$t" >/dev/null || { echo "missing: $t"; exit 1; }
+done
+
+# Boost headers
+if [ -z "${BOOST_INCLUDE:-}" ] && [ ! -d /usr/include/boost ]; then
+  BOOST_INCLUDE=$DEPS/boost-rpm/usr/include
+  if [ ! -d "$BOOST_INCLUDE/boost" ]; then
+    command -v dnf >/dev/null && command -v rpm2cpio >/dev/null && command -v cpio >/dev/null || {
+      echo "Boost headers not found: install them (boost-devel or libboost-dev) or set BOOST_INCLUDE"; exit 1; }
+    echo "Boost headers: unpacking the boost-devel package into $DEPS/boost-rpm"
+    mkdir -p "$DEPS/dl/boost-rpm" "$DEPS/boost-rpm"
+    dnf -q download --arch "$(uname -m)" --destdir "$DEPS/dl/boost-rpm" boost-devel
+    (cd "$DEPS/boost-rpm" && rpm2cpio "$DEPS"/dl/boost-rpm/boost-devel-*.rpm | cpio -idm --quiet './usr/include/boost/*')
+  fi
+  export BOOST_INCLUDE
+fi
+[ -d "$DEPS/tinyxml2-9.0.0" ] && [ -e "$DEPS/boost_inc/boost/version.hpp" ] || "$ROOT/platforms/fetch-deps.sh"
+
+[ -f "$B/build.ninja" ] || cmake -S "$ROOT/platforms/dev" -B "$B" -G Ninja \
+  -DCMAKE_BUILD_TYPE="${BUILD_TYPE:-RelWithDebInfo}" -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+cmake --build "$B" --target blobby blobby-server team-test
+
+# the game reads ./data: the repository's data with the keyboard controls, as the nightly channel
+R=$B/run
+rm -rf "$R/data"; mkdir -p "$R"; cp -r "$ROOT/data" "$R/data"; rm -f "$R/data/CMakeLists.txt"
+cp "$ROOT/platforms/desktop/inputconfig.xml" "$R/data/inputconfig.xml"
+echo nightly > "$R/data/channel.txt"
+
+[ "$BUILD_ONLY" = 1 ] && { echo "built $B/blobby/{blobby,blobby-server,team-test}"; exit 0; }
+cd "$R"
+case $WHAT in
+  game) exec "$B/blobby/blobby" "$@" ;;
+  server) exec "$B/blobby/blobby-server" -n "$@" ;;
+  test) exec "$B/blobby/team-test" "$@" ;;
+esac
