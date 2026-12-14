@@ -7,6 +7,10 @@
 namespace team
 {
 
+static const float KOLOSS_SPIKE_BEHIND = 55.f;   // a koloss spike: this far behind the ball,
+static const float KOLOSS_SPIKE_Y = 170.f;       // the ball at this height,
+static const int KOLOSS_SPIKE_JUMP = 18;         // jump this many frames before
+
 float Bot::landing(const State& s, float width, float y, int& steps) const
 {
 	Vector2 p = s.ballPos, v = s.ballVel;
@@ -46,6 +50,10 @@ Input Bot::think(const Match& m, int slot)
 	int steps = 0;
 	const float hitY = 330;
 	float land = s.running ? landing(s, width, hitY, steps) : s.ballPos.x;
+	// a koloss spike: where the ball comes down to the head near the top of a jump
+	const bool kolossSpike = m.settings().power[slot] == POWER_KOLOSS && s.running;
+	int stepsHigh = 0;
+	const float landHigh = kolossSpike ? landing(s, width, KOLOSS_SPIKE_Y, stepsHigh) : land;
 
 	// who of my team goes for it?
 	int mate = -1;
@@ -103,7 +111,9 @@ Input Bot::think(const Match& m, int slot)
 		target = land - dir * behind;
 		// near the net: attack, jump early and hit the ball high and hard
 		attack = over && s.running && toNet < width * 0.18f && mLevel <= 2 && ((mFlightKey >> 3) + slot) % 3 != 0;
-		if (attack)
+		if (attack && kolossSpike)   // a koloss meets the ball high in its jump, from behind it, so it leaves flat (a heavy spike, Power.h)
+			target = landHigh - dir * (KOLOSS_SPIKE_BEHIND + mErr * 0.2f);
+		else if (attack)
 			target = land - dir * (4 + mErr * 0.2f);
 		if (!s.running)
 			target = s.ballPos.x - dir * longShot;
@@ -126,6 +136,8 @@ Input Bot::think(const Match& m, int slot)
 		{
 			if (std::fabs(me.pos.x - target) < 6 && dx < 45 && (mTick % 20) < 2) in.up = true;   // serve: jump at the hanging ball
 		}
+		else if (attack && kolossSpike)
+			in.up = onMySide(s.ballPos.x) && std::fabs(me.pos.x - target) < 30 && (stepsHigh < KOLOSS_SPIKE_JUMP || me.pos.y < GROUND_PLANE_HEIGHT);
 		else if (attack && onMySide(s.ballPos.x) && dx < 60 && steps > 12 && steps < 32)
 			in.up = true;
 		else if (!attack && onMySide(s.ballPos.x) && s.ballVel.y > 0 && dx < 70 && s.ballPos.y > 180 && s.ballPos.y < 360)

@@ -144,6 +144,8 @@ bool Match::hitBall(int i)
 	if (mS.ballValid)
 		speed *= powerHit(b.power, p, mS.running, b.pos.y < GROUND_PLANE_HEIGHT);
 	mS.ballVel = dashHitDirection(b.dash, (-Vector2(mS.ballPos, c)).normalise()).scale(speed);
+	powerHeavy(b.power, p, mS.ballValid && mS.running, b.pos.y < GROUND_PLANE_HEIGHT, mS.ballVel,
+		b.side == SIDE_LEFT ? 1.f : -1.f, std::fabs(b.pos.x - mSet.width / 2), mSet.width / 2);
 	// a heavy ball from an opposing koloss: the receive keeps part of its speed;
 	// a teammate's touch only takes the weight off
 	for (int j = 0; j < mS.slots; ++j)

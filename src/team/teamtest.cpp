@@ -590,6 +590,21 @@ static void powerChecks()
 			CHECK(!m.state().blob[0].power.heavy && m.state().blob[1].power.fx != FX_HEAVY && m.state().ballVel.y < 0,
 				"koloss: a heavy ball touched by a teammate is a normal ball");
 		}
+		// which koloss hits are heavy: a left blob, half court 400, net at x 400
+		{
+			auto heavyFor = [](bool air, Vector2 out, float netDist) {
+				PowerState s; s.heavy = true;
+				powerHeavy(s, POWER_KOLOSS, true, air, out, 1.f, netDist, 400);
+				return s.heavy;
+			};
+			CHECK(heavyFor(true, Vector2(12, 5), 80), "koloss: a spike down from the front zone is heavy");
+			CHECK(heavyFor(true, Vector2(12, -5), 80), "koloss: a flat spike from the front zone is heavy");
+			CHECK(!heavyFor(true, Vector2(6, -12), 80), "koloss: a high ball from the front zone is not heavy");
+			CHECK(heavyFor(true, Vector2(13, -2), 300), "koloss: a flat drive from the back is heavy");
+			CHECK(!heavyFor(true, Vector2(9, -9), 300), "koloss: a lob from the back is not heavy");
+			CHECK(!heavyFor(false, Vector2(12, 5), 80), "koloss: a hit from the ground is not heavy");
+			CHECK(!heavyFor(true, Vector2(-12, 5), 80), "koloss: a ball back to its own side is not heavy");
+		}
 	}
 	{
 		// the stomp: jump, dive at the top; a low ball next to the koloss bounces up, once per rally
@@ -662,7 +677,7 @@ static void powerChecks()
 			}
 			std::printf("koloss bot in 2 minutes: %d heavy balls received by the other side, %d stomps, score %d:%d\n",
 				heavy, stomps, km.state().score[0], km.state().score[1]);
-			CHECK(heavy > 3, "koloss: its hits come over heavy");
+			CHECK(heavy > 2, "koloss: its spikes come over heavy");
 		}
 		for (int f = 0; f < 75 * 120; ++f)
 		{
