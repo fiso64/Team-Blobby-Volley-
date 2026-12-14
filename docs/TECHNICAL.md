@@ -77,11 +77,32 @@ the two blobs of a team. Teammates bump into each other; walking towards each ot
 ## Game rules: court length and touches (nightly, build 12)
 Options, GAME RULES (and, since build 21, before each local match: START opens `RulesState(true)` with a 1 vs 1 preview): court length 600-1400 (standard 800, the view zooms out) and touches per side 1-10 or no
 limit (slider rightmost, or type INF). Both with a live preview. Used for local games and new team rooms.
-Long courts get a continuous background, not a mirrored one: `widebg.py` builds a 1400 x 1050 version of each
-beach picture (new sky with clouds, sea and sand made from the original's textures, the original blended into
-the middle, new palms drawn by the script and new boards and flags at the sides, nothing copied or mirrored;
-stadium court lines drawn by the game for the court in
-use) and the game cuts out the part for the court length. The generated pictures are in `data/backgrounds/*-wide.bmp`; `tools/widebg.py data/backgrounds data/backgrounds` makes them again (needs numpy and Pillow).
+Long courts get a continuous background: `tools/widebg.py` builds a 1400 x 1050 version of each beach picture and
+the game cuts out the part for the court length (`RenderManagerSDL::drawCourt`; a standard 800 court draws the
+original picture itself, so it looks exactly like the classic game, with or without dash). The original sits
+unchanged at the bottom middle of the wide picture (the stadium's without its painted court lines: the game draws the
+lines of the court in use), so a court just over 800 looks the same in the middle. Around it: sky, sea, sand and
+crowd from patches of the original's own textures; at its edges a short mirrored strip of the original (only where
+the edge is plain sky, sea or sand, never across palms, trunks, rocks or people) and a smooth colour correction fade
+into them. Palm beach: the bay closes on the left with the cliff carried on as a headland (same land as the beach:
+the shore rises to its foot), palms drawn whole in the original's style (`draw_palm`: a dark ringed trunk lit from the
+left, arching fronds with thin leaflets in a V, pure greens; cutting palms out of the original's group always left
+them cut where they overlap), one big one in front of the left seam whose dense crown sits on the original's palm
+that runs off its left edge, the leaning trunk continued from its own pixels, a sailboat, gulls, a hazy island
+(behind the palms). Stadium: the crowd from hard-joined, randomly
+mirrored patches (soft joins gave double exposures, mirrored strips symmetric figures), new boards and flags
+continuing the rows, floodlight masts. High above - only long courts show that much - the sky darkens steadily from
+the original's top colour into the black of space (brightness falling off exponentially, red and green faster than
+blue, no colour steps), stars only where it is nearly black. The seams were checked by measuring the colour step
+across them per band of rows against the steps between neighbouring columns nearby (only palms, trunks and boards
+crossing the edge still step).
+The originals are 256-colour pictures with dithering, and that grain is part of their look: smooth new parts beside
+them showed exactly where the original ends. `same_grain` brings the whole wide picture down to the original's own
+palette with Floyd-Steinberg dithering wherever that palette can show the colours (the scene and the day sky); the
+night sky, which the palette cannot show without bands, stays full colour with a grain of the same strength, the
+change spread over many rows. Only the original's untouched pixels are left out (a palm laid over its edge gets the
+grain on both sides). New boards, flags and floodlights go through a lower resolution and get grain, like
+the original's photographed ones; enlarged palms are sharpened like the original's. Needs numpy, Pillow and scipy; `tools/widebg.py data/backgrounds data/backgrounds` makes them again.
 Classic online 1 vs 1 always uses the standard court and 3 touches (old clients and servers), and replays are
 only saved for standard rules.
 

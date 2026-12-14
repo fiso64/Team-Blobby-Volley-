@@ -838,7 +838,8 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 	SDL_SetRenderTarget(mRenderer, mWorld);
 
 	// background: sky strip on top, the picture in the middle, mirrored copies at the sides
-	SDL_Texture* wide = wideBackground();
+	// the standard court shows the original picture itself, exactly as the classic game does
+	SDL_Texture* wide = W > 800 ? wideBackground() : nullptr;
 	if (wide)
 	{
 		// the wide picture has the original at its bottom middle: cut out the part for this court
