@@ -204,7 +204,10 @@ a rally runs; `TEAMTEST_POINTS` sets the points to win, `TEAMTEST_DELAY` the inp
 Blob characters (team protocol 12): `src/team/Power.h`, shared by the team engine (`team::Match`) and the classic
 engine (`PhysicWorld`, local nightly games). SPRINGER (`powerJump` 1.072, speed 0.9, air jump `AIR_JUMP` 0.7 of a
 jump on a new power-key press in the air), KOLOSS (`powerSize` 1.25, both collision spheres scaled with the feet on
-the ground, jump 0.97, speed 0.85, net clamp by its radius), BLITZ (a press arms it for `SMASH_WINDOW` 16 frames; a
+the ground, speed 0.9, net clamp by its radius; since protocol 13 its hits are `HEAVY_HIT` 1.1 times as fast and set
+`PowerState::heavy`: the next touch by another blob is `heavyReceive`, 0.85 of its normal hit plus `HEAVY_CARRY` 0.55
+of the incoming ball speed; the power key in the air is the stomp, `STOMP_SPEED` down, and its landing (`FX_STOMP`)
+lifts a ball within `STOMP_REACH` and `STOMP_LOW` on its side to `STOMP_LIFT`, once per rally, `powerStomp`), BLITZ (a press arms it for `SMASH_WINDOW` 16 frames; a
 hit while armed is 1.35 times as fast; a missed window fizzles; recharged while no rally runs). Speed and jump
 changes apply only while a rally runs, so the Lua bots line up for the serve as before. `PowerState` (3 bytes in
 the team state; in `PhysicState` for the classic engine) carries the visual event (`fx`, `fxAge`) for the effects

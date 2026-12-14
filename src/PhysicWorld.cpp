@@ -146,6 +146,9 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input, bool rally)
 	// the blob character's power (team/Power.h, as in team games): air jump, arming the smash
 	const int power = MatchSettings::power(player);
 	team::powerStep(mPower[player], power, input.up, input.power, blobHitGround(player), rally, mBlobVelocity[player]);
+	// KOLOSS: a landing stomp bounces a low ball near it up
+	team::powerStomp(mPower[player], power, mBlobPosition[player], mBallPosition, mBallVelocity,
+		(mBallPosition.x < MatchSettings::net()) == (player == LEFT_PLAYER), rally);
 
 	if (input.up)
 	{
@@ -245,13 +248,18 @@ bool PhysicWorld::handleBlobbyBallCollision(PlayerSide player)
 	float intensity = std::min(1.f, Vector2(mBallVelocity, mBlobVelocity[player]).length() / 25.f);
 
 	// set ball velocity
+	const Vector2 incoming = mBallVelocity;   // for a heavy ball (KOLOSS)
 	mBallVelocity = -Vector2( mBallPosition, collision_center);
 	// a dash hit (team/Dash.h, as in team games): towards the dash direction, faster with the setting
 	mBallVelocity = team::dashHitDirection(mDash[player], mBallVelocity.normalise());
 	const bool boost = MatchSettings::dashBoost() && team::dashHit(mDash[player]);
-	// BLITZ: an armed smash
+	// BLITZ: an armed smash, KOLOSS: a heavy hit
 	const float smash = team::powerHit(mPower[player], power, mRally);
 	mBallVelocity = mBallVelocity.scale(BALL_COLLISION_VELOCITY * (boost ? team::DASH_HIT_BOOST : 1.f) * smash);
+	// a heavy ball from the other side's koloss: the receive keeps part of its speed
+	team::PowerState& other = mPower[player == LEFT_PLAYER ? RIGHT_PLAYER : LEFT_PLAYER];
+	if (mRally && other.heavy)
+		mBallVelocity = team::heavyReceive(other, mPower[player], mBallVelocity, incoming);
 	mBallPosition += mBallVelocity;
 
 	mCallback( MatchEvent{MatchEvent::BALL_HIT_BLOB, player, intensity} );

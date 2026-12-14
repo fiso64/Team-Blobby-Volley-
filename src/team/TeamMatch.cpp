@@ -79,6 +79,9 @@ void Match::handleBlob(int i, const Input& in)
 	float g = GRAVITATION;
 	// the character's power (Power.h): the air jump, arming the smash
 	powerStep(b.power, p, in.up, in.power, ground, mS.running, b.vel);
+	// KOLOSS: a landing stomp bounces a low ball near it up
+	powerStomp(b.power, p, b.pos, mS.ballPos, mS.ballVel,
+		(mS.ballPos.x < mSet.width / 2) == (b.side == SIDE_LEFT), mS.running && mS.ballValid);
 	if (in.up)
 	{
 		if (ground)
@@ -136,10 +139,16 @@ bool Match::hitBall(int i)
 	float intensity = std::min(1.f, Vector2(mS.ballVel, b.vel).length() / 25.f);
 	// a dash hit (Dash.h): towards the dash direction, and faster with the room flag
 	float speed = BALL_COLLISION_VELOCITY * (mSet.dashBoost && dashHit(b.dash) ? DASH_HIT_BOOST : 1.f);
-	// BLITZ: an armed smash (only for a valid ball in play)
+	// BLITZ: an armed smash, KOLOSS: a heavy hit (only for a valid ball in play)
+	const Vector2 incoming = mS.ballVel;
 	if (mS.ballValid)
 		speed *= powerHit(b.power, p, mS.running);
 	mS.ballVel = dashHitDirection(b.dash, (-Vector2(mS.ballPos, c)).normalise()).scale(speed);
+	// a heavy ball from a koloss (another blob): the receive keeps part of its speed
+	if (mS.ballValid && mS.running)
+		for (int j = 0; j < mS.slots; ++j)
+			if (j != i && mS.blob[j].power.heavy)
+				mS.ballVel = heavyReceive(mS.blob[j].power, b.power, mS.ballVel, incoming);
 	mS.ballPos += mS.ballVel;
 	if (mS.ballValid)
 		onHit(i, intensity);

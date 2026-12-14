@@ -488,7 +488,7 @@ static void powerChecks()
 	CHECK(spring > normal * 1.12f && spring < normal * 1.18f, "springer jumps about 15 % higher");
 	CHECK(peak(POWER_SPRINGER, 26) > spring + 70 && peak(POWER_SPRINGER, 26) < spring + 160, "springer: the power key in the air jumps once more");
 	CHECK(peak(POWER_NONE, 20) <= normal + 0.5f, "normal blob: no air jump");
-	CHECK(giant < normal && giant > normal * 0.9f, "koloss jumps a bit less");
+	CHECK(std::fabs(giant - normal) < 1.f, "koloss jumps as high as a normal blob");
 
 	// running speed
 	auto run = [](int power) {
@@ -499,7 +499,7 @@ static void powerChecks()
 		for (int f = 0; f < 10; ++f) { Input in[4]; in[0].right = true; m.step(in); }
 		return m.state().blob[0].pos.x - x0;
 	};
-	CHECK(run(POWER_SPRINGER) < run(POWER_NONE) && run(POWER_KOLOSS) < run(POWER_SPRINGER), "springer and koloss run slower");
+	CHECK(run(POWER_SPRINGER) < run(POWER_NONE) && run(POWER_KOLOSS) < run(POWER_NONE), "springer and koloss run slower");
 
 	// koloss: bigger, the feet stay on the ground, kept off the net by its size
 	CHECK(std::fabs(lowerSphere(Vector2(0, GROUND_PLANE_HEIGHT), POWER_KOLOSS).y + lowerRadius(POWER_KOLOSS)
@@ -539,6 +539,75 @@ static void powerChecks()
 	CHECK(plain > 0 && smash > plain * 1.3f, "blitz: power key just before the hit smashes the ball");
 	CHECK(hitSpeed(POWER_NONE, 2, true) < plain * 1.05f, "normal blob: the power key does nothing");
 	CHECK(hitSpeed(POWER_BLITZ, 2, false) < plain * 1.05f, "blitz: no smash on the serve");
+	// koloss: heavy hits
+	const float heavyHit = hitSpeed(POWER_KOLOSS, -1, true);
+	CHECK(heavyHit > plain * 1.07f && heavyHit < plain * 1.13f, "koloss hits 10 % faster");
+	{
+		// a spike from above and the net side lands on the head of the right blob
+		auto receive = [](bool heavy) {
+			Settings set; set.power[0] = POWER_KOLOSS;
+			Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+			State st = m.state();
+			st.running = true;
+			st.blob[0].power.heavy = heavy;
+			st.ballPos = Vector2(st.blob[1].pos.x - 20, st.blob[1].pos.y - 170);
+			st.ballVel = Vector2(4, 11);
+			m.setState(st);
+			for (int f = 0; f < 40; ++f)
+			{
+				Input in[4];
+				m.step(in);
+				if (m.state().ballVel.y < 0)
+					return std::make_pair(m.state().ballVel, m.state());
+			}
+			return std::make_pair(Vector2(0, 0), m.state());
+		};
+		const auto plainRecv = receive(false), heavyRecv = receive(true);
+		std::printf("receive of a spike: normal ball (%.1f, %.1f), heavy ball (%.1f, %.1f)\n", plainRecv.first.x, plainRecv.first.y,
+			heavyRecv.first.x, heavyRecv.first.y);
+		CHECK(heavyRecv.first.y > plainRecv.first.y + 4 && heavyRecv.first.x > plainRecv.first.x + 1,
+			"koloss: a heavy ball received goes out lower and is pushed on");
+		CHECK(!heavyRecv.second.blob[0].power.heavy && heavyRecv.second.blob[1].power.fx == FX_HEAVY,
+			"koloss: the receive takes the weight off the ball");
+	}
+	{
+		// the stomp: jump, dive at the top; a low ball next to the koloss bounces up, once per rally
+		auto stomp = [](bool press, bool second) {
+			Settings set; set.power[0] = POWER_KOLOSS;
+			Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+			State st = m.state();
+			st.running = true;
+			if (second) st.blob[0].power.charged = false;
+			st.ballPos = Vector2(st.blob[0].pos.x + 120, 330);
+			st.ballVel = Vector2(0, 3);
+			m.setState(st);
+			int landed = -1;
+			for (int f = 0; f < 60; ++f)
+			{
+				Input in[4];
+				in[0].up = f == 0;
+				in[0].power = press && f == 8;
+				State keep = m.state();
+				keep.ballPos = Vector2(keep.blob[0].pos.x + 120, 380);   // hold the ball low until the landing
+				if (landed < 0) { keep.ballVel = Vector2(0, 3); m.setState(keep); }
+				m.step(in);
+				if (landed < 0 && (m.state().blob[0].power.fx == FX_STOMP || m.state().blob[0].power.fx == FX_LAND)
+					&& m.state().blob[0].power.fxAge == 0)
+					return m.state().ballVel.y;
+			}
+			return 99.f;
+		};
+		const float lifted = stomp(true, false), plainLand = stomp(false, false), again = stomp(true, true);
+		std::printf("stomp: ball speed up after the landing %.1f (plain landing %.1f, second stomp %.1f)\n", lifted, plainLand, again);
+		CHECK(lifted <= STOMP_LIFT + 0.5f, "koloss: a stomp lifts a low ball next to it");
+		CHECK(plainLand > 0 && again > 0, "koloss: no lift from a plain landing or a second stomp in the rally");
+	}
+	{
+		PowerState a, b;
+		a.heavy = true; a.stomping = true; a.armed = 16; a.charged = false;
+		uint8_t buf[3]; a.pack(buf); b.unpack(buf);
+		CHECK(b.heavy && b.stomping && b.armed == 16 && !b.charged, "koloss: heavy and stomp go through the network");
+	}
 	{
 		Settings set; set.power[0] = POWER_BLITZ;
 		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
@@ -556,6 +625,24 @@ static void powerChecks()
 		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
 		Bot bots[2] = {Bot(1), Bot(1)};
 		int air = 0, smash = 0;
+		{
+			// a koloss bot against a normal one: heavy receives happen, and it stomps
+			Settings ks; ks.power[0] = POWER_KOLOSS; ks.scoreToWin = 99;
+			Match km({SIDE_LEFT, SIDE_RIGHT}, ks);
+			Bot kb[2] = {Bot(1), Bot(1)};
+			int heavy = 0, stomps = 0;
+			for (int f = 0; f < 75 * 120; ++f)
+			{
+				Input in[4];
+				for (int i = 0; i < 2; ++i) in[i] = kb[i].think(km, i);
+				km.step(in);
+				heavy += km.state().blob[1].power.fx == FX_HEAVY && km.state().blob[1].power.fxAge == 0;
+				stomps += km.state().blob[0].power.fx == FX_STOMP && km.state().blob[0].power.fxAge == 0;
+			}
+			std::printf("koloss bot in 2 minutes: %d heavy balls received by the other side, %d stomps, score %d:%d\n",
+				heavy, stomps, km.state().score[0], km.state().score[1]);
+			CHECK(heavy > 3, "koloss: its hits come over heavy");
+		}
 		for (int f = 0; f < 75 * 120; ++f)
 		{
 			Input in[4];

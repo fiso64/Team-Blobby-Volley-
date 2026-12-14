@@ -1123,7 +1123,9 @@ void TeamOnlineState::game()
 	bool pauseHit = !mQuitAsked && im.click() && p.x > 344 && p.x < 456 && p.y > 40 && p.y < 110;
 	if (pauseHit)
 		im.swallowClick();
-	if (pauseHit || (im.exit() && !chatWasOpen))
+	// the Escape that opens the box must not also press its NO (buttons labelled NO take Escape as a click)
+	const bool toggled = pauseHit || (im.exit() && !chatWasOpen);
+	if (toggled)
 		mQuitAsked = !mQuitAsked;
 	if (mQuitAsked)
 	{
@@ -1138,7 +1140,7 @@ void TeamOnlineState::game()
 			mQuitAsked = false;
 			mLastScore[0] = mLastScore[1] = 0;
 		}
-		if (imgui.doButton(GEN_ID, Vector2(500, 320), TextManager::LBL_NO, TF_ALIGN_CENTER))
+		if (imgui.doButton(GEN_ID, Vector2(500, 320), TextManager::LBL_NO, TF_ALIGN_CENTER) && !toggled)
 			mQuitAsked = false;
 	}
 }

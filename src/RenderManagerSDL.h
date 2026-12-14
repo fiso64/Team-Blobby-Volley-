@@ -144,6 +144,7 @@ class RenderManagerSDL : public RenderManager
 			std::vector<Afterimage> after;
 			std::vector<Crack> cracks;
 			std::vector<Vector2> ballTrail;
+			std::vector<Vector2> heavyTrail;   // a heavy ball (KOLOSS): its dark trail
 			Vector2 prevBall, ballVel;
 			int trailFrames = 0;     // frames the smash trail is still drawn
 			float trauma = 0;        // screen shake, 0..1, shakes with its square

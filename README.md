@@ -39,7 +39,10 @@ This fork is not made by them and is not supported by them.
 - Blob characters: before each local match (START) and in the online lobby and rooms (YOUR BLOB)
   each player picks a blob, shown in a live demo. NORMAL: no power. SPRINGER: jumps 15 % higher
   and once more in the air with the power key, runs 10 % slower. KOLOSS: a quarter bigger (blocks
-  and reaches more), jumps a little lower, runs 15 % slower. BLITZ: the power key just before a hit
+  and reaches more), runs 10 % slower; its hits are 10 % faster and make the ball heavy: the next
+  player to touch it keeps part of its speed, so a spike received from above goes out low and a
+  drive pushes the receive on. The power key in the air stomps: it dives down, and its landing
+  bounces a low ball next to it back up (once per rally). BLITZ: the power key just before a hit
   sends the ball 1.35 times as fast; one try per ball, recharged at the serve. The speed and jump
   changes only apply during a rally. CPU players use the powers too. Each power has its own effects.
   Not in the classic 1 vs 1 lobby.

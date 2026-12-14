@@ -977,6 +977,31 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 		++n;
 	}
 
+	// a heavy ball (KOLOSS hit): a dark aura, a dark trail, smoke behind it
+	bool heavyBall = false;
+	for (int i = 0; i < v.blobs && i < 4; ++i)
+		heavyBall = heavyBall || v.blobPowerState[i].heavy;
+	if (heavyBall)
+	{
+		fx.heavyTrail.push_back(v.ball);
+		if (fx.heavyTrail.size() > 12) fx.heavyTrail.erase(fx.heavyTrail.begin());
+		drawRibbon(fx.heavyTrail, oy, 70, Color(35, 20, 30), 0.85f, false);
+		drawRibbon(fx.heavyTrail, oy, 26, Color(255, 110, 30), 0.7f, true);
+		drawGlow(at(v.ball), 170, Color(25, 10, 20), 0.8f, false);
+		drawGlow(at(v.ball), 100, Color(255, 90, 20), 0.35f, true);
+		if (fx.tick % 2 == 0)
+		{
+			Particle q; q.kind = P_SMOKE;
+			q.pos = v.ball + Vector2(rnd(-10, 10), rnd(-10, 10));
+			q.vel = fx.ballVel * -0.15f + Vector2(rnd(-0.5f, 0.5f), rnd(-1.f, -0.2f));
+			q.maxLife = rnd(18, 28); q.size = rnd(26, 38); q.grow = 0.9f;
+			q.col = Color(70, 50, 60); q.col2 = Color(160, 150, 150);
+			fx.parts.push_back(q);
+		}
+	}
+	else
+		fx.heavyTrail.clear();
+
 	SDL_Rect ball = ballRect(at(v.ball));
 	SDL_Texture* ballTex = mBall[int(v.ballRot / M_PI / 2 * 16) % 16];
 	if (fx.trailFrames > 0)
@@ -985,7 +1010,10 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 		drawGlow(at(v.ball), 150, Color(255, 120, 0), 0.6f * fade, false);
 		drawGlow(at(v.ball), 110, Color(255, 220, 120), 0.9f * fade, true);
 	}
+	if (heavyBall)
+		SDL_SetTextureColorMod(ballTex, 150, 115, 100);   // heavy: a ball like stone
 	SDL_RenderCopy(mRenderer, ballTex, nullptr, &ball);
+	SDL_SetTextureColorMod(ballTex, 255, 255, 255);
 	if (fx.trailFrames > 0)
 		drawBlobCopy(ballTex, ball, Color(255, 150, 40), 0.7f * std::min(1.f, fx.trailFrames / 25.f));
 
@@ -1005,11 +1033,25 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 			if (v.blobVel[i].y < -7) { sx = 0.88f; sy = 1.16f; }
 			if (ps.fx == team::FX_AIRJUMP && ps.fxAge < 5) { sx = 1.18f; sy = 0.86f; }
 		}
-		if (p == team::POWER_KOLOSS && ps.fx == team::FX_LAND && ps.fxAge < 6)
+		if (p == team::POWER_KOLOSS && (ps.fx == team::FX_LAND || ps.fx == team::FX_STOMP) && ps.fxAge < 6)
 		{
-			// the koloss lands: squashed flat for a moment
-			const float s = (6 - ps.fxAge) / 6.f;
-			sx = k * (1 + 0.16f * s); sy = k * (1 - 0.14f * s);
+			// the koloss lands: squashed flat for a moment, more by a stomp
+			const float s = (6 - ps.fxAge) / 6.f * (ps.fx == team::FX_STOMP ? 1.f : 0.5f);
+			sx = k * (1 + 0.2f * s); sy = k * (1 - 0.18f * s);
+		}
+		if (p == team::POWER_KOLOSS && ps.stomping)
+		{
+			// diving down: stretched, speed lines above it
+			sx = k * 0.88f; sy = k * 1.14f;
+			for (int n = 0; n < 7; ++n)
+			{
+				const float ox = (n - 3.f) * 13 * k;
+				const float len = 120 + 50 * std::sin(fx.tick * 0.9f + n * 1.7f);
+				const float top = pos.y - 20 * k - std::abs(n - 3.f) * 10;
+				drawStreak(Vector2(pos.x + ox, top), Vector2(0, 1), len, 9, Color(255, 245, 220), 0.85f, true);
+			}
+			drawGlow(Vector2(pos.x, pos.y - 10), 150 * k, Color(255, 200, 140), 0.35f, true);
+			drawGlow(Vector2(pos.x, pos.y + 40), 140, Color(60, 30, 10), 0.35f, false);
 		}
 		SDL_Texture* tex = blobTexture(i, int(v.blobAnim[i]) % 5, v.blobColor[i], false);
 		const SDL_Rect b = powerBlobRect(pos, sx, sy);
@@ -1607,9 +1649,56 @@ void RenderManagerSDL::spawnPowerFx(FxChannel& fx, const CourtView& v)
 			}
 			case team::FX_LAND:
 			{
-				// the koloss lands: the ground cracks, sand flies, a shock wave runs along the ground
-				if (v.blobVel[i].y < -1)   // only a real landing, not a jump starting again at once
-					break;
+				// a plain koloss landing: a puff of sand, nothing shakes
+				for (int n = 0; n < 8; ++n)
+				{
+					Particle q; q.kind = P_SMOKE;
+					const float dir = n % 2 ? 1.f : -1.f;
+					q.pos = feet + Vector2(dir * rnd(10, 35), rnd(-6, 2));
+					q.vel = Vector2(dir * rnd(1.f, 3.f), rnd(-1.f, 0.f));
+					q.maxLife = rnd(16, 24); q.size = rnd(18, 28); q.grow = 0.8f; q.drag = 0.92f;
+					q.col = Color(200, 165, 115); q.col2 = Color(230, 215, 180);
+					fx.parts.push_back(q);
+				}
+				break;
+			}
+			case team::FX_HEAVY:
+			{
+				// a heavy ball received: it slams into the blob, rock and dust burst off the ball
+				Vector2 dir = v.ball - pos;
+				const float dl = dir.length();
+				dir = dl > 0.01f ? dir / dl : Vector2(0, -1);
+				fx.trauma = std::max(fx.trauma, 0.35f);
+				fx.kick = fx.kick - dir * 6.f;
+				for (int n = 0; n < 14; ++n)
+				{
+					Particle q; q.kind = P_CHUNK;
+					const float a = rnd(0, 6.283f), sp = rnd(3, 8);
+					q.pos = v.ball;
+					q.vel = Vector2(std::cos(a) * sp, std::sin(a) * sp - 2);
+					q.maxLife = rnd(22, 36); q.size = rnd(4, 8); q.gravity = 0.45f; q.drag = 0.97f;
+					q.floor = GROUND_PLANE_HEIGHT_MAX - 2;
+					q.col = n % 2 ? Color(90, 70, 60) : Color(140, 110, 80); q.col2 = q.col;
+					fx.parts.push_back(q);
+				}
+				for (int n = 0; n < 10; ++n)
+				{
+					Particle q; q.kind = P_SMOKE;
+					q.pos = v.ball + Vector2(rnd(-15, 15), rnd(-15, 15));
+					q.vel = Vector2(rnd(-2.5f, 2.5f), rnd(-2.5f, 1.f));
+					q.maxLife = rnd(20, 30); q.size = rnd(30, 46); q.grow = 1.2f;
+					q.col = Color(80, 60, 70); q.col2 = Color(150, 140, 140);
+					fx.parts.push_back(q);
+				}
+				Ring r; r.pos = v.ball; r.maxAge = 18; r.radius = 120; r.width = 22; r.col = Color(70, 40, 60);
+				fx.rings.push_back(r);
+				Ring r2 = r; r2.maxAge = 12; r2.radius = 80; r2.width = 12; r2.col = Color(255, 190, 120); r2.additive = true;
+				fx.rings.push_back(r2);
+				break;
+			}
+			case team::FX_STOMP:
+			{
+				// the stomp lands: the ground cracks, sand flies, a shock wave runs along the ground
 				fx.trauma = std::max(fx.trauma, 0.55f);
 				fx.kick = fx.kick + Vector2(0, 9);
 				fx.punch = std::max(fx.punch, 0.015f);
