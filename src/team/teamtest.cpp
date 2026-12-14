@@ -476,10 +476,41 @@ static int network(const char* host, int port, Mode mode, int seconds, bool leav
 	float lastDisp = -1, lastPred = -1; double dispMove = 0, predMove = 0; int idleFrames = 0, flips = 0, lastDir = 0;
 	std::vector<std::unique_ptr<team::Client>> cl;
 	std::vector<Bot> brains;
+	// TEAMTEST_HOLD=n: every player keeps an input at least n frames (people do not change keys every frame);
+	// TEAMTEST_DELAY=d: every player's client uses an input delay of d frames
+	const int hold = std::getenv("TEAMTEST_HOLD") ? std::atoi(std::getenv("TEAMTEST_HOLD")) : 1;
+	const int inputDelay = std::getenv("TEAMTEST_DELAY") ? std::atoi(std::getenv("TEAMTEST_DELAY")) : 0;
+	std::vector<Input> held(4);
+	std::vector<int> heldFor(4, 0);
+	// what client 0 draws for each frame, and the server's truth for it
+	struct Pos { Vector2 blob[4]; Vector2 ball; bool valid = false; bool running = false; };
+	std::map<unsigned, Pos> drawn, truth;
+	// TEAMTEST_SMOOTH="blob,ball;blob,ball;...": other smoothing values, redone on the same corrections as the
+	// client's own (BLOBBY_NET_SMOOTH or the built-in), so every variant sees the same match
+	struct Variant { float blob, ball; Vector2 off[5]; std::map<unsigned, Pos> drawn; };
+	std::vector<Variant> variants;
+	float baseBlob = 0.85f, baseBall = 0.80f;
+	if (const char* e = std::getenv("BLOBBY_NET_SMOOTH")) std::sscanf(e, "%f,%f", &baseBlob, &baseBall);
+	if (const char* e = std::getenv("TEAMTEST_SMOOTH"))
+	{
+		std::string list = e;
+		for (size_t p0 = 0; p0 < list.size();)
+		{
+			size_t p1 = list.find(';', p0);
+			std::string one = list.substr(p0, p1 == std::string::npos ? std::string::npos : p1 - p0);
+			Variant v{};
+			if (std::sscanf(one.c_str(), "%f,%f", &v.blob, &v.ball) == 2) variants.push_back(v);
+			if (p1 == std::string::npos) break;
+			p0 = p1 + 1;
+		}
+	}
+	Vector2 lastOff[5];
+	unsigned lastPredFrame = 0, lastConfFrame = 0;
 	for (int i = 0; i < humans; ++i)
 	{
 		cl.emplace_back(new team::Client());
 		cl.back()->connect(host, port, "bot" + std::to_string(i), 0x3060ff);
+		cl.back()->setInputDelay(inputDelay);
 		brains.emplace_back(1);
 	}
 	// a spectator: watches the running room, writes one message, must see the states
@@ -489,7 +520,7 @@ static int network(const char* host, int port, Mode mode, int seconds, bool leav
 	Settings set;
 	set.width = 1000;
 	set.maxTouches = 1;   // short rallies, so the test ends; the netcode is what is tested here
-	set.scoreToWin = 3;
+	set.scoreToWin = std::getenv("TEAMTEST_POINTS") ? std::atoi(std::getenv("TEAMTEST_POINTS")) : 3;   // longer matches measure better
 	auto t0 = std::chrono::steady_clock::now();
 	auto next = t0;
 	int phase = 0, tick = 0, leftAt = -1;
@@ -513,7 +544,11 @@ static int network(const char* host, int port, Mode mode, int seconds, bool leav
 					else if (touchX < x - BLOBBY_SPEED) in.left = true;
 				}
 				else
-					in = brains[i].think(*c.predictedMatch(), c.mySeat());
+				{
+					Input want = brains[i].think(*c.predictedMatch(), c.mySeat());
+					if (++heldFor[i] >= hold) { held[i] = want; heldFor[i] = 0; }
+					in = held[i];
+				}
 			}
 			auto u0 = std::chrono::steady_clock::now();
 			c.update(in);
@@ -570,6 +605,46 @@ static int network(const char* host, int port, Mode mode, int seconds, bool leav
 				lastDisp = d; lastPred = p;
 			}
 			ownSum += a.ownCorrection(); otherSum += a.lastCorrection(); corrN++;
+			{
+				// the picture of this tick, and the newest server state
+				Pos d; State ds = a.display();
+				for (int s2 = 0; s2 < ds.slots; ++s2) d.blob[s2] = ds.blob[s2].pos;
+				d.ball = ds.ballPos; d.valid = true;
+				drawn[a.predictedFrame()] = d;
+				// the variants: the correction of this tick from the client's own offsets, then smoothed their way
+				// (the client only smooths when it advanced: a new frame or a new server state)
+				const State& ps = a.predicted();
+				const bool advanced = a.predictedFrame() != lastPredFrame || a.confirmed().frame != lastConfFrame;
+				lastPredFrame = a.predictedFrame(); lastConfFrame = a.confirmed().frame;
+				Vector2 off[5];
+				for (int s2 = 0; s2 < ds.slots; ++s2) off[s2] = ds.blob[s2].pos - ps.blob[s2].pos;
+				off[4] = ds.ballPos - ps.ballPos;
+				for (auto& v : variants)
+				{
+					Pos vd;
+					for (int k = 0; k < 5; ++k)
+					{
+						if (k >= ds.slots && k < 4) continue;
+						const float base = k == 4 ? baseBall : baseBlob, mine = k == 4 ? v.ball : v.blob;
+						if (advanced)
+						{
+							// off = (last + corr) * base  =>  corr = off / base - last
+							const Vector2 corr = off[k].scale(1.f / base) - lastOff[k];
+							v.off[k] = (v.off[k] + corr).scale(mine);
+							if (v.off[k].length() > 150.f) v.off[k] = Vector2();
+						}
+						if (k < 4) vd.blob[k] = ps.blob[k].pos + v.off[k];
+						else vd.ball = ps.ballPos + v.off[k];
+					}
+					vd.valid = true;
+					v.drawn[a.predictedFrame()] = vd;
+				}
+				for (int k = 0; k < 5; ++k) lastOff[k] = off[k];
+				Pos t; const State& cs = a.confirmed();
+				for (int s2 = 0; s2 < cs.slots; ++s2) t.blob[s2] = cs.blob[s2].pos;
+				t.ball = cs.ballPos; t.valid = true; t.running = cs.running && cs.ballValid;
+				truth[cs.frame] = t;
+			}
 			ownMax = std::max(ownMax, a.ownCorrection());
 			if (leaveHalfway && leftAt < 0 && a.confirmed().frame > 75 * 5 && cl.size() > 1)
 			{
@@ -594,6 +669,46 @@ static int network(const char* host, int port, Mode mode, int seconds, bool leav
 		std::this_thread::sleep_for(std::chrono::milliseconds(13));
 	}
 	team::Client& a = *cl[0];
+	{
+		// error: drawn against true position, for the other players and the ball; jerk: how much more the
+		// drawn movement changes from frame to frame than the true one (only frames drawn one after another)
+		const int me = a.mySeat();
+		auto evaluate = [&](const std::map<unsigned, Pos>& drawnMap, const std::string& label) {
+		double errBlob = 0, errBall = 0, jerkBlob = 0, jerkBall = 0; int nErr = 0, nJerk = 0;
+		for (auto& kv : drawnMap)
+		{
+			auto t = truth.find(kv.first);
+			if (t == truth.end() || kv.first < 75 * 3 || !t->second.running) continue;   // only while a rally runs
+			int others = 0; double e = 0;
+			for (int s2 = 0; s2 < a.seats(); ++s2)
+				if (s2 != me) { e += (kv.second.blob[s2] - t->second.blob[s2]).length(); others++; }
+			errBlob += others ? e / others : 0;
+			errBall += (kv.second.ball - t->second.ball).length();
+			nErr++;
+			auto d1 = drawnMap.find(kv.first - 1), d2 = drawnMap.find(kv.first - 2);
+			auto t1 = truth.find(kv.first - 1), t2 = truth.find(kv.first - 2);
+			if (d1 == drawnMap.end() || d2 == drawnMap.end() || t1 == truth.end() || t2 == truth.end()) continue;
+			auto acc = [](Vector2 a0, Vector2 a1, Vector2 a2) { return (a0 - a1 - a1 + a2).length(); };
+			const float ballTrue = acc(t->second.ball, t1->second.ball, t2->second.ball);
+			if (ballTrue > 40) continue;   // a serve or reset: the ball jumps in truth too
+			double jb = 0;
+			for (int s2 = 0; s2 < a.seats(); ++s2)
+				if (s2 != me) jb += acc(kv.second.blob[s2], d1->second.blob[s2], d2->second.blob[s2]) - acc(t->second.blob[s2], t1->second.blob[s2], t2->second.blob[s2]);
+			jerkBlob += jb / std::max(1, a.seats() - 1);
+			jerkBall += acc(kv.second.ball, d1->second.ball, d2->second.ball) - ballTrue;
+			nJerk++;
+		}
+		std::printf("network %s: %sdrawn vs true: other blobs off by %.1f px, ball by %.1f px on average; extra jerk blobs %.2f, ball %.2f px/frame^2 (%d frames, %d in a row)\n",
+			modeName(mode), label.c_str(), nErr ? errBlob / nErr : 0, nErr ? errBall / nErr : 0, nJerk ? jerkBlob / nJerk : 0, nJerk ? jerkBall / nJerk : 0, nErr, nJerk);
+		};
+		evaluate(drawn, "");
+		for (auto& v : variants)
+		{
+			char label[64];
+			std::snprintf(label, sizeof label, "smoothing %.2f,%.2f: ", v.blob, v.ball);
+			evaluate(v.drawn, label);
+		}
+	}
 	std::printf("network %s: frames ahead on average %.1f\n", modeName(mode), aheadN ? aheadSum / aheadN : 0);
 	std::printf("network %s: started %d, score %d:%d, winner %d, frames ahead %d..%d, lead %d, ping %d, "
 				"own correction avg %.2f max %.1f, any correction avg %.2f\n",

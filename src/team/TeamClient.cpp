@@ -25,8 +25,10 @@ namespace
 	const float SNAP = 150.f;
 }
 
-Client::Client() : mNet(new RakClient())
+Client::Client() : mNet(new RakClient()), mDecayBlob(DECAY_BLOB), mDecayBall(DECAY_BALL)
 {
+	if (const char* smooth = std::getenv("BLOBBY_NET_SMOOTH"))
+		std::sscanf(smooth, "%f,%f", &mDecayBlob, &mDecayBall);
 	if (const char* sim = std::getenv("BLOBBY_NET_SIM"))
 	{
 		mSimOn = std::sscanf(sim, "%lf,%lf,%lf", &mSimDelay, &mSimJitter, &mSimLoss) >= 1;
@@ -383,8 +385,8 @@ void Client::startGame(RakNet::BitStream& s)
 	for (auto& o : mBlobOffset) o = Vector2();
 	mBallOffset = Vector2();
 	// start ahead of the server by about the round trip plus the target lead
-	mPredFrame = (unsigned)std::max(4, ping() * 75 / 1000 + TARGET_LEAD_MIN + 2);
-	for (unsigned f = 1; f <= mPredFrame; ++f)
+	mPredFrame = (unsigned)std::max(4, ping() * 75 / 1000 + TARGET_LEAD_MIN + 2 - mInputDelay);
+	for (unsigned f = 1; f <= mPredFrame + mInputDelay; ++f)
 		mMyInputs[f] = 0;
 	{
 		Input none[MAX_SLOTS];
@@ -417,8 +419,10 @@ Input Client::inputFor(unsigned int frame, int seat, const State& base) const
 void Client::advance(int frames, const Input& local)
 {
 	// record and send the own input for the new frames
+	// (with an input delay, the input of now is for a later frame; the frames until then already
+	// have theirs from earlier calls)
 	for (int k = 0; k < frames; ++k)
-		mMyInputs[mPredFrame + 1 + k] = local.bits();
+		mMyInputs[mPredFrame + 1 + k + mInputDelay] = local.bits();
 	const unsigned int newFrame = mPredFrame + frames;
 
 	// 1. the old prediction, continued with the same assumptions
@@ -497,10 +501,10 @@ void Client::advance(int frames, const Input& local)
 
 	for (int i = 0; i < MAX_SLOTS; ++i)
 	{
-		mBlobOffset[i] = mBlobOffset[i] * DECAY_BLOB;
+		mBlobOffset[i] = mBlobOffset[i] * mDecayBlob;
 		if (mBlobOffset[i].length() > SNAP) mBlobOffset[i] = Vector2();
 	}
-	mBallOffset = mBallOffset * DECAY_BALL;
+	mBallOffset = mBallOffset * mDecayBall;
 	if (mBallOffset.length() > SNAP) mBallOffset = Vector2();
 }
 
@@ -508,12 +512,15 @@ void Client::sendInput()
 {
 	RakNet::BitStream s;
 	header(s, TM_INPUT);
-	s.Write(mPredFrame);
-	int n = std::min<int>(INPUT_REDUNDANCY, (int)mPredFrame);
+	// the newest input known is for mPredFrame + the input delay; the server's lead counts it,
+	// so the client then keeps that many frames less ahead of the server
+	const unsigned int newest = mPredFrame + mInputDelay;
+	s.Write(newest);
+	int n = std::min<int>(INPUT_REDUNDANCY, (int)newest);
 	s.Write((unsigned char)n);
 	for (int i = n - 1; i >= 0; --i)
 	{
-		auto it = mMyInputs.find(mPredFrame - i);
+		auto it = mMyInputs.find(newest - i);
 		s.Write((unsigned char)(it == mMyInputs.end() ? 0 : it->second));
 	}
 	send(s, false);

@@ -433,6 +433,10 @@ TeamOnlineState::TeamOnlineState(const std::string& host, int port, bool lan) : 
 	config.loadFile("config.xml");
 	PlayerIdentity me = config.loadPlayerIdentity((PlayerSide)config.getInteger("network_side"), true);
 	mClient->connect(host, port, me.getName(), me.getStaticColor().toInt());
+	// input delay (config.xml network_input_delay, frames): the own blob reacts later, the others and the
+	// ball need less prediction, so they jump less
+	mInputDelay = std::max(0, std::min(3, config.getInteger("network_input_delay", 0)));
+	mClient->setInputDelay(mInputDelay);
 	mEditor.previewMode = mCreateMode;
 }
 
@@ -721,6 +725,17 @@ void TeamOnlineState::lobby()
 	}
 	// the classic 1 vs 1 lobby of this server: standard rules, for players of
 	// older versions (they do not see the rooms)
+	// input delay, for the next game: 0 to 3 frames
+	if (imgui.doButton(GEN_ID, Vector2(40, 480), "INPUT DELAY: " + std::to_string(mInputDelay) + (mInputDelay == 1 ? " FRAME" : " FRAMES")))
+	{
+		mInputDelay = (mInputDelay + 1) % 4;
+		mClient->setInputDelay(mInputDelay);
+		UserConfig c;
+		c.loadFile("config.xml");
+		c.setInteger("network_input_delay", mInputDelay);
+		c.saveFile("config.xml");
+	}
+	imgui.doText(GEN_ID, Vector2(560, 486), mInputDelay == 0 ? "most direct" : "others jump less", TF_SMALL_FONT);
 	if (imgui.doButton(GEN_ID, Vector2(40, 530), "CLASSIC 1 VS 1"))
 	{
 		openClassicLobby();

@@ -169,6 +169,16 @@ kept at 2..6. Measured with `BLOBBY_NET_SIM` (the client delays, jitters and dro
 RTT, 10 ms jitter, 2 % loss): 12.5 -> 11.1 frames ahead of the server, 110 -> 93 ms ping; the own blob in 1 vs 1 is
 still (nearly) never corrected. A determinism check in team-test replays from states sent through the network
 encoding: client and server compute the same. team-test prints the average frames ahead.
+Input delay (`Client::setInputDelay`, config.xml `network_input_delay`, room list button): the own input of now is
+for frame `mPredFrame + delay`; inputs are sent up to that frame, so the server's lead includes the delay and the lead
+control keeps the client that many frames less ahead. Measured in team-test (2 vs 2, 80 ms RTT, 10 ms jitter, 2 %
+loss, players holding an input 8 frames, `TEAMTEST_HOLD`, 3 runs each): ball drawn 8.0 / 5.6 / 3.8 / 1.7 px off its
+true place with 0-3 frames, extra ball jerk 1.27 / 1.11 / 0.60 / 0.29, other blobs 32.9 / 32.1 / 31.1 / 21.0 px.
+Display smoothing (`DECAY_BLOB` 0.85, `DECAY_BALL` 0.80) left as it is: team-test redoes other values on the same
+corrections (`TEAMTEST_SMOOTH`, 6 matches of 4 minutes); every other value is worse in error or in jerk (blobs 0.70:
+32.8 px but jerk 3.57 against 33.5 px / 0.30; 0.95: 43.3 px; ball 0.60: 4.3 px but jerk 1.04 against 5.7 / 0.85;
+0.90 worse in both). team-test measures what client 0 draws against the server's state for the same frame, only while
+a rally runs; `TEAMTEST_POINTS` sets the points to win, `TEAMTEST_DELAY` the input delay of every player.
 Build 23: CPU strength levels (`state/BotLevels.h`): BEGINNER 40, EASY 24, MEDIUM 15, HARD 7, EXPERT 0, stored as
 the reaction delay in `left/right_script_strength` (the original slider went to 25). The options screen labels its
 columns (you / opponent, name, played by, CPU strength only for a CPU); the rules screen before a local match sets

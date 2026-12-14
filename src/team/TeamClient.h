@@ -85,6 +85,10 @@ public:
 
 	// --- stats for tests and the debug line
 	int framesAhead() const { return (int)mPredFrame - (int)mConfirmed.frame; }
+	unsigned int predictedFrame() const { return mPredFrame; }
+	/// input delay: the own input of now is used this many frames later, so the client needs to
+	/// predict that much less (set before a game starts)
+	void setInputDelay(int frames) { mInputDelay = std::max(0, std::min(8, frames)); }
 	int lead() const { return mLead; }
 	int ping() const;
 	float lastCorrection() const { return mLastCorrection; }
@@ -108,6 +112,9 @@ private:
 	// waits one-way + up to jitter ms in each direction (so it can overtake another, as on the
 	// internet); unreliable ones (inputs, states) are lost with the given chance
 	struct SimPacket { double due; std::vector<unsigned char> data; bool reliable; };
+	int mInputDelay = 0;
+	// display smoothing: share of a correction kept each frame (BLOBBY_NET_SMOOTH="blob,ball" for tests)
+	float mDecayBlob, mDecayBall;
 	bool mSimOn = false;
 	double mSimDelay = 0, mSimJitter = 0, mSimLoss = 0;
 	std::vector<SimPacket> mSimOut, mSimIn;

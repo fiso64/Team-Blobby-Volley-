@@ -106,6 +106,7 @@ private:
 	unsigned mSelected = 0;
 	bool mCreating = false;
 	bool mDashView = false;     // the DASH view of the new-room panel
+	int mInputDelay = 0;        // frames (config.xml network_input_delay)
 	bool mQuitAsked = false;
 	int mCreateMode = 2;
 	RulesEditor mEditor;
