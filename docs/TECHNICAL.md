@@ -169,7 +169,7 @@ kept at 2..6. Measured with `BLOBBY_NET_SIM` (the client delays, jitters and dro
 RTT, 10 ms jitter, 2 % loss): 12.5 -> 11.1 frames ahead of the server, 110 -> 93 ms ping; the own blob in 1 vs 1 is
 still (nearly) never corrected. A determinism check in team-test replays from states sent through the network
 encoding: client and server compute the same. team-test prints the average frames ahead.
-Input delay (`Client::setInputDelay`, config.xml `network_input_delay`, room list button): the own input of now is
+Input delay (`Client::setInputDelay`, config.xml `network_input_delay`, default 1 frame, room list button): the own input of now is
 for frame `mPredFrame + delay`; inputs are sent up to that frame, so the server's lead includes the delay and the lead
 control keeps the client that many frames less ahead. Measured in team-test (2 vs 2, 80 ms RTT, 10 ms jitter, 2 %
 loss, players holding an input 8 frames, `TEAMTEST_HOLD`, 3 runs each): ball drawn 8.0 / 5.6 / 3.8 / 1.7 px off its

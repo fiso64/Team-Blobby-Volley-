@@ -36,7 +36,7 @@ This fork is not made by them and is not supported by them.
   has been over the net; none while it is on the other side), and FAST DASH HITS (on by default: a hit during a dash,
   or right after it, sends the ball 1.25 times as fast, the serve too). A dash hit also sends the
   ball halfway towards the dash direction.
-- INPUT DELAY on a server's room list (0 to 3 frames, default 0): your own blob reacts that many
+- INPUT DELAY on a server's room list (0 to 3 frames, default 1): your own blob reacts that many
   frames (13 ms each) later, and the other players and the ball need that much less prediction,
   so they are drawn more accurately (80 ms ping, 2 vs 2: the ball 30 % closer to its true place
   with 1 frame, half as far off with 2).

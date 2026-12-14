@@ -435,7 +435,7 @@ TeamOnlineState::TeamOnlineState(const std::string& host, int port, bool lan) : 
 	mClient->connect(host, port, me.getName(), me.getStaticColor().toInt());
 	// input delay (config.xml network_input_delay, frames): the own blob reacts later, the others and the
 	// ball need less prediction, so they jump less
-	mInputDelay = std::max(0, std::min(3, config.getInteger("network_input_delay", 0)));
+	mInputDelay = std::max(0, std::min(3, config.getInteger("network_input_delay", 1)));
 	mClient->setInputDelay(mInputDelay);
 	mEditor.previewMode = mCreateMode;
 }
