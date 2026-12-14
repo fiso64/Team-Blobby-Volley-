@@ -59,7 +59,7 @@ class InputManager : public ObjectCounter<InputManager>
 		/// the dash key ("keyboard") or joystick action ("joystick") of a side from
 		/// inputconfig.xml; when it is not set there: S with A, D, W movement, else Down
 		/// the "dash" or "down" key ("keyboard") or joystick action ("joystick") of a side from
-		/// inputconfig.xml, or its default: keys Left Shift / S next to A,D,W and Right Shift / Down
+		/// inputconfig.xml, or its default: keys Left Shift / S next to A,D,W and Right Ctrl / Down
 		/// next to the arrows (left side dash: the old own dash key of config.xml first);
 		/// joystick dash button 4 / 3, down: stick down (left) or button 5 (right)
 		static std::string actionBinding(const UserConfig& input, PlayerSide side, const std::string& device, const std::string& action);

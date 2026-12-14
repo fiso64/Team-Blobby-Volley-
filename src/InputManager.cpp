@@ -82,7 +82,7 @@ std::string InputManager::actionBinding(const UserConfig& input, PlayerSide side
 	}
 	const bool wasd = SDL_GetKeyFromName(input.getString(prefix + "keyboard_left").c_str()) == SDLK_a;
 	if (dash)
-		return wasd ? "Left Shift" : "Right Shift";
+		return wasd ? "Left Shift" : "Right Ctrl";
 	return wasd ? "s" : "down";
 }
 

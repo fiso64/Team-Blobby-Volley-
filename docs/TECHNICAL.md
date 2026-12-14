@@ -161,6 +161,7 @@ running, which made every first touch plain), and every dash hit goes halfway be
 (contact point to ball centre) and the dash direction (`dashHitDirection`), so a diagonal dash serve flies
 diagonally. The tilt comes with every dash hit; FAST DASH HITS only switches the speed.
 The default dash cooldown is SHORT (`Settings::dashDelay`, `MatchSettings`, config.xml `dash_delay` 1).
+The default dash key next to the arrow keys is Right Ctrl (was Right Shift); next to A, D, W it stays Left Shift.
 Team netcode latency: the client's RakNet thread slept 10 ms per cycle (`Connect(..., 10)`), and it sends and
 receives in that cycle, so every input and state could wait up to 10 ms more; now `RAKNET_THREAD_SLEEP_TIME` (1, as
 classic online): localhost ping 20 -> 3 ms. The input lead is now steered by its smallest value over the last second

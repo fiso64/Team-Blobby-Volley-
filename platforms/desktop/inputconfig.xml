@@ -8,7 +8,7 @@
 	<var name="left_blobby_keyboard_right" value="right"/>
 	<var name="left_blobby_keyboard_jump" value="up"/>
 	<var name="left_blobby_keyboard_down" value="down"/>
-	<var name="left_blobby_keyboard_dash" value="Right Shift"/>
+	<var name="left_blobby_keyboard_dash" value="Right Ctrl"/>
 	<var name="left_blobby_joystick_left" value="joy_0_axis_-1"/>
 	<var name="left_blobby_joystick_right" value="joy_0_axis_1"/>
 	<var name="left_blobby_joystick_jump" value="joy_0_axis_2"/>

@@ -22,7 +22,7 @@
 	<var name="right_blobby_keyboard_right" value="right"/>
 	<var name="right_blobby_keyboard_jump" value="up"/>
 	<var name="right_blobby_keyboard_down" value="down"/>
-	<var name="right_blobby_keyboard_dash" value="Right Shift"/>
+	<var name="right_blobby_keyboard_dash" value="Right Ctrl"/>
 	<var name="right_blobby_joystick_left" value="joy_0_button_0"/>
 	<var name="right_blobby_joystick_right" value="joy_0_button_1"/>
 	<var name="right_blobby_joystick_jump" value="joy_0_button_2"/>

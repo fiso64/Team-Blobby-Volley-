@@ -69,7 +69,7 @@ The rule set of local games (the rule scripts in `data/rules`) is chosen in GAME
 the court length, touches and the dash.
 Dash (one per press, in the last direction pressed; before any, towards the net): each player's
 dash key or joystick button, set in Options, INPUT next to the move, jump and down keys (default
-Right Shift with the arrow keys, Left Shift with A, D, W; down: Down or S, only used by ALL WAYS;
+Right Ctrl with the arrow keys, Left Shift with A, D, W; down: Down or S, only used by ALL WAYS;
 a down key that is also the dash key only dashes). With the mouse or on a touch screen, a new
 click or touch far from the blob. In team games either player's keys work.
 Replays are only saved without the dash.
