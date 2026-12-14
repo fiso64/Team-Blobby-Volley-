@@ -163,6 +163,9 @@ private:
 	UserConfig mOptionConfig;
 	std::vector<std::string> mBackgrounds;
 	unsigned mBackground;
+	// the rule set (rules/*.lua): chosen here in the stable channel, in GAME RULES in the nightly
+	std::vector<std::string> mRules;
+	unsigned mRule = 0;
 	float mVolume;
 	bool mMute;
 	int mGameFPS;

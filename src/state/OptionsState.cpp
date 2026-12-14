@@ -936,6 +936,8 @@ void MiscOptionsState::save()
 	mOptionConfig.setInteger("network_side", mNetworkSide);
 	mOptionConfig.setString("language", mLanguage);
 	mOptionConfig.setString("background", mBackgrounds[mBackground]);
+	if (!Updater::nightly() && mRule < mRules.size())
+		mOptionConfig.setString("rules", mRules[mRule] + ".lua");
 	mOptionConfig.saveFile("config.xml");
 
 	SpeedController::getMainInstance()->setDrawFPS(mOptionConfig.getBool("showfps"));
@@ -955,12 +957,19 @@ void MiscOptionsState::step_impl()
 
 	imgui.doText(GEN_ID, Vector2(34.0, 10.0), TextManager::OP_BACKGROUND);
 	unsigned tmp = mBackground;
-	imgui.doSelectbox(GEN_ID, Vector2(34.0, 40.0), Vector2(400.0, 354.0), mBackgrounds, tmp);
+	// stable: the rule set below the backgrounds (the nightly has it in GAME RULES)
+	const bool ruleList = !Updater::nightly() && !mRules.empty();
+	imgui.doSelectbox(GEN_ID, Vector2(34.0, 40.0), Vector2(400.0, ruleList ? 175.0 : 354.0), mBackgrounds, tmp);
 
 	if (tmp != mBackground)
 	{
 		mBackground = tmp;
 		getApp().getRenderManager().setBackground(std::string("backgrounds/") + mBackgrounds[mBackground]);
+	}
+	if (ruleList)
+	{
+		imgui.doText(GEN_ID, Vector2(34.0, 190.0), TextManager::OP_RULES);
+		imgui.doSelectbox(GEN_ID, Vector2(34.0, 220.0), Vector2(400.0, 354.0), mRules, mRule);
 	}
 
 	imgui.doText(GEN_ID, Vector2(484.0, 10.0), TextManager::OP_VOLUME);
@@ -1078,6 +1087,17 @@ void MiscOptionsState::init()
 			mBackground = i;
 			break;
 		}
+	}
+
+	{
+		std::string current = mOptionConfig.getString("rules");
+		if (current.size() > 4)
+			current.resize(current.size() - 4);
+		mRules = FileSystem::getSingleton().enumerateFiles("rules", ".lua", false);
+		mRule = 0;
+		for (unsigned i = 0; i < mRules.size(); ++i)
+			if (mRules[i] == current || (mRules[i] == "default" && mRules[mRule] != current))
+				mRule = i;
 	}
 
 	mShowFPS = mOptionConfig.getBool("showfps");
