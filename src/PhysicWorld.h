@@ -84,7 +84,7 @@ class PhysicWorld : public ObjectCounter<PhysicWorld>
 		inline bool playerBottomBallCollision(int player) const;
 
 		// Do all blobby-related physic stuff which is independent of states
-		void handleBlob(PlayerSide player, PlayerInput input);
+		void handleBlob(PlayerSide player, PlayerInput input, bool rally);
 
 		// Detect and handle ball to blobby collisions
 		bool handleBlobbyBallCollision(PlayerSide player);
@@ -102,6 +102,8 @@ class PhysicWorld : public ObjectCounter<PhysicWorld>
 		float mBlobState[MAX_PLAYERS];
 		float mCurrentBlobbyAnimationSpeed[MAX_PLAYERS];
 		team::Dash mDash[MAX_PLAYERS];
+		team::PowerState mPower[MAX_PLAYERS];
+		bool mRally = false;
 
 		event_callback_fn mCallback;
 };

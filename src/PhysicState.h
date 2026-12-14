@@ -21,6 +21,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #pragma once
 
 #include "team/Dash.h"
+#include "team/Power.h"
 
 #include "Global.h"
 #include "Vector.h"
@@ -38,6 +39,8 @@ struct PhysicState
 	float   blobState[MAX_PLAYERS];
 	// dash (local games, team/Dash.h); not serialized
 	team::Dash blobDash[MAX_PLAYERS];
+	// blob powers (local games, team/Power.h); not serialized
+	team::PowerState blobPower[MAX_PLAYERS];
 
 	Vector2 ballPosition;
 	Vector2 ballVelocity;

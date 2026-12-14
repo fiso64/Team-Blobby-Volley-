@@ -37,6 +37,8 @@ struct DuelMatchState
 	float getBlobState( PlayerSide player ) const;
 	/// dash frames left (local 1 vs 1), 0 = not dashing
 	int getBlobDash( PlayerSide player ) const;
+	/// the blob's power state (team/Power.h; local games)
+	const team::PowerState& getBlobPower( PlayerSide player ) const { return worldState.blobPower[player]; }
 
 	// logic
 	PlayerSide getServingPlayer() const;

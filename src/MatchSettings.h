@@ -41,8 +41,13 @@ namespace MatchSettings
 	int dashDelay();
 	void setDashDelay(int delay);
 
+	/// the blob character of this side (team::Power, team/Power.h; local games, nightly)
+	int power(int side);
+	void setPower(int side, int power);
+	inline bool anyPower() { return power(0) != 0 || power(1) != 0; }
+
 	/// read court_width / max_touches / dash_mode_left / dash_mode_right / dash_boost /
-	/// dash_delay from config.xml (nightly), else defaults
+	/// dash_delay / power_left / power_right from config.xml (nightly), else defaults
 	void loadForLocalGame(bool nightly);
 	void reset();
 }

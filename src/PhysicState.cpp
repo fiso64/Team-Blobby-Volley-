@@ -63,6 +63,7 @@ void PhysicState::swapSides()
 	std::swap(blobVelocity[LEFT_PLAYER], blobVelocity[RIGHT_PLAYER]);
 	std::swap(blobState[LEFT_PLAYER], blobState[RIGHT_PLAYER]);
 	std::swap(blobDash[LEFT_PLAYER], blobDash[RIGHT_PLAYER]);
+	std::swap(blobPower[LEFT_PLAYER], blobPower[RIGHT_PLAYER]);
 	blobDash[LEFT_PLAYER].swapSides();
 	blobDash[RIGHT_PLAYER].swapSides();
 

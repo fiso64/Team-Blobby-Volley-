@@ -123,6 +123,9 @@
 	<string english = "dash button" translation = "bouton sprint" />
 	<string english = "dash key" translation = "touche sprint" />
 	<string english = "dashing" translation = "sprinter" />
+	<string english = "power key" translation = "touche pouvoir" />
+	<string english = "power button" translation = "pouvoir" />
+	<string english = "the power" translation = "le pouvoir" />
 	<string english = "down key" translation = "touche bas" />
 	<string english = "down button" translation = "bouton bas" />
 	<string english = "moving down" translation = "bas" />

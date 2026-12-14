@@ -44,7 +44,7 @@ class InputDevice : public ObjectCounter<InputDevice>
 struct JoystickAction;
 
 
-std::unique_ptr<InputDevice> createKeyboardInput(InputManager* inputMgr, SDL_Keycode left, SDL_Keycode right, SDL_Keycode jump, SDL_Keycode dash = SDLK_UNKNOWN, SDL_Keycode down = SDLK_UNKNOWN);
-std::unique_ptr<InputDevice> createJoystickInput(InputManager* inputMgr, JoystickAction left, JoystickAction right, JoystickAction jump, JoystickAction dash, JoystickAction down);
+std::unique_ptr<InputDevice> createKeyboardInput(InputManager* inputMgr, SDL_Keycode left, SDL_Keycode right, SDL_Keycode jump, SDL_Keycode dash = SDLK_UNKNOWN, SDL_Keycode down = SDLK_UNKNOWN, SDL_Keycode power = SDLK_UNKNOWN);
+std::unique_ptr<InputDevice> createJoystickInput(InputManager* inputMgr, JoystickAction left, JoystickAction right, JoystickAction jump, JoystickAction dash, JoystickAction down, JoystickAction power);
 std::unique_ptr<InputDevice> createTouchInput(InputManager* inputMgr, PlayerSide side, int type);
 std::unique_ptr<InputDevice> createMouseInput(InputManager* inputMgr, PlayerSide player, int jumpbutton, float sensitivity);

@@ -24,6 +24,7 @@ Rules (2D volleyball):
 
 #include "Vector.h"
 #include "Dash.h"
+#include "Power.h"
 
 namespace team
 {
@@ -42,8 +43,9 @@ struct Input
 	bool left = false, right = false, up = false;
 	bool dash = false;   // a short burst, if the blob's side may dash (Settings::dashMode)
 	bool down = false;   // only for a dash in all directions
-	uint8_t bits() const { return (left ? 1 : 0) | (right ? 2 : 0) | (up ? 4 : 0) | (dash ? 8 : 0) | (down ? 16 : 0); }
-	static Input fromBits(uint8_t b) { Input i; i.left = b & 1; i.right = b & 2; i.up = b & 4; i.dash = b & 8; i.down = b & 16; return i; }
+	bool power = false;  // the power key of the blob character (Power.h)
+	uint8_t bits() const { return (left ? 1 : 0) | (right ? 2 : 0) | (up ? 4 : 0) | (dash ? 8 : 0) | (down ? 16 : 0) | (power ? 32 : 0); }
+	static Input fromBits(uint8_t b) { Input i; i.left = b & 1; i.right = b & 2; i.up = b & 4; i.dash = b & 8; i.down = b & 16; i.power = b & 32; return i; }
 };
 
 struct Settings
@@ -54,6 +56,7 @@ struct Settings
 	uint8_t dashMode[2] = {DASH_OFF, DASH_OFF};   // how the blobs of a side (SIDE_LEFT, SIDE_RIGHT) may dash, whatever the mode
 	bool dashBoost = true;                        // a hit during or just after a dash is DASH_HIT_BOOST times as fast
 	uint8_t dashDelay = DELAY_SHORT;              // the dash cooldown (team::DashDelay)
+	uint8_t power[MAX_SLOTS] = {0, 0, 0, 0};      // the character of each slot (team::Power, Power.h); not in flags()
 	// room flags byte: bits 0-1 left dash mode, 2-3 right dash mode, 4 fast dash hits, 5-6 dash delay
 	unsigned char flags() const { return (dashMode[0] & 3) | ((dashMode[1] & 3) << 2) | (dashBoost ? 16 : 0) | ((dashDelay & 3) << 5); }
 	void setFlags(unsigned char f)
@@ -72,6 +75,7 @@ struct Blob
 	float anim = 0, animSpeed = 0;
 	int squish = 0;
 	Dash dash;
+	PowerState power;
 };
 
 struct Event

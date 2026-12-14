@@ -163,7 +163,11 @@ void MainMenuState::step_impl()
 	{
 		try
 		{
-			switchState(new LocalGameState());
+			// nightly: the blobs are chosen first
+			if (Updater::nightly())
+				switchState(new BlobSelectState());
+			else
+				switchState(new LocalGameState());
 		}
 		catch (const ScriptException& except)
 		{

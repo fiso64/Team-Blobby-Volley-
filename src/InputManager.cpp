@@ -65,6 +65,14 @@ std::string InputManager::actionBinding(const UserConfig& input, PlayerSide side
 	if (!v.empty())
 		return v;
 	const bool dash = action == "dash";
+	const bool wasdKeys = SDL_GetKeyFromName(input.getString(prefix + "keyboard_left").c_str()) == SDLK_a;
+	if (action == "power")
+	{
+		// the power key of the blob character: Space next to WASD, Right Shift next to the arrows
+		if (device == "joystick")
+			return side == LEFT_PLAYER ? "joy_0_button_0" : "joy_0_button_6";
+		return wasdKeys ? "space" : "Right Shift";
+	}
 	if (device == "joystick")
 	{
 		if (dash)
@@ -123,7 +131,8 @@ std::unique_ptr<InputDevice> InputManager::beginGame(PlayerSide side)
 		SDL_Keycode jkey = SDL_GetKeyFromName((config.getString(prefix + "keyboard_jump")).c_str());
 		SDL_Keycode dkey = SDL_GetKeyFromName(actionBinding(config, side, "keyboard", "dash").c_str());
 		SDL_Keycode downkey = SDL_GetKeyFromName(actionBinding(config, side, "keyboard", "down").c_str());
-		return createKeyboardInput(this, lkey, rkey, jkey, dkey, downkey);
+		SDL_Keycode pkey = SDL_GetKeyFromName(actionBinding(config, side, "keyboard", "power").c_str());
+		return createKeyboardInput(this, lkey, rkey, jkey, dkey, downkey, pkey);
 	}
 	// load config for joystick
 	else if (device == "joystick")
@@ -133,7 +142,8 @@ std::unique_ptr<InputDevice> InputManager::beginGame(PlayerSide side)
 		JoystickAction jaction(config.getString(prefix + "joystick_jump"));
 		JoystickAction daction(actionBinding(config, side, "joystick", "dash"));
 		JoystickAction downaction(actionBinding(config, side, "joystick", "down"));
-		return createJoystickInput(this, laction, raction, jaction, daction, downaction);
+		JoystickAction paction(actionBinding(config, side, "joystick", "power"));
+		return createJoystickInput(this, laction, raction, jaction, daction, downaction, paction);
 	}
 	// load config for touch
 	else if (device == "touch")

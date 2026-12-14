@@ -201,6 +201,20 @@ corrections (`TEAMTEST_SMOOTH`, 6 matches of 4 minutes); every other value is wo
 32.8 px but jerk 3.57 against 33.5 px / 0.30; 0.95: 43.3 px; ball 0.60: 4.3 px but jerk 1.04 against 5.7 / 0.85;
 0.90 worse in both). team-test measures what client 0 draws against the server's state for the same frame, only while
 a rally runs; `TEAMTEST_POINTS` sets the points to win, `TEAMTEST_DELAY` the input delay of every player.
+Blob characters (team protocol 12): `src/team/Power.h`, shared by the team engine (`team::Match`) and the classic
+engine (`PhysicWorld`, local nightly games). SPRINGER (`powerJump` 1.072, speed 0.9, air jump `AIR_JUMP` 0.7 of a
+jump on a new power-key press in the air), KOLOSS (`powerSize` 1.25, both collision spheres scaled with the feet on
+the ground, jump 0.97, speed 0.85, net clamp by its radius), BLITZ (a press arms it for `SMASH_WINDOW` 16 frames; a
+hit while armed is 1.35 times as fast; a missed window fizzles; recharged while no rally runs). Speed and jump
+changes apply only while a rally runs, so the Lua bots line up for the serve as before. `PowerState` (3 bytes in
+the team state; in `PhysicState` for the classic engine) carries the visual event (`fx`, `fxAge`) for the effects
+in `RenderManagerSDL::drawCourt`. Input bit 32 (`PlayerInput::power`, `PlayerInputAbs::F_POWER`) is the power key,
+an action of its own in `InputManager` (`power` in inputconfig.xml); the local input source only sets it in team
+games, so the classic server never sees it. `powerBot` decides the press for `team::Bot` and the Lua bots
+(`ScriptedInputSource`). Protocol: `TM_HELLO` has the power byte, `TM_POWER` changes it (also the seat's in a room
+that has not started), `TM_ROOMS` and `TM_START` give each seat's power, server bots get one by turn. config.xml
+`power_left`, `power_right`. Old servers reject the hello, and the client opens the classic lobby: the server
+needs `teams-install` again. Replays do not record powers.
 Build 23: CPU strength levels (`state/BotLevels.h`): BEGINNER 40, EASY 24, MEDIUM 15, HARD 7, EXPERT 0, stored as
 the reaction delay in `left/right_script_strength` (the original slider went to 25). The options screen labels its
 columns (you / opponent, name, played by, CPU strength only for a CPU); the rules screen before a local match sets

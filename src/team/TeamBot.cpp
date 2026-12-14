@@ -131,6 +131,11 @@ Input Bot::think(const Match& m, int slot)
 		else if (!attack && onMySide(s.ballPos.x) && s.ballVel.y > 0 && dx < 70 && s.ballPos.y > 180 && s.ballPos.y < 360)
 			in.up = true;
 	}
+	// the character's power (Power.h): air jump, smash
+	const int p = m.settings().power[slot];
+	if (p != POWER_NONE)
+		in.power = powerBot(me.power, p, me.pos, me.vel, me.pos.y >= GROUND_PLANE_HEIGHT, s.ballPos, s.ballVel,
+			onMySide(s.ballPos.x), s.running, left ? 1 : -1);
 	return in;
 }
 

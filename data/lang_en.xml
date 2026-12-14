@@ -122,6 +122,9 @@
 	<string english = "dash button" translation = "dash button" />
 	<string english = "dash key" translation = "dash key" />
 	<string english = "dashing" translation = "dashing" />
+	<string english = "power key" translation = "power key" />
+	<string english = "power button" translation = "power button" />
+	<string english = "the power" translation = "the power" />
 	<string english = "down key" translation = "down key" />
 	<string english = "down button" translation = "down button" />
 	<string english = "moving down" translation = "moving down" />

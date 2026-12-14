@@ -28,6 +28,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "Vector.h"
 #include "Color.h"
 #include "BlobbyDebug.h"
+#include "team/Power.h"
 
 
 class BloodManager;
@@ -49,6 +50,13 @@ struct CourtView
 	struct Ghost { Vector2 pos; int blob; float anim; float alpha; };
 	std::vector<Ghost> ghosts;  // dash trail: see-through copies behind a blob
 	std::vector<std::string> messages;   // spectator chat, shown on the sand under the court
+	// blob characters (team/Power.h): size, glow and the effects of their powers
+	uint8_t blobPower[4] = {0, 0, 0, 0};
+	team::PowerState blobPowerState[4];
+	Vector2 blobVel[4];
+	// effects that last some frames (particles, the smash trail, shaking) are kept per channel:
+	// 0 = the match on screen, others = previews
+	int fxChannel = 0;
 };
 
 // Text definitions

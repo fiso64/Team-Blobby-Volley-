@@ -36,6 +36,13 @@ This fork is not made by them and is not supported by them.
   has been over the net; none while it is on the other side), and FAST DASH HITS (on by default: a hit during a dash,
   or right after it, sends the ball 1.25 times as fast, the serve too). A dash hit also sends the
   ball halfway towards the dash direction.
+- Blob characters: before each local match (START) and in the online lobby and rooms (YOUR BLOB)
+  each player picks a blob, shown in a live demo. NORMAL: no power. SPRINGER: jumps 15 % higher
+  and once more in the air with the power key, runs 10 % slower. KOLOSS: a quarter bigger (blocks
+  and reaches more), jumps a little lower, runs 15 % slower. BLITZ: the power key just before a hit
+  sends the ball 1.35 times as fast; one try per ball, recharged at the serve. The speed and jump
+  changes only apply during a rally. CPU players use the powers too. Each power has its own effects.
+  Not in the classic 1 vs 1 lobby.
 - INPUT DELAY on a server's room list (0 to 3 frames, default 1): your own blob reacts that many
   frames (13 ms each) later, and the other players and the ball need that much less prediction,
   so they are drawn more accurately (80 ms ping, 2 vs 2: the ball 30 % closer to its true place
@@ -72,7 +79,9 @@ dash key or joystick button, set in Options, INPUT next to the move, jump and do
 Right Ctrl with the arrow keys, Left Shift with A, D, W; down: Down or S, only used by ALL WAYS;
 a down key that is also the dash key only dashes). With the mouse or on a touch screen, a new
 click or touch far from the blob. In team games either player's keys work.
-Replays are only saved without the dash.
+Power key (the blob's special power): its own key or joystick button in Options, INPUT (default
+Right Shift with the arrow keys, Space with A, D, W). On a touch screen, a second finger on the
+jump side. Replays are only saved without the dash and the powers.
 
 In-game updates are off by default. To turn them on, build with
 `-DBLOBBY_UPDATE_MANIFEST=https://your.host/update.txt` (format in `docs/TECHNICAL.md`); the game

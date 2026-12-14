@@ -113,9 +113,17 @@ void PlayerInputAbs::setDown( bool v )
 		mFlags &= ~F_DOWN;
 }
 
+void PlayerInputAbs::setPower( bool v )
+{
+	if(v)
+		mFlags |= F_POWER;
+	else
+		mFlags &= ~F_POWER;
+}
+
 void PlayerInputAbs::setTarget( short target, PlayerSide player )
 {
-	mFlags &= F_JUMP | F_DASH | F_DOWN;	// reset everything but jump, dash and down, i.e. no left/right and no relative
+	mFlags &= F_JUMP | F_DASH | F_DOWN | F_POWER;	// reset everything but jump, dash, down and power, i.e. no left/right and no relative
 	mTarget = target;
 
 	if(player == LEFT_PLAYER )
@@ -150,7 +158,7 @@ float PlayerInputAbs::courtTarget() const
 PlayerInput PlayerInputAbs::toPlayerInput( const DuelMatch* match ) const
 {
 	if( mFlags & F_RELATIVE)
-		return PlayerInput( mFlags & F_LEFT, mFlags & F_RIGHT, mFlags & F_JUMP, mFlags & F_DASH, mFlags & F_DOWN );
+		return PlayerInput( mFlags & F_LEFT, mFlags & F_RIGHT, mFlags & F_JUMP, mFlags & F_DASH, mFlags & F_DOWN, mFlags & F_POWER );
 	else
 	{
 		bool left = false;
@@ -168,7 +176,7 @@ PlayerInput PlayerInputAbs::toPlayerInput( const DuelMatch* match ) const
 			right = true;
 		else if (std::abs(blobpos - BLOBBY_SPEED - target) < distance)
 			left = true;
-		return PlayerInput( left, right, mFlags & F_JUMP, mFlags & F_DASH, mFlags & F_DOWN );
+		return PlayerInput( left, right, mFlags & F_JUMP, mFlags & F_DASH, mFlags & F_DOWN, mFlags & F_POWER );
 	}
 
 }

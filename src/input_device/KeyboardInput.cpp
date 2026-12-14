@@ -43,11 +43,12 @@ class KeyboardInputDevice : public InputDevice
 		SDL_Keycode mJumpKey;
 		SDL_Keycode mDashKey;
 		SDL_Keycode mDownKey;
+		SDL_Keycode mPowerKey;
 		bool mDashWasDown = false;   // for the BLOBBY_DEBUG_DASH log
 		SDL_Keymod mModsWere = KMOD_NONE;
 	public:
 		~KeyboardInputDevice() override = default;
-		KeyboardInputDevice(InputManager* inputMgr, SDL_Keycode leftKey, SDL_Keycode rightKey, SDL_Keycode jumpKey, SDL_Keycode dashKey, SDL_Keycode downKey);
+		KeyboardInputDevice(InputManager* inputMgr, SDL_Keycode leftKey, SDL_Keycode rightKey, SDL_Keycode jumpKey, SDL_Keycode dashKey, SDL_Keycode downKey, SDL_Keycode powerKey);
 		PlayerInputAbs transferInput() override;
 };
 
@@ -59,19 +60,19 @@ class KeyboardInputDevice : public InputDevice
 //		Creator Function
 // -------------------------------------------------------------------------------------------------
 
-std::unique_ptr<InputDevice> createKeyboardInput(InputManager* inputMgr, SDL_Keycode left, SDL_Keycode right, SDL_Keycode jump, SDL_Keycode dash, SDL_Keycode down)
+std::unique_ptr<InputDevice> createKeyboardInput(InputManager* inputMgr, SDL_Keycode left, SDL_Keycode right, SDL_Keycode jump, SDL_Keycode dash, SDL_Keycode down, SDL_Keycode power)
 {
-	return std::unique_ptr<InputDevice>{new KeyboardInputDevice(inputMgr, left, right, jump, dash, down)};
+	return std::unique_ptr<InputDevice>{new KeyboardInputDevice(inputMgr, left, right, jump, dash, down, power)};
 }
 
 // -------------------------------------------------------------------------------------------------
 // 		Keyboard Input Device
 // -------------------------------------------------------------------------------------------------
 
-KeyboardInputDevice::KeyboardInputDevice(InputManager* inputMgr, SDL_Keycode leftKey, SDL_Keycode rightKey, SDL_Keycode jumpKey, SDL_Keycode dashKey, SDL_Keycode downKey)
+KeyboardInputDevice::KeyboardInputDevice(InputManager* inputMgr, SDL_Keycode leftKey, SDL_Keycode rightKey, SDL_Keycode jumpKey, SDL_Keycode dashKey, SDL_Keycode downKey, SDL_Keycode powerKey)
 	: InputDevice(inputMgr), mLeftKey(leftKey), mRightKey(rightKey), mJumpKey(jumpKey), mDashKey(dashKey),
 	  // the same key for down and dash (older settings: dash on Down or S): only the dash
-	  mDownKey(downKey == dashKey ? SDLK_UNKNOWN : downKey)
+	  mDownKey(downKey == dashKey ? SDLK_UNKNOWN : downKey), mPowerKey(powerKey)
 {
 	if (std::getenv("BLOBBY_DEBUG_DASH"))
 		std::fprintf(stderr, "dash: keyboard device, dash key %s = keycode %d = scancode %d (%s), video driver %s, text input %s\n",
@@ -87,6 +88,7 @@ PlayerInputAbs KeyboardInputDevice::transferInput()
 		    mInputManager->isKeyPressed(mJumpKey)};
 	in.setDash(mDashKey != SDLK_UNKNOWN && mInputManager->isKeyPressed(mDashKey));
 	in.setDown(mDownKey != SDLK_UNKNOWN && mInputManager->isKeyPressed(mDownKey));
+	in.setPower(mPowerKey != SDLK_UNKNOWN && mInputManager->isKeyPressed(mPowerKey));
 	// BLOBBY_DEBUG_DASH=1: log the dash key going down and up, with the direction keys
 	static const bool debugDash = std::getenv("BLOBBY_DEBUG_DASH") != nullptr;
 	if (debugDash && SDL_GetModState() != mModsWere)

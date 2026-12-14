@@ -9,11 +9,13 @@
 	<var name="left_blobby_keyboard_jump" value="up"/>
 	<var name="left_blobby_keyboard_down" value="down"/>
 	<var name="left_blobby_keyboard_dash" value="Right Ctrl"/>
+	<var name="left_blobby_keyboard_power" value="Right Shift"/>
 	<var name="left_blobby_joystick_left" value="joy_0_axis_-1"/>
 	<var name="left_blobby_joystick_right" value="joy_0_axis_1"/>
 	<var name="left_blobby_joystick_jump" value="joy_0_axis_2"/>
 	<var name="left_blobby_joystick_down" value="joy_0_axis_-2"/>
 	<var name="left_blobby_joystick_dash" value="joy_0_button_4"/>
+	<var name="left_blobby_joystick_power" value="joy_0_button_0"/>
 
 	<var name="right_blobby_device" value="keyboard"/>
 	<var name="right_blobby_mouse_jumpbutton" value="1"/>
@@ -23,11 +25,13 @@
 	<var name="right_blobby_keyboard_jump" value="w"/>
 	<var name="right_blobby_keyboard_down" value="s"/>
 	<var name="right_blobby_keyboard_dash" value="Left Shift"/>
+	<var name="right_blobby_keyboard_power" value="space"/>
 	<var name="right_blobby_joystick_left" value="joy_0_button_0"/>
 	<var name="right_blobby_joystick_right" value="joy_0_button_1"/>
 	<var name="right_blobby_joystick_jump" value="joy_0_button_2"/>
 	<var name="right_blobby_joystick_down" value="joy_0_button_5"/>
 	<var name="right_blobby_joystick_dash" value="joy_0_button_3"/>
+	<var name="right_blobby_joystick_power" value="joy_0_button_6"/>
 
 	<var name="blobby_touch_type" value="0"/>
 </userconfig>

@@ -16,7 +16,8 @@ back to it and replays its own inputs on top. The server tells every client how
 early its inputs arrive (lead) so the client can keep just ahead.
 
 client -> server
-  TM_HELLO   u8 protocol, str name, u32 color                          reliable
+  TM_HELLO   u8 protocol, str name, u32 color, u8 power (team::Power)  reliable
+  TM_POWER   u8 power                  change the own blob (in the lobby or a room before the start)
   TM_CREATE  u8 mode, u16 width, u8 maxTouches (0 = no limit), u8 scoreToWin, u8 flags (bits 0-1 left dash mode, 2-3 right dash mode, 4 fast dash hits, 5-6 dash delay)
   TM_JOIN    u16 room
   TM_SEAT    u8 seat                   move to a free seat of the own room
@@ -27,10 +28,10 @@ client -> server
 server -> client
   TM_ROOMS   u8 count, count x room                                     reliable
              room = u16 id, u8 mode, u16 width, u8 maxTouches, u8 scoreToWin, u8 flags, u8 running,
-                    u8 seats, seats x (u8 kind 0 free 1 player 2 bot, str name)
+                    u8 seats, seats x (u8 kind 0 free 1 player 2 bot, str name, u8 power)
   TM_INROOM  u16 room (0 = none)                                         reliable
   TM_START   u16 room, u8 mode, u16 width, u8 maxTouches, u8 scoreToWin, u8 flags,
-             u8 seats, u8 yourSeat, seats x (u8 side, u8 kind, str name, u32 color)  reliable
+             u8 seats, u8 yourSeat, seats x (u8 side, u8 kind, str name, u32 color, u8 power)  reliable
   TM_STATE   i8 lead, State (contains the frame and every blob's input)   unreliable sequenced
   TM_SEATS   u8 seats, seats x (u8 kind, str name)   (a player was replaced by a bot) reliable
   TM_END     i8 winner side (-1 = aborted)                               reliable
@@ -51,7 +52,7 @@ str = u8 length + bytes (at most 32)
 namespace team
 {
 
-const unsigned char PROTOCOL = 11;   // 3: serve toss, dash; 4: dash scales with the court, spectators, chat; 5: team chat; 6: dash in 1 vs 1 (room flag); 7: dash hits are faster; 8: dash per side in every mode, fast dash hits a room flag; 9: dash modes (sideways, all ways), delay, last direction, down input; 10: dash cooldown once per ball; 11: dash hits go towards the dash, the serve too
+const unsigned char PROTOCOL = 12;   // 12: blob characters with powers (Power.h); 3: serve toss, dash; 4: dash scales with the court, spectators, chat; 5: team chat; 6: dash in 1 vs 1 (room flag); 7: dash hits are faster; 8: dash per side in every mode, fast dash hits a room flag; 9: dash modes (sideways, all ways), delay, last direction, down input; 10: dash cooldown once per ball; 11: dash hits go towards the dash, the serve too
 const int CHAT_MAX = 60;           // characters in a chat message
 const int INPUT_REDUNDANCY = 12;   // inputs repeated in every TM_INPUT, so lost packets don't matter
 
@@ -66,6 +67,7 @@ enum SubType : unsigned char
 	TM_INPUT,
 	TM_WATCH,       // watch a running room
 	TM_CHAT,        // message (client -> server: text, team flag; server -> clients: name, text, team flag)
+	TM_POWER,       // the own blob character
 	TM_ROOMS = 32,
 	TM_INROOM,
 	TM_START,
@@ -126,6 +128,9 @@ inline void writeState(RakNet::BitStream& s, const State& st)
 		uint8_t dash[4];
 		st.blob[i].dash.pack(dash);
 		for (uint8_t d : dash) s.Write(d);
+		uint8_t power[3];
+		st.blob[i].power.pack(power);
+		for (uint8_t d : power) s.Write(d);
 	}
 	writeVec(s, st.ballPos);
 	writeVec(s, st.ballVel);
@@ -161,6 +166,10 @@ inline bool readState(RakNet::BitStream& s, State& st)
 		for (uint8_t& d : dash)
 			if (!s.Read(d)) return false;
 		st.blob[i].dash.unpack(dash);
+		uint8_t power[3];
+		for (uint8_t& d : power)
+			if (!s.Read(d)) return false;
+		st.blob[i].power.unpack(power);
 		st.blob[i].squish = sq;
 		st.input[i] = in;
 	}
@@ -188,6 +197,7 @@ struct RoomInfo
 	bool running = false;
 	std::vector<unsigned char> kind;
 	std::vector<std::string> name;
+	std::vector<unsigned char> power;   // team::Power of each seat
 	int freeSeats() const { return (int)std::count(kind.begin(), kind.end(), (unsigned char)SEAT_FREE); }
 };
 
@@ -205,6 +215,7 @@ inline void writeRoom(RakNet::BitStream& s, const RoomInfo& r)
 	{
 		s.Write(r.kind[i]);
 		writeStr(s, r.name[i]);
+		s.Write(i < r.power.size() ? r.power[i] : (unsigned char)0);
 	}
 }
 
@@ -223,8 +234,9 @@ inline bool readRoom(RakNet::BitStream& s, RoomInfo& r)
 	r.running = running;
 	r.kind.resize(n);
 	r.name.resize(n);
+	r.power.resize(n);
 	for (int i = 0; i < n; ++i)
-		if (!s.Read(r.kind[i]) || !readStr(s, r.name[i]))
+		if (!s.Read(r.kind[i]) || !readStr(s, r.name[i]) || !s.Read(r.power[i]))
 			return false;
 	return true;
 }

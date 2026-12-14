@@ -123,6 +123,9 @@
 	<string english = "dash button" translation = "Výpad" />
 	<string english = "dash key" translation = "Výpad" />
 	<string english = "dashing" translation = "výpad" />
+	<string english = "power key" translation = "klávesa síly" />
+	<string english = "power button" translation = "síla" />
+	<string english = "the power" translation = "síla" />
 	<string english = "down key" translation = "Dolů" />
 	<string english = "down button" translation = "Dolů" />
 	<string english = "moving down" translation = "dolů" />

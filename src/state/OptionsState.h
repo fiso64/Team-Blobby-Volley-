@@ -94,6 +94,7 @@ private:
 		IA_JUMP,
 		IA_DOWN,
 		IA_DASH,
+		IA_POWER,   // the power key of the blob character (team/Power.h)
 		IA_COUNT
 	};
 

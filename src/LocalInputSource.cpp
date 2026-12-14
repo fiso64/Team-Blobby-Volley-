@@ -44,6 +44,9 @@ PlayerInputAbs LocalInputSource::getNextInput()
 	PlayerInputAbs in = mInputDevice->transferInput( );
 	mDashPressed = in.isRelative() && in.wantsDash();
 	mDownPressed = in.isRelative() && in.wantsDown();
+	mPowerPressed = in.wantsPower();
+	// the power key only in a local game (never to the classic online server)
+	in.setPower(mMatch != nullptr && mPowerPressed);
 	// the dash only goes out in a local game with the dash on for this side, down only with the
 	// dash in all directions (never to the classic online server)
 	const int mode = mMatch ? MatchSettings::dashMode(mSide) : 0;

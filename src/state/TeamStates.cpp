@@ -59,7 +59,7 @@ namespace
 	}
 
 	/// view of a team state, for the game and the previews
-	CourtView viewOf(const team::State& st, float width, const std::vector<Color>& colors)
+	CourtView viewOf(const team::State& st, float width, const std::vector<Color>& colors, const uint8_t* powers = nullptr)
 	{
 		CourtView v;
 		v.width = width;
@@ -71,6 +71,9 @@ namespace
 			v.blobPos[i] = st.blob[i].pos;
 			v.blobAnim[i] = st.blob[i].anim;
 			v.blobColor[i] = i < (int)colors.size() ? colors[i] : Color(255, 255, 255);
+			v.blobPower[i] = powers ? powers[i] : 0;
+			v.blobPowerState[i] = st.blob[i].power;
+			v.blobVel[i] = st.blob[i].vel;
 		}
 		return v;
 	}
@@ -258,6 +261,158 @@ bool RulesEditor::draw(IMGUI& imgui, float top, bool compact)
 	return changed;
 }
 
+// ---------------------------------------------------------------- BlobPicker
+
+namespace
+{
+	// the color of each character on the selection screens
+	Color powerColor(int p)
+	{
+		switch (p)
+		{
+			case team::POWER_SPRINGER: return Color(70, 220, 255);
+			case team::POWER_KOLOSS: return Color(200, 150, 80);
+			case team::POWER_BLITZ: return Color(255, 210, 40);
+			default: return Color(170, 170, 170);
+		}
+	}
+
+	/// how a player presses the power key: the key or button of the input options, or touch
+	std::string powerKeyText(PlayerSide side)
+	{
+		UserConfig c;
+		c.loadFile("inputconfig.xml");
+		const std::string prefix = side == LEFT_PLAYER ? "left_blobby_" : "right_blobby_";
+		const std::string dev = c.getString(prefix + "device");
+		if (dev == "touch")
+			return "POWER: 2ND FINGER ON THE JUMP SIDE";
+		if (dev == "mouse")
+			return "POWER KEY: ONLY WITH KEYS OR TOUCH";
+		std::string key = InputManager::actionBinding(c, side, dev == "joystick" ? "joystick" : "keyboard", "power");
+		for (auto& ch : key)
+			ch = (char)std::toupper((unsigned char)ch);
+		return "POWER KEY: " + key;
+	}
+
+	void savePowers(int left, int right)
+	{
+		UserConfig c;
+		c.loadFile("config.xml");
+		if (left >= 0) c.setInteger("power_left", left);
+		if (right >= 0) c.setInteger("power_right", right);
+		c.saveFile("config.xml");
+	}
+}
+
+bool BlobPicker::draw(IMGUI& imgui, float x, float y, float w, int& power, const std::string& title, const Color& color)
+{
+	bool changed = false;
+	const float h = w * 0.75f;
+	// a fresh demo for a new choice, and every 40 seconds
+	if (!mDemo || mPower != power || mDemo->state().winner >= 0 || mFrames > 75 * 40)
+	{
+		team::Settings s;
+		s.width = 800;
+		s.scoreToWin = 99;
+		s.power[0] = (uint8_t)power;
+		mDemo.reset(new team::Match({team::SIDE_LEFT, team::SIDE_RIGHT}, s));
+		mDemo->takeEvents();
+		mPower = power;
+		mFrames = 0;
+		mBots[0] = team::Bot(0);
+		mBots[1] = team::Bot(1);
+	}
+	team::Input in[team::MAX_SLOTS];
+	for (int i = 0; i < 2; ++i)
+		in[i] = mBots[i].think(*mDemo, i);
+	mDemo->step(in);
+	mDemo->takeEvents();
+	mFrames++;
+
+	const Color accent = powerColor(power);
+	imgui.doText(imgui.getNextId(), Vector2(x + w / 2, y), title, TF_SMALL_FONT | TF_ALIGN_CENTER);
+	const float py = y + 22;
+	CourtView view = viewOf(mDemo->state(), 800, {color, Color(160, 160, 160)}, mDemo->settings().power);
+	view.ballMarker = false;
+	view.fxChannel = mChannel;
+	imgui.doOverlay(imgui.getNextId(), Vector2(x - 3, py - 3), Vector2(x + w + 3, py + h + 3), accent, 0.9);
+	imgui.doCourtPreview(imgui.getNextId(), Vector2(x, py), Vector2(x + w, py + h), view);
+
+	// < NAME >
+	const float ny = py + h + 14;
+	imgui.doOverlay(imgui.getNextId(), Vector2(x, ny - 4), Vector2(x + w, ny + 34), Color(20, 24, 32), 0.85);
+	imgui.doOverlay(imgui.getNextId(), Vector2(x, ny + 30), Vector2(x + w, ny + 34), accent, 1.0);
+	if (imgui.doImageButton(imgui.getNextId(), Vector2(x + 22, ny + 14), Vector2(36, 36), "gfx/pfeil_links.bmp", true))
+	{
+		power = (power + team::POWER_COUNT - 1) % team::POWER_COUNT;
+		changed = true;
+	}
+	if (imgui.doImageButton(imgui.getNextId(), Vector2(x + w - 22, ny + 14), Vector2(36, 36), "gfx/pfeil_rechts.bmp", true))
+	{
+		power = (power + 1) % team::POWER_COUNT;
+		changed = true;
+	}
+	imgui.doText(imgui.getNextId(), Vector2(x + w / 2, ny + 2), team::powerName(power), TF_ALIGN_CENTER);
+	imgui.doText(imgui.getNextId(), Vector2(x + w / 2, ny + 46), team::powerInfo(power, 0), TF_SMALL_FONT | TF_ALIGN_CENTER);
+	imgui.doText(imgui.getNextId(), Vector2(x + w / 2, ny + 64), team::powerInfo(power, 1), TF_SMALL_FONT | TF_ALIGN_CENTER);
+	if (*team::powerCost(power))
+	{
+		imgui.doOverlay(imgui.getNextId(), Vector2(x + w / 2 - 6 * std::strlen(team::powerCost(power)) - 8, ny + 84),
+			Vector2(x + w / 2 + 6 * std::strlen(team::powerCost(power)) + 8, ny + 102), Color(120, 30, 30), 0.7);
+		imgui.doText(imgui.getNextId(), Vector2(x + w / 2, ny + 86), team::powerCost(power), TF_SMALL_FONT | TF_ALIGN_CENTER);
+	}
+	return changed;
+}
+
+// ---------------------------------------------------------------- BlobSelectState
+
+BlobSelectState::BlobSelectState()
+{
+	UserConfig c;
+	c.loadFile("config.xml");
+	mPower[0] = team::clampPower(c.getInteger("power_left", 0));
+	mPower[1] = team::clampPower(c.getInteger("power_right", 0));
+	mRightHuman = c.getBool("right_player_human", false);
+	for (int i = 0; i < 2; ++i)
+		mColor[i] = c.loadPlayerIdentity((PlayerSide)i, false).getStaticColor();
+}
+
+void BlobSelectState::step_impl()
+{
+	IMGUI& imgui = getIMGUI();
+	imgui.doCursor();
+	imgui.doImage(GEN_ID, Vector2(400, 300), "background");
+	imgui.doOverlay(GEN_ID, Vector2(0, 0), Vector2(800, 600), Color(0, 0, 0), 0.8);
+	imgui.doText(GEN_ID, Vector2(400, 12), "CHOOSE YOUR BLOB", TF_ALIGN_CENTER);
+
+	mPicker[0].draw(imgui, 30, 56, 350, mPower[0], "PLAYER 1", mColor[0]);
+	mPicker[1].draw(imgui, 420, 56, 350, mPower[1], mRightHuman ? "PLAYER 2" : "CPU", mColor[1]);
+	imgui.doText(GEN_ID, Vector2(205, 506), powerKeyText(LEFT_PLAYER), TF_SMALL_FONT | TF_ALIGN_CENTER);
+	if (mRightHuman)
+		imgui.doText(GEN_ID, Vector2(595, 506), powerKeyText(RIGHT_PLAYER), TF_SMALL_FONT | TF_ALIGN_CENTER);
+	imgui.doText(GEN_ID, Vector2(400, 528), "KEYS: OPTIONS, INPUT", TF_SMALL_FONT | TF_ALIGN_CENTER);
+
+	if (imgui.doButton(GEN_ID, Vector2(224, 556), "START"))
+	{
+		savePowers(mPower[0], mPower[1]);
+		try
+		{
+			switchState(new LocalGameState());
+		}
+		catch (const std::exception& e)
+		{
+			std::cerr << "could not start the game: " << e.what() << std::endl;
+			switchState(new MainMenuState());
+		}
+		return;
+	}
+	if (imgui.doButton(GEN_ID, Vector2(424, 556), TextManager::LBL_CANCEL) || getInputMgr().exit())
+	{
+		savePowers(mPower[0], mPower[1]);
+		switchState(new MainMenuState());
+	}
+}
+
 // ---------------------------------------------------------------- RulesState
 
 // a rule script's file name as shown: "one_hit_wonder" -> "ONE HIT WONDER"
@@ -402,15 +557,8 @@ void RulesState::step_impl()
 		c.saveFile("config.xml");
 		if (mStartGame)
 		{
-			try
-			{
-				switchState(new LocalGameState());
-			}
-			catch (const std::exception& e)
-			{
-				std::cerr << "could not start the game: " << e.what() << std::endl;
-				switchState(new MainMenuState());
-			}
+			// the blobs are chosen next, then the game starts
+			switchState(new BlobSelectState());
 			return;
 		}
 		switchState(new OptionState());
@@ -432,6 +580,8 @@ TeamOnlineState::TeamOnlineState(const std::string& host, int port, bool lan) : 
 	UserConfig config;
 	config.loadFile("config.xml");
 	PlayerIdentity me = config.loadPlayerIdentity((PlayerSide)config.getInteger("network_side"), true);
+	mPower = team::clampPower(config.getInteger("power_left", 0));
+	mClient->setPower(mPower);
 	mClient->connect(host, port, me.getName(), me.getStaticColor().toInt());
 	// input delay (config.xml network_input_delay, frames): the own blob reacts later, the others and the
 	// ball need less prediction, so they jump less
@@ -582,6 +732,9 @@ team::Input TeamOnlineState::localInput()
 	// down: only for a dash in all directions
 	if (mInput->downPressed() || (mInput2 && mInput2->downPressed()))
 		in.down = true;
+	// the power key of the blob character (input options)
+	if (mInput->powerPressed() || (mInput2 && mInput2->powerPressed()))
+		in.power = true;
 	if (a.isRelative())
 	{
 		in.left = a.wantsLeft();
@@ -621,6 +774,26 @@ void TeamOnlineState::playSounds()
 	}
 }
 
+void TeamOnlineState::blobView()
+{
+	IMGUI& imgui = getIMGUI();
+	imgui.doText(GEN_ID, Vector2(400, 12), "CHOOSE YOUR BLOB", TF_ALIGN_CENTER);
+	UserConfig c;
+	c.loadFile("config.xml");
+	const Color color = c.loadPlayerIdentity((PlayerSide)c.getInteger("network_side"), true).getStaticColor();
+	mPicker.draw(imgui, 220, 56, 360, mPower, "YOU", color);
+	imgui.doText(GEN_ID, Vector2(400, 506), powerKeyText((PlayerSide)c.getInteger("network_side")), TF_SMALL_FONT | TF_ALIGN_CENTER);
+	imgui.doText(GEN_ID, Vector2(400, 528), "KEYS: OPTIONS, INPUT", TF_SMALL_FONT | TF_ALIGN_CENTER);
+	if (imgui.doButton(GEN_ID, Vector2(400, 556), TextManager::LBL_OK, TF_ALIGN_CENTER))
+	{
+		c.setInteger("power_left", mPower);
+		c.saveFile("config.xml");
+		mClient->setPower(mPower);
+		mBlobView = false;
+		imgui.resetSelection();
+	}
+}
+
 void TeamOnlineState::step_impl()
 {
 	IMGUI& imgui = getIMGUI();
@@ -656,6 +829,13 @@ void TeamOnlineState::step_impl()
 		return;
 	}
 
+	if (mBlobView)
+	{
+		blobView();
+		if (back)
+			mBlobView = false;
+		return;
+	}
 	if (const team::RoomInfo* r = mClient->myRoomInfo())
 	{
 		mCreating = false;
@@ -709,7 +889,13 @@ void TeamOnlineState::lobby()
 		mSelected = entries.empty() ? 0 : entries.size() - 1;
 	bool enter = false;
 	if (!entries.empty())
-		enter = imgui.doSelectbox(GEN_ID, Vector2(25, 60), Vector2(775, 400), entries, mSelected, TF_SMALL_FONT) == SBA_DBL_CLICK;
+		enter = imgui.doSelectbox(GEN_ID, Vector2(25, 60), Vector2(775, 370), entries, mSelected, TF_SMALL_FONT) == SBA_DBL_CLICK;
+	if (imgui.doButton(GEN_ID, Vector2(40, 384), std::string("YOUR BLOB: ") + team::powerName(mPower)))
+	{
+		mBlobView = true;
+		imgui.resetSelection();
+		return;
+	}
 
 	bool canJoin = !rooms.empty() && !rooms[mSelected].running && rooms[mSelected].freeSeats() > 0;
 	if ((imgui.doButton(GEN_ID, Vector2(40, 430), "JOIN", canJoin ? TF_NORMAL : TF_NORMAL) || enter) && canJoin)
@@ -813,7 +999,10 @@ void TeamOnlineState::room(const team::RoomInfo& r)
 		else
 		{
 			imgui.doText(GEN_ID, Vector2(x + 20, y), r.name[i]);
-			imgui.doText(GEN_ID, Vector2(x + 20, y + 30), r.kind[i] == team::SEAT_BOT ? "bot" : "player", TF_SMALL_FONT);
+			std::string what = r.kind[i] == team::SEAT_BOT ? "bot" : "player";
+			if (i < r.power.size())
+				what += std::string(" - ") + team::powerName(r.power[i]);
+			imgui.doText(GEN_ID, Vector2(x + 20, y + 30), what, TF_SMALL_FONT);
 		}
 	}
 	if (r.freeSeats() > 0)
@@ -829,6 +1018,12 @@ void TeamOnlineState::room(const team::RoomInfo& r)
 	else
 	{
 		imgui.doText(GEN_ID, Vector2(40, 330), "starting...", TF_SMALL_FONT);
+	}
+	if (imgui.doButton(GEN_ID, Vector2(40, 430), std::string("YOUR BLOB: ") + team::powerName(mPower)))
+	{
+		mBlobView = true;
+		imgui.resetSelection();
+		return;
 	}
 	if (imgui.doButton(GEN_ID, Vector2(480, 530), "LEAVE"))
 		mClient->leave();
@@ -851,7 +1046,7 @@ void TeamOnlineState::game()
 		Color team = TEAM_COLOR[sd][std::min(nth[sd]++, 1)];
 		colors.push_back(mClient->isBot(i) ? team : Color(mClient->color(i)));
 	}
-	CourtView view = viewOf(st, mClient->settings().width, colors);
+	CourtView view = viewOf(st, mClient->settings().width, colors, mClient->settings().power);
 	for (int i = 0; i < view.blobs; ++i)
 		view.label[i] = i == mClient->mySeat() ? std::string("YOU") : mClient->name(i);
 	const bool spectator = mClient->spectating();

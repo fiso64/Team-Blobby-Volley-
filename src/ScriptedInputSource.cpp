@@ -278,7 +278,20 @@ PlayerInputAbs ScriptedInputSource::getNextInput()
 	}
 
 	recordDir((wantright ? 1 : 0) - (wantleft ? 1 : 0));
+	// the blob character's power (team/Power.h): air jump, smash (the real, unmirrored state)
+	bool powerKey = false;
+	const int power = MatchSettings::power(mSide);
+	if (power != team::POWER_NONE)
+	{
+		const DuelMatchState real = mMatch->getState();
+		const Vector2 me = real.getBlobPosition(mSide);
+		const Vector2 ball = real.getBallPosition();
+		powerKey = team::powerBot(real.getBlobPower(mSide), power, me, real.getBlobVelocity(mSide), me.y >= GROUND_PLANE_HEIGHT,
+			ball, real.getBallVelocity(), (ball.x < MatchSettings::net()) == (mSide == LEFT_PLAYER),
+			real.logicState.isGameRunning, mSide == LEFT_PLAYER ? 1 : -1);
+	}
 	PlayerInputAbs raw_input{wantleft, wantright, wantjump};
+	raw_input.setPower(powerKey);
 	if(mSide == RIGHT_PLAYER) {
 		raw_input.swapSides();
 	}

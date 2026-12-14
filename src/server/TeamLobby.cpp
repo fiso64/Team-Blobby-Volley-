@@ -112,6 +112,7 @@ RoomInfo TeamLobby::info(const Room& r) const
 	{
 		i.kind.push_back(s.kind);
 		i.name.push_back(s.name);
+		i.power.push_back(s.power);
 	}
 	return i;
 }
@@ -173,12 +174,14 @@ void TeamLobby::handle(const packet_ptr& packet)
 		unsigned char proto = 0;
 		std::string name;
 		unsigned int color = 0;
-		if (!s.Read(proto) || proto != PROTOCOL || !readStr(s, name) || !s.Read(color))
+		unsigned char power = 0;
+		if (!s.Read(proto) || proto != PROTOCOL || !readStr(s, name) || !s.Read(color) || !s.Read(power))
 			return;
 		leave(who, false);
 		Client& c = mClients[who];
 		c.name = name.empty() ? "Blobby" : name;
 		c.color = color;
+		c.power = (unsigned char)clampPower(power);
 		c.room = 0;
 		sendRooms(&who);
 		return;
@@ -215,6 +218,7 @@ void TeamLobby::handle(const packet_ptr& packet)
 			seat.id = who;
 			seat.name = c.name;
 			seat.color = c.color;
+			seat.power = c.power;
 			c.room = r.id;
 			std::cout << "team: " << c.name << " opened room " << r.id << " (" << modeName(r.mode) << ")\n";
 			sendInRoom(who, r.id);
@@ -240,6 +244,7 @@ void TeamLobby::handle(const packet_ptr& packet)
 			freeSeat->id = who;
 			freeSeat->name = c.name;
 			freeSeat->color = c.color;
+			freeSeat->power = c.power;
 			c.room = rid;
 			sendInRoom(who, rid);
 			sendRooms();
@@ -278,9 +283,27 @@ void TeamLobby::handle(const packet_ptr& packet)
 			seat->kind = SEAT_BOT;
 			seat->name = "BOT " + std::to_string(++mBotCounter % 100);
 			seat->color = 0x808080;
+			seat->power = (unsigned char)(mBotCounter % POWER_COUNT);   // the bots take turns with the characters
 			seat->bot.reset(new Bot(1));
 			sendRooms();
 			tryStart(*r);
+			break;
+		}
+		case TM_POWER:
+		{
+			unsigned char p = 0;
+			if (!s.Read(p))
+				return;
+			c.power = (unsigned char)clampPower(p);
+			// in a room that has not started: the seat changes too
+			Room* r = room(c.room);
+			if (r && !r->match && !c.watching)
+			{
+				for (auto& seat : r->seats)
+					if (seat.kind == SEAT_PLAYER && seat.id == who)
+						seat.power = c.power;
+				sendRooms();
+			}
 			break;
 		}
 		case TM_WATCH:
@@ -448,6 +471,7 @@ void TeamLobby::sendStart(Room& r, PlayerID to, int you)
 		s.Write((unsigned char)r.seats[i].kind);
 		writeStr(s, r.seats[i].name);
 		s.Write(r.seats[i].color);
+		s.Write(r.seats[i].power);
 	}
 	send(s, to);
 }
@@ -457,6 +481,8 @@ void TeamLobby::tryStart(Room& r)
 	if (r.match || std::any_of(r.seats.begin(), r.seats.end(), [](const Seat& s) { return s.kind == SEAT_FREE; }))
 		return;
 	const std::vector<int> sides = seatSides(r.mode);
+	for (size_t i = 0; i < r.seats.size() && i < (size_t)MAX_SLOTS; ++i)
+		r.settings.power[i] = r.seats[i].power;
 	r.match.reset(new Match(sides, r.settings));
 	r.match->takeEvents();
 	for (size_t you = 0; you < r.seats.size(); ++you)

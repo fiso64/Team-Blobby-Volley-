@@ -39,11 +39,11 @@ namespace RakNet
 struct PlayerInput
 {
 	// constructors
-	PlayerInput() : left(false), right(false), up(false), dash(false), down(false)
+	PlayerInput() : left(false), right(false), up(false), dash(false), down(false), power(false)
 	{
 	}
 
-	PlayerInput(bool l, bool r, bool u, bool d = false, bool dn = false) : left(l), right(r), up(u), dash(d), down(dn)
+	PlayerInput(bool l, bool r, bool u, bool d = false, bool dn = false, bool p = false) : left(l), right(r), up(u), dash(d), down(dn), power(p)
 	{
 	}
 
@@ -63,6 +63,8 @@ struct PlayerInput
 	bool dash;
 	/// down (for a dash in all directions; local games only, like dash)
 	bool down;
+	/// the power key of the blob character (team/Power.h; local games only, like dash)
+	bool power;
 };
 
 
@@ -80,6 +82,7 @@ class PlayerInputAbs
 		void setJump( bool v);
 		void setDash( bool v );
 		void setDown( bool v );
+		void setPower( bool v );
 
 		void setTarget( short target, PlayerSide player );
 
@@ -90,6 +93,7 @@ class PlayerInputAbs
 		bool wantsJump() const { return mFlags & 4; }
 		bool wantsDash() const { return mFlags & 16; }
 		bool wantsDown() const { return mFlags & 32; }
+		bool wantsPower() const { return mFlags & 64; }
 		short getTarget() const { return mTarget; }
 		/// the target on the court (mTarget is a screen position, the screen shows the whole court)
 		float courtTarget() const;
@@ -112,7 +116,8 @@ class PlayerInputAbs
 			F_JUMP = 4,
 			F_RELATIVE = 8,
 			F_DASH = 16,
-			F_DOWN = 32
+			F_DOWN = 32,
+			F_POWER = 64
 		};
 		unsigned char mFlags;
 		short mTarget;

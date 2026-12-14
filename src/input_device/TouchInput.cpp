@@ -90,6 +90,8 @@ PlayerInputAbs TouchInputDevice::transferInput()
 		}
 	}
 
+	// a second finger in the jump area: the power key of the blob character (team/Power.h)
+	int jumpFingers = 0;
 	switch (mTouchType)
 	{
 	// ******************************************************************
@@ -112,6 +114,7 @@ PlayerInputAbs TouchInputDevice::transferInput()
 				// If finger has a valid jump position
 				if (finger->x > 0.7) {
 					input.setJump( true );
+					jumpFingers++;
 				}
 			}
 			else
@@ -124,6 +127,7 @@ PlayerInputAbs TouchInputDevice::transferInput()
 				// If finger has a valid jump position
 				if (finger->x < 0.3) {
 					input.setJump( true );
+					jumpFingers++;
 				}
 			}
 		}
@@ -168,6 +172,7 @@ PlayerInputAbs TouchInputDevice::transferInput()
 				// If finger has a valid jump position
 				if (finger->x > 0.7) {
 					input.setJump(true);
+					jumpFingers++;
 				}
 			}
 			else
@@ -188,6 +193,7 @@ PlayerInputAbs TouchInputDevice::transferInput()
 				// If finger has a valid jump position
 				if (finger->x < 0.3) {
 					input.setJump( true );
+					jumpFingers++;
 				}
 			}
 		}
@@ -199,5 +205,6 @@ PlayerInputAbs TouchInputDevice::transferInput()
 		// **************************************
 		break;
 	}
+	input.setPower(jumpFingers >= 2);
 	return input;
 }

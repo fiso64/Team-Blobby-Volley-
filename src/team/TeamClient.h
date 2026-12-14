@@ -46,6 +46,11 @@ public:
 	void join(unsigned short room);
 	void moveSeat(int seat);
 	void addBot(int seat = 255);
+	/// the own blob character (team::Power): sent with the hello, and right away when connected
+	void setPower(int power);
+	int power() const { return mPower; }
+	/// the character of a seat in the running game
+	int power(int seat) const { return mSettings.power[seat]; }
 	void leave();
 	/// watch a running room as a spectator
 	void watch(unsigned short room);
@@ -107,6 +112,7 @@ private:
 	void flushSimulated();
 
 	std::unique_ptr<RakClient> mNet;
+	int mPower = 0;
 
 	// BLOBBY_NET_SIM="one-way ms,jitter ms,loss %": a bad link for testing. Every team message
 	// waits one-way + up to jitter ms in each direction (so it can overtake another, as on the

@@ -224,6 +224,7 @@ void Client::receive()
 				s.Write(PROTOCOL);
 				writeStr(s, mName);
 				s.Write(mColor);
+				s.Write((unsigned char)mPower);
 				send(s, true);
 				mHelloSent = true;
 				mHelloTimer = 0;
@@ -346,8 +347,21 @@ void Client::handle(RakNet::BitStream& s, unsigned char sub)
 	}
 }
 
+void Client::setPower(int power)
+{
+	mPower = clampPower(power);
+	if (mHelloSent && mStatus != Status::FAILED)
+	{
+		RakNet::BitStream s;
+		header(s, TM_POWER);
+		s.Write((unsigned char)mPower);
+		send(s, true);
+	}
+}
+
 void Client::startGame(RakNet::BitStream& s)
 {
+	for (auto& p : mSettings.power) p = POWER_NONE;
 	unsigned short room;
 	unsigned char mode, touches, stw, flags, n, you;
 	unsigned short width;
@@ -368,8 +382,10 @@ void Client::startGame(RakNet::BitStream& s)
 	for (int i = 0; i < n; ++i)
 	{
 		unsigned char side, kind;
-		if (!s.Read(side) || !s.Read(kind) || !readStr(s, mNames[i]) || !s.Read(mColors[i]))
+		unsigned char power = 0;
+		if (!s.Read(side) || !s.Read(kind) || !readStr(s, mNames[i]) || !s.Read(mColors[i]) || !s.Read(power))
 			return;
+		mSettings.power[i] = (uint8_t)clampPower(power);
 		mSides[i] = side;
 		mKinds[i] = kind;
 	}

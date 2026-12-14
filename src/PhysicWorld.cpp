@@ -53,6 +53,7 @@ PhysicWorld::PhysicWorld()
 	mBlobState[RIGHT_PLAYER] = 0.0;
 
 	mDash[LEFT_PLAYER] = mDash[RIGHT_PLAYER] = team::Dash();
+	mPower[LEFT_PLAYER] = mPower[RIGHT_PLAYER] = team::PowerState();
 
 	mBlobPosition[LEFT_PLAYER] = Vector2( MatchSettings::courtWidth() / 4, GROUND_PLANE_HEIGHT);
 	mBlobPosition[RIGHT_PLAYER] = Vector2(MatchSettings::courtWidth() * 3 / 4, GROUND_PLANE_HEIGHT);
@@ -72,16 +73,16 @@ bool PhysicWorld::blobHitGround(PlayerSide player) const
 
 bool PhysicWorld::playerTopBallCollision(int player) const
 {
-	Vector2 blobby_position{mBlobPosition[player].x, mBlobPosition[player].y - BLOBBY_UPPER_SPHERE};
+	const int p = MatchSettings::power(player);
 	return circleCircleCollision( mBallPosition, BALL_RADIUS,
-								  blobby_position, BLOBBY_UPPER_RADIUS );
+								  team::upperSphere(mBlobPosition[player], p), team::upperRadius(p) );
 }
 
 inline bool PhysicWorld::playerBottomBallCollision(int player) const
 {
-	Vector2 blobby_position{mBlobPosition[player].x, mBlobPosition[player].y + BLOBBY_LOWER_SPHERE};
+	const int p = MatchSettings::power(player);
 	return circleCircleCollision( mBallPosition, BALL_RADIUS,
-								  blobby_position, BLOBBY_LOWER_RADIUS );
+								  team::lowerSphere(mBlobPosition[player], p), team::lowerRadius(p) );
 }
 
 inline bool PhysicWorld::circleCircleCollision(const Vector2& pos1, float rad1, const Vector2& pos2, float rad2)
@@ -139,15 +140,18 @@ void PhysicWorld::blobbyStartAnimation(PlayerSide player)
 		mCurrentBlobbyAnimationSpeed[player] = BLOBBY_ANIMATION_SPEED;
 }
 
-void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input)
+void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input, bool rally)
 {
 	float currentBlobbyGravity = GRAVITATION;
+	// the blob character's power (team/Power.h, as in team games): air jump, arming the smash
+	const int power = MatchSettings::power(player);
+	team::powerStep(mPower[player], power, input.up, input.power, blobHitGround(player), rally, mBlobVelocity[player]);
 
 	if (input.up)
 	{
 		if (blobHitGround(player))
 		{
-			mBlobVelocity[player].y = BLOBBY_JUMP_ACCELERATION;
+			mBlobVelocity[player].y = BLOBBY_JUMP_ACCELERATION * team::powerJump(power, rally);
 			blobbyStartAnimation( player );
 		}
 
@@ -159,8 +163,8 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input)
 		blobbyStartAnimation(player);
 	}
 
-	mBlobVelocity[player].x = (input.right ? BLOBBY_SPEED : 0) -
-								(input.left ? BLOBBY_SPEED : 0);
+	mBlobVelocity[player].x = ((input.right ? BLOBBY_SPEED : 0) -
+								(input.left ? BLOBBY_SPEED : 0)) * team::powerSpeed(power, rally);
 
 	// dash (local games, MatchSettings::dashMode of the side): the same as in the team
 	// engine (team/Dash.h)
@@ -220,15 +224,16 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input)
 
 bool PhysicWorld::handleBlobbyBallCollision(PlayerSide player)
 {
-	Vector2 collision_center = mBlobPosition[player];
+	const int power = MatchSettings::power(player);
+	Vector2 collision_center;
 	// check for impact
 	if(playerBottomBallCollision(player))
 	{
-		collision_center.y += BLOBBY_LOWER_SPHERE;
+		collision_center = team::lowerSphere(mBlobPosition[player], power);
 	}
 	else if(playerTopBallCollision(player))
 	{
-		collision_center.y -= BLOBBY_UPPER_SPHERE;
+		collision_center = team::upperSphere(mBlobPosition[player], power);
 	} else
 	{	// no impact!
 		return false;
@@ -244,7 +249,9 @@ bool PhysicWorld::handleBlobbyBallCollision(PlayerSide player)
 	// a dash hit (team/Dash.h, as in team games): towards the dash direction, faster with the setting
 	mBallVelocity = team::dashHitDirection(mDash[player], mBallVelocity.normalise());
 	const bool boost = MatchSettings::dashBoost() && team::dashHit(mDash[player]);
-	mBallVelocity = mBallVelocity.scale(BALL_COLLISION_VELOCITY * (boost ? team::DASH_HIT_BOOST : 1.f));
+	// BLITZ: an armed smash
+	const float smash = team::powerHit(mPower[player], power, mRally);
+	mBallVelocity = mBallVelocity.scale(BALL_COLLISION_VELOCITY * (boost ? team::DASH_HIT_BOOST : 1.f) * smash);
 	mBallPosition += mBallVelocity;
 
 	mCallback( MatchEvent{MatchEvent::BALL_HIT_BLOB, player, intensity} );
@@ -259,8 +266,9 @@ void PhysicWorld::step(const PlayerInput& leftInput, const PlayerInput& rightInp
 	short fpf = set_fpu_single_precision();
 
 	// Compute independent actions
-	handleBlob(LEFT_PLAYER, leftInput);
-	handleBlob(RIGHT_PLAYER, rightInput);
+	mRally = isGameRunning;
+	handleBlob(LEFT_PLAYER, leftInput, isGameRunning);
+	handleBlob(RIGHT_PLAYER, rightInput, isGameRunning);
 
 	// Move ball when game is running
 	if (isGameRunning)
@@ -282,11 +290,13 @@ void PhysicWorld::step(const PlayerInput& leftInput, const PlayerInput& rightInp
 	handleBallWorldCollisions();
 
 	// Collision between blobby and the net
-	if (mBlobPosition[LEFT_PLAYER].x+BLOBBY_LOWER_RADIUS>MatchSettings::net()-NET_RADIUS) // Collision with the net
-		mBlobPosition[LEFT_PLAYER].x=MatchSettings::net()-NET_RADIUS-BLOBBY_LOWER_RADIUS;
+	const float rL = team::lowerRadius(MatchSettings::power(LEFT_PLAYER));
+	const float rR = team::lowerRadius(MatchSettings::power(RIGHT_PLAYER));
+	if (mBlobPosition[LEFT_PLAYER].x+rL>MatchSettings::net()-NET_RADIUS) // Collision with the net
+		mBlobPosition[LEFT_PLAYER].x=MatchSettings::net()-NET_RADIUS-rL;
 
-	if (mBlobPosition[RIGHT_PLAYER].x-BLOBBY_LOWER_RADIUS<MatchSettings::net()+NET_RADIUS)
-		mBlobPosition[RIGHT_PLAYER].x=MatchSettings::net()+NET_RADIUS+BLOBBY_LOWER_RADIUS;
+	if (mBlobPosition[RIGHT_PLAYER].x-rR<MatchSettings::net()+NET_RADIUS)
+		mBlobPosition[RIGHT_PLAYER].x=MatchSettings::net()+NET_RADIUS+rR;
 
 	// Collision between blobby and the border
 	if (mBlobPosition[LEFT_PLAYER].x < LEFT_PLANE)
@@ -422,6 +432,7 @@ PhysicState PhysicWorld::getState() const
 	for (int i = 0; i < MAX_PLAYERS; ++i)
 	{
 		st.blobDash[i] = mDash[i];
+		st.blobPower[i] = mPower[i];
 	}
 
 	st.ballPosition = mBallPosition;
@@ -442,6 +453,7 @@ void PhysicWorld::setState(const PhysicState& ps)
 	for (int i = 0; i < MAX_PLAYERS; ++i)
 	{
 		mDash[i] = ps.blobDash[i];
+		mPower[i] = ps.blobPower[i];
 	}
 
 	mBallPosition = ps.ballPosition;

@@ -121,6 +121,37 @@ class RenderManagerSDL : public RenderManager
 		void drawCourtLines(int W, int oy);
 		int mWorldW = 0, mWorldH = 0;
 
+		// --- effects of the blob powers (team/Power.h)
+		struct Particle
+		{
+			Vector2 pos, vel;
+			float life = 0, maxLife = 1, size = 8, grow = 0, gravity = 0;
+			Color col;
+			bool additive = false;
+		};
+		struct Ring { Vector2 pos; float age = 0, maxAge = 20, radius = 40; Color col; bool flat = false; };
+		struct FxChannel
+		{
+			std::vector<Particle> parts;
+			std::vector<Ring> rings;
+			std::vector<Vector2> ballTrail;
+			int trailFrames = 0;     // frames the smash trail is still drawn
+			int shake = 0;           // frames of shaking left
+			float shakeAmount = 0;
+			float flash = 0;         // white flash over the court, 0..1
+			uint8_t lastFx[4] = {0, 0, 0, 0};
+			uint8_t lastAge[4] = {255, 255, 255, 255};
+			unsigned tick = 0;
+		};
+		std::map<int, FxChannel> mFx;
+		SDL_Texture* mGlow = nullptr;   // soft white dot, drawn tinted (added or blended)
+		SDL_Texture* glow();
+		void spawnPowerFx(FxChannel& fx, const CourtView& v);
+		void drawGlow(const Vector2& at, float size, const Color& col, float alpha, bool additive);
+		void drawRing(const Vector2& at, float rx, float ry, const Color& col, float alpha, int thick);
+		void drawBolt(const Vector2& from, const Vector2& to, const Color& col);
+		static SDL_Rect powerBlobRect(const Vector2& pos, float sx, float sy);
+
 #if !BLOBBY_FEATURE_HAS_BACKBUTTON
 		SDL_Texture* mBackFlag;
 #endif

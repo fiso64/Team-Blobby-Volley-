@@ -652,7 +652,7 @@ void RenderManagerSDL::refresh()
 void RenderManagerSDL::drawGame(const DuelMatchState& gameState)
 {
 	// a long court, or the dash (its trail): the court drawing of the team games
-	if (MatchSettings::courtWidth() != MatchSettings::DEFAULT_WIDTH || MatchSettings::anyDash())
+	if (MatchSettings::courtWidth() != MatchSettings::DEFAULT_WIDTH || MatchSettings::anyDash() || MatchSettings::anyPower())
 	{
 		CourtView v;
 		v.width = MatchSettings::courtWidth();
@@ -664,6 +664,9 @@ void RenderManagerSDL::drawGame(const DuelMatchState& gameState)
 			v.blobPos[i] = gameState.getBlobPosition((PlayerSide)i);
 			v.blobAnim[i] = gameState.getBlobState((PlayerSide)i);
 			v.blobColor[i] = mBlobColor[i];
+			v.blobPower[i] = (uint8_t)MatchSettings::power(i);
+			v.blobPowerState[i] = gameState.getBlobPower((PlayerSide)i);
+			v.blobVel[i] = gameState.getBlobVelocity((PlayerSide)i);
 			// dash trail: positions while dashing, fading out afterwards
 			auto& t = mDashTrail[i];
 			if (gameState.getBlobDash((PlayerSide)i) != 0)
@@ -880,6 +883,13 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 		for (int i = 0; i < v.blobs; ++i)
 		{
 			SDL_Rect b = blobShadowRect(blobShadowPosition(v.blobPos[i]));
+			const float k = team::powerSize(v.blobPower[i]);
+			if (k != 1.f)
+			{
+				const int cx = b.x + b.w / 2;
+				b.w = int(b.w * k); b.h = int(b.h * k);
+				b.x = cx - b.w / 2;
+			}
 			b.y += oy;
 			SDL_RenderCopy(mRenderer, blobTexture(i, int(v.blobAnim[i]) % 5, v.blobColor[i], true), nullptr, &b);
 		}
@@ -895,24 +905,145 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 	{
 		if (g.blob < 0 || g.blob >= v.blobs) continue;
 		SDL_Texture* t = blobTexture(g.blob, int(g.anim) % 5, v.blobColor[g.blob], false);
-		SDL_Rect b = blobRect(at(g.pos));
+		const float k = team::powerSize(v.blobPower[g.blob]);
+		SDL_Rect b = powerBlobRect(at(g.pos), k, k);
 		SDL_SetTextureAlphaMod(t, (Uint8)std::max(0.f, std::min(255.f, g.alpha * 255.f)));
 		SDL_RenderCopy(mRenderer, t, nullptr, &b);
 		SDL_SetTextureAlphaMod(t, 255);
 	}
 
+	// --- blob powers (team/Power.h): new effects, the smash trail behind the ball, glows
+	FxChannel& fx = mFx[v.fxChannel];
+	fx.tick++;
+	spawnPowerFx(fx, v);
+	if (fx.trailFrames > 0)
+	{
+		fx.trailFrames--;
+		fx.ballTrail.push_back(v.ball);
+		if (fx.ballTrail.size() > 14) fx.ballTrail.erase(fx.ballTrail.begin());
+		for (size_t k = 0; k < fx.ballTrail.size(); ++k)
+		{
+			const float t = (k + 1) / float(fx.ballTrail.size());
+			const float fade = std::min(1.f, fx.trailFrames / 20.f);
+			drawGlow(at(fx.ballTrail[k]), 40 + 70 * t, Color(255, 90, 0), 0.6f * t * fade, false);
+			drawGlow(at(fx.ballTrail[k]), 20 + 30 * t, Color(255, 245, 200), 0.5f * t * fade, true);
+		}
+	}
+	else
+		fx.ballTrail.clear();
+
 	SDL_Rect ball = ballRect(at(v.ball));
+	if (fx.trailFrames > 0)
+		drawGlow(at(v.ball), 120, Color(255, 200, 60), 0.6f * std::min(1.f, fx.trailFrames / 20.f), true);
 	SDL_RenderCopy(mRenderer, mBall[int(v.ballRot / M_PI / 2 * 16) % 16], nullptr, &ball);
+
 	for (int i = 0; i < v.blobs; ++i)
 	{
-		SDL_Rect b = blobRect(at(v.blobPos[i]));
+		const int p = v.blobPower[i];
+		const team::PowerState& ps = v.blobPowerState[i];
+		const Vector2 pos = at(v.blobPos[i]);
+		const float k = team::powerSize(p);
+		const Vector2 mid(pos.x, pos.y + 45 - 44.5f * k);   // middle of the drawn blob
+		float sx = k, sy = k;
+		if (p == team::POWER_SPRINGER)
+		{
+			// a springy shape: a little stretched, more while rising fast, squashed by an air jump
+			sx = 0.95f; sy = 1.06f;
+			if (v.blobVel[i].y < -7) { sx = 0.9f; sy = 1.14f; }
+			if (ps.fx == team::FX_AIRJUMP && ps.fxAge < 5) { sx = 1.12f; sy = 0.9f; }
+		}
+		const int glowLevel = team::powerGlow(ps, p);
+		const float pulse = 0.5f + 0.5f * std::sin(fx.tick * 0.18f + i);
+		if (glowLevel == 1)
+		{
+			// charged: a pulsing golden aura (blended, so it shows on sand and sky alike)
+			drawGlow(mid, 175 * k + 25 * pulse, Color(255, 150, 0), 0.55f + 0.25f * pulse, false);
+			drawGlow(mid, 115 * k, Color(255, 240, 150), 0.45f + 0.3f * pulse, true);
+		}
+		else if (glowLevel == 2)
+		{
+			// armed: blazing
+			drawGlow(mid, 250 * k + 40 * pulse, Color(255, 120, 0), 0.85f, false);
+			drawGlow(mid, 190 * k, Color(255, 230, 80), 1.f, true);
+			drawGlow(mid, 120 * k, Color(255, 255, 255), 0.9f, true);
+		}
+		if (p == team::POWER_SPRINGER && ps.airJump && v.blobPos[i].y < GROUND_PLANE_HEIGHT - 4)
+		{
+			drawGlow(Vector2(pos.x, pos.y + 46), 80 + 12 * pulse, Color(0, 170, 255), 0.6f, false);
+			drawGlow(Vector2(pos.x, pos.y + 46), 50, Color(180, 245, 255), 0.6f, true);
+		}
+		if (p == team::POWER_KOLOSS)
+			drawGlow(Vector2(pos.x, pos.y + 40), 150, Color(0, 0, 0), 0.25f, false);
+
+		SDL_Rect b = powerBlobRect(pos, sx, sy);
 		SDL_RenderCopy(mRenderer, blobTexture(i, int(v.blobAnim[i]) % 5, v.blobColor[i], false), nullptr, &b);
+
+		if (glowLevel == 2)
+		{
+			// armed: lightning crackles around the blob
+			for (int n = 0; n < 4; ++n)
+			{
+				const float a = (std::rand() % 628) / 100.f;
+				const float r0 = 30 + std::rand() % 10, r1 = 62 + std::rand() % 26;
+				drawBolt(Vector2(mid.x + std::cos(a) * r0, mid.y + std::sin(a) * r0),
+					Vector2(mid.x + std::cos(a) * r1, mid.y + std::sin(a) * r1), Color(255, 250, 170));
+			}
+		}
+		else if (glowLevel == 1 && fx.tick % 23 == (unsigned)(i * 5) % 23)
+		{
+			const float a = (std::rand() % 628) / 100.f;
+			drawBolt(Vector2(mid.x + std::cos(a) * 36, mid.y + std::sin(a) * 36),
+				Vector2(mid.x + std::cos(a) * 58, mid.y + std::sin(a) * 58), Color(255, 230, 120));
+		}
+	}
+
+	// particles and rings
+	for (size_t n = 0; n < fx.parts.size();)
+	{
+		Particle& q = fx.parts[n];
+		q.life += 1;
+		if (q.life >= q.maxLife) { fx.parts.erase(fx.parts.begin() + n); continue; }
+		q.pos = q.pos + q.vel;
+		q.vel.y += q.gravity;
+		q.vel = q.vel * 0.96f;
+		q.size += q.grow;
+		const float t = 1 - q.life / q.maxLife;
+		drawGlow(at(q.pos), q.size, q.col, q.additive ? t : t * 0.8f, q.additive);
+		++n;
+	}
+	for (size_t n = 0; n < fx.rings.size();)
+	{
+		Ring& r = fx.rings[n];
+		r.age += 1;
+		if (r.age >= r.maxAge) { fx.rings.erase(fx.rings.begin() + n); continue; }
+		const float t = r.age / r.maxAge;
+		const float rad = r.radius * (0.25f + 1.2f * std::sqrt(t));
+		drawRing(at(r.pos), rad, r.flat ? rad * 0.3f : rad, r.col, 1 - t, 3);
+		++n;
 	}
 
 	SDL_SetRenderTarget(mRenderer, screenTarget);
 	SDL_Rect full = {0, 0, 800, 600};
-	const SDL_Rect& d = dest ? *dest : full;
+	SDL_Rect d = dest ? *dest : full;
+	if (fx.shake > 0)
+	{
+		// the court shakes (a smash, a landing koloss)
+		const float a = fx.shakeAmount * fx.shake / 10.f * d.w / 800.f;
+		d.x += int((std::rand() % 200 - 100) / 100.f * a);
+		d.y += int((std::rand() % 200 - 100) / 100.f * a);
+		fx.shake--;
+	}
 	SDL_RenderCopy(mRenderer, mWorld, nullptr, &d);
+	if (fx.flash > 0.01f)
+	{
+		SDL_SetRenderDrawBlendMode(mRenderer, SDL_BLENDMODE_ADD);
+		SDL_SetRenderDrawColor(mRenderer, 255, 245, 210, (Uint8)(fx.flash * 95));
+		SDL_RenderFillRect(mRenderer, &d);
+		SDL_SetRenderDrawBlendMode(mRenderer, SDL_BLENDMODE_BLEND);
+		fx.flash *= 0.72f;
+	}
+	else
+		fx.flash = 0;
 
 	const float sx = d.w / float(W), sy = d.h / float(H);
 	if (v.ballMarker && v.ball.y + oy < 0)
@@ -928,4 +1059,213 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 		float y = d.y + (v.blobPos[i].y + oy - 70) * sy;
 		drawText(v.label[i], Vector2(x, y), TF_SMALL_FONT);
 	}
+}
+
+// ---------------------------------------------------------------- blob power effects
+
+SDL_Rect RenderManagerSDL::powerBlobRect(const Vector2& pos, float sx, float sy)
+{
+	// the feet stay where a normal blob's are (45 px under its position)
+	const int w = (int)lround(75 * sx), h = (int)lround(89 * sy);
+	return SDL_Rect{(int)lround(pos.x) - w / 2, (int)lround(pos.y + 45) - h, w, h};
+}
+
+SDL_Texture* RenderManagerSDL::glow()
+{
+	if (mGlow)
+		return mGlow;
+	const int N = 64;
+	SDL_Surface* sf = SDL_CreateRGBSurfaceWithFormat(0, N, N, 32, SDL_PIXELFORMAT_ARGB8888);
+	if (!sf)
+		return nullptr;
+	Uint32* px = (Uint32*)sf->pixels;
+	for (int y = 0; y < N; ++y)
+		for (int x = 0; x < N; ++x)
+		{
+			const float dx = (x + 0.5f - N / 2.f) / (N / 2.f), dy = (y + 0.5f - N / 2.f) / (N / 2.f);
+			const float r = std::sqrt(dx * dx + dy * dy);
+			const float a = r >= 1 ? 0 : (1 - r) * (1 - r * 0.5f);
+			px[y * (sf->pitch / 4) + x] = SDL_MapRGBA(sf->format, 255, 255, 255, (Uint8)(a * 255));
+		}
+	mGlow = SDL_CreateTextureFromSurface(mRenderer, sf);
+	SDL_FreeSurface(sf);
+	return mGlow;
+}
+
+void RenderManagerSDL::drawGlow(const Vector2& at, float size, const Color& col, float alpha, bool additive)
+{
+	SDL_Texture* t = glow();
+	if (!t || alpha <= 0)
+		return;
+	SDL_SetTextureBlendMode(t, additive ? SDL_BLENDMODE_ADD : SDL_BLENDMODE_BLEND);
+	SDL_SetTextureColorMod(t, col.r, col.g, col.b);
+	SDL_SetTextureAlphaMod(t, (Uint8)(std::min(1.f, alpha) * 255));
+	SDL_Rect r = {(int)lround(at.x - size / 2), (int)lround(at.y - size / 2), (int)lround(size), (int)lround(size)};
+	SDL_RenderCopy(mRenderer, t, nullptr, &r);
+}
+
+void RenderManagerSDL::drawRing(const Vector2& at, float rx, float ry, const Color& col, float alpha, int thick)
+{
+	SDL_SetRenderDrawBlendMode(mRenderer, SDL_BLENDMODE_BLEND);
+	SDL_SetRenderDrawColor(mRenderer, col.r, col.g, col.b, (Uint8)(std::max(0.f, std::min(1.f, alpha)) * 255));
+	SDL_Point pts[41];
+	for (int t = 0; t < thick; ++t)
+	{
+		for (int n = 0; n <= 40; ++n)
+		{
+			const float a = n / 40.f * 6.2831853f;
+			pts[n].x = (int)lround(at.x + std::cos(a) * (rx + t));
+			pts[n].y = (int)lround(at.y + std::sin(a) * (ry + t * ry / std::max(1.f, rx)));
+		}
+		SDL_RenderDrawLines(mRenderer, pts, 41);
+	}
+	SDL_SetRenderDrawBlendMode(mRenderer, SDL_BLENDMODE_BLEND);
+}
+
+void RenderManagerSDL::drawBolt(const Vector2& from, const Vector2& to, const Color& col)
+{
+	// a jagged line with a soft glow along it
+	SDL_Point pts[6];
+	const Vector2 d = to - from;
+	const Vector2 n(-d.y, d.x);
+	const float len = std::max(1.f, std::sqrt(n.x * n.x + n.y * n.y));
+	for (int k = 0; k < 6; ++k)
+	{
+		const float t = k / 5.f;
+		const float off = (k == 0 || k == 5) ? 0 : (std::rand() % 200 - 100) / 100.f * 7;
+		pts[k].x = (int)lround(from.x + d.x * t + n.x / len * off);
+		pts[k].y = (int)lround(from.y + d.y * t + n.y / len * off);
+	}
+	drawGlow((from + to) * 0.5f, 40, Color(255, 220, 80), 0.5f, true);
+	SDL_SetRenderDrawBlendMode(mRenderer, SDL_BLENDMODE_ADD);
+	SDL_SetRenderDrawColor(mRenderer, col.r, col.g, col.b, 255);
+	for (int o = 0; o < 2; ++o)
+	{
+		SDL_Point shifted[6];
+		for (int k = 0; k < 6; ++k) { shifted[k] = pts[k]; shifted[k].x += o; }
+		SDL_RenderDrawLines(mRenderer, shifted, 6);
+	}
+	SDL_SetRenderDrawBlendMode(mRenderer, SDL_BLENDMODE_BLEND);
+}
+
+void RenderManagerSDL::spawnPowerFx(FxChannel& fx, const CourtView& v)
+{
+	auto rnd = [](float lo, float hi) { return lo + (hi - lo) * (std::rand() % 1000) / 1000.f; };
+	for (int i = 0; i < v.blobs && i < 4; ++i)
+	{
+		const team::PowerState& ps = v.blobPowerState[i];
+		const bool fresh = ps.fxAge <= 3 && (ps.fxAge < fx.lastAge[i] || ps.fx != fx.lastFx[i]);
+		fx.lastAge[i] = ps.fxAge;
+		fx.lastFx[i] = ps.fx;
+		if (!fresh)
+			continue;
+		const Vector2 pos = v.blobPos[i];
+		const Vector2 feet(pos.x, pos.y + 44);
+		switch (ps.fx)
+		{
+			case team::FX_AIRJUMP:
+			{
+				// a puff of air under the feet and a ring pushed down
+				for (int n = 0; n < 16; ++n)
+				{
+					Particle q;
+					q.pos = feet + Vector2(rnd(-20, 20), rnd(-4, 6));
+					q.vel = Vector2(rnd(-4.5f, 4.5f), rnd(0.5f, 3.f));
+					q.maxLife = rnd(18, 30); q.size = rnd(18, 30); q.grow = 0.9f;
+					q.col = Color(235, 245, 255);
+					fx.parts.push_back(q);
+				}
+				for (int n = 0; n < 8; ++n)
+				{
+					Particle q;
+					q.pos = feet;
+					q.vel = Vector2(rnd(-3, 3), rnd(1, 5));
+					q.maxLife = rnd(10, 18); q.size = rnd(8, 14);
+					q.col = Color(90, 230, 255); q.additive = true;
+					fx.parts.push_back(q);
+				}
+				Ring r; r.pos = feet; r.maxAge = 18; r.radius = 70; r.col = Color(120, 235, 255); r.flat = true;
+				fx.rings.push_back(r);
+				break;
+			}
+			case team::FX_ARM:
+			{
+				// charged up: a burst of sparks and a flash on the blob
+				for (int n = 0; n < 14; ++n)
+				{
+					Particle q;
+					const float a = rnd(0, 6.283f), sp = rnd(2, 6);
+					q.pos = pos + Vector2(std::cos(a) * 20, std::sin(a) * 20);
+					q.vel = Vector2(std::cos(a) * sp, std::sin(a) * sp);
+					q.maxLife = rnd(8, 16); q.size = rnd(6, 12);
+					q.col = Color(255, 235, 120); q.additive = true;
+					fx.parts.push_back(q);
+				}
+				Ring r; r.pos = pos; r.maxAge = 12; r.radius = 60; r.col = Color(255, 230, 90);
+				fx.rings.push_back(r);
+				break;
+			}
+			case team::FX_SMASH:
+			{
+				// the smash: white flash, the court shakes, a shock ring and sparks from the ball, a fire trail
+				fx.flash = 1.f;
+				fx.shake = 12; fx.shakeAmount = 9;
+				fx.trailFrames = 55;
+				fx.ballTrail.clear();
+				for (int n = 0; n < 34; ++n)
+				{
+					Particle q;
+					const float a = rnd(0, 6.283f), sp = rnd(3, 11);
+					q.pos = v.ball;
+					q.vel = Vector2(std::cos(a) * sp, std::sin(a) * sp);
+					q.maxLife = rnd(14, 30); q.size = rnd(6, 16); q.gravity = 0.25f;
+					q.col = n % 3 ? Color(255, 120, 0) : Color(255, 255, 230); q.additive = n % 3 == 0;
+					fx.parts.push_back(q);
+				}
+				Ring a; a.pos = v.ball; a.maxAge = 16; a.radius = 110; a.col = Color(255, 240, 160);
+				Ring b = a; b.maxAge = 26; b.radius = 170; b.col = Color(255, 160, 40);
+				fx.rings.push_back(a);
+				fx.rings.push_back(b);
+				break;
+			}
+			case team::FX_FIZZLE:
+			{
+				// pressed too early: the charge goes up in smoke
+				for (int n = 0; n < 10; ++n)
+				{
+					Particle q;
+					q.pos = pos + Vector2(rnd(-20, 20), rnd(-30, 0));
+					q.vel = Vector2(rnd(-0.6f, 0.6f), rnd(-2.2f, -0.8f));
+					q.maxLife = rnd(25, 40); q.size = rnd(16, 28); q.grow = 0.6f;
+					q.col = Color(120, 120, 120);
+					fx.parts.push_back(q);
+				}
+				break;
+			}
+			case team::FX_LAND:
+			{
+				// the koloss lands: dust to both sides, the court shakes
+				if (v.blobVel[i].y < -1)   // only a real landing, not a jump starting again at once
+					break;
+				fx.shake = 7; fx.shakeAmount = 5;
+				for (int n = 0; n < 22; ++n)
+				{
+					Particle q;
+					const float dir = n % 2 ? 1.f : -1.f;
+					q.pos = feet + Vector2(dir * rnd(10, 40), rnd(-6, 4));
+					q.vel = Vector2(dir * rnd(1.5f, 6.f), rnd(-1.8f, 0.f));
+					q.maxLife = rnd(22, 38); q.size = rnd(20, 36); q.grow = 0.8f;
+					q.col = Color(225, 205, 160);
+					fx.parts.push_back(q);
+				}
+				Ring r; r.pos = feet; r.maxAge = 20; r.radius = 90; r.col = Color(255, 235, 190); r.flat = true;
+				fx.rings.push_back(r);
+				break;
+			}
+			default:
+				break;
+		}
+	}
+	if (fx.parts.size() > 400)
+		fx.parts.erase(fx.parts.begin(), fx.parts.begin() + (fx.parts.size() - 400));
 }

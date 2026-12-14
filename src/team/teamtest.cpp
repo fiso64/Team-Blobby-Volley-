@@ -462,6 +462,131 @@ static void simulate(const std::vector<int>& sides, const char* label, Settings 
 	CHECK(s.winner >= 0 || s.score[0] + s.score[1] >= 3, (std::string(label) + ": points keep being played").c_str());
 }
 
+// ---------------------------------------------------------------- powers (Power.h)
+static void powerChecks()
+{
+	// jump height of slot 0 (1 vs 1, left blob) with a character, holding jump; airJumpAt: the
+	// power key at this frame (-1: never)
+	auto peak = [](int power, int airJumpAt) {
+		Settings set; set.power[0] = (uint8_t)power;
+		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+		State st0 = m.state(); st0.running = true; st0.ballPos = Vector2(600, 100); m.setState(st0);
+		float top = GROUND_PLANE_HEIGHT;
+		for (int f = 0; f < 120; ++f)
+		{
+			Input in[4];
+			in[0].up = true;
+			in[0].power = f == airJumpAt;
+			m.step(in);
+			top = std::min(top, m.state().blob[0].pos.y);
+		}
+		return GROUND_PLANE_HEIGHT - top;
+	};
+	const float normal = peak(POWER_NONE, -1), spring = peak(POWER_SPRINGER, -1), giant = peak(POWER_KOLOSS, -1);
+	std::printf("jump heights: normal %.0f, springer %.0f, springer + air jump at the top %.0f, koloss %.0f\n", normal, spring,
+		peak(POWER_SPRINGER, 20), giant);
+	CHECK(spring > normal * 1.12f && spring < normal * 1.18f, "springer jumps about 15 % higher");
+	CHECK(peak(POWER_SPRINGER, 26) > spring + 70 && peak(POWER_SPRINGER, 26) < spring + 160, "springer: the power key in the air jumps once more");
+	CHECK(peak(POWER_NONE, 20) <= normal + 0.5f, "normal blob: no air jump");
+	CHECK(giant < normal && giant > normal * 0.9f, "koloss jumps a bit less");
+
+	// running speed
+	auto run = [](int power) {
+		Settings set; set.power[0] = (uint8_t)power;
+		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+		State st0 = m.state(); st0.running = true; st0.ballPos = Vector2(600, 100); m.setState(st0);
+		float x0 = m.state().blob[0].pos.x;
+		for (int f = 0; f < 10; ++f) { Input in[4]; in[0].right = true; m.step(in); }
+		return m.state().blob[0].pos.x - x0;
+	};
+	CHECK(run(POWER_SPRINGER) < run(POWER_NONE) && run(POWER_KOLOSS) < run(POWER_SPRINGER), "springer and koloss run slower");
+
+	// koloss: bigger, the feet stay on the ground, kept off the net by its size
+	CHECK(std::fabs(lowerSphere(Vector2(0, GROUND_PLANE_HEIGHT), POWER_KOLOSS).y + lowerRadius(POWER_KOLOSS)
+		- (lowerSphere(Vector2(0, GROUND_PLANE_HEIGHT), POWER_NONE).y + lowerRadius(POWER_NONE))) < 1.f,
+		"koloss stands on the ground like any blob");
+	CHECK(upperSphere(Vector2(0, 0), POWER_KOLOSS).y - upperRadius(POWER_KOLOSS) < -60, "koloss reaches higher");
+	{
+		Settings set; set.power[0] = POWER_KOLOSS;
+		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+		for (int f = 0; f < 200; ++f) { Input in[4]; in[0].right = true; m.step(in); }
+		CHECK(std::fabs(m.state().blob[0].pos.x - (400 - NET_RADIUS - lowerRadius(POWER_KOLOSS))) < 0.5f, "koloss stops at the net by its size");
+	}
+
+	// blitz: the ball hits the blob's head; armed (key pressed a few frames before) it leaves faster
+	auto hitSpeed = [](int power, int pressAt, bool rally) {
+		Settings set; set.power[0] = (uint8_t)power;
+		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+		State st = m.state();
+		st.running = rally;
+		st.ballPos = Vector2(st.blob[0].pos.x, st.blob[0].pos.y - 150);
+		st.ballVel = Vector2(0, 2);
+		m.setState(st);
+		for (int f = 0; f < 60; ++f)
+		{
+			Input in[4];
+			in[0].power = f == pressAt;
+			const Vector2 before = m.state().ballVel;
+			m.step(in);
+			const Vector2 after = m.state().ballVel;
+			if (after.y < 0 && before.y > 0)
+				return after.length();
+		}
+		return 0.f;
+	};
+	const float plain = hitSpeed(POWER_BLITZ, -1, true), smash = hitSpeed(POWER_BLITZ, 2, true);
+	std::printf("hit speed: %.1f, smash %.1f\n", plain, smash);
+	CHECK(plain > 0 && smash > plain * 1.3f, "blitz: power key just before the hit smashes the ball");
+	CHECK(hitSpeed(POWER_NONE, 2, true) < plain * 1.05f, "normal blob: the power key does nothing");
+	CHECK(hitSpeed(POWER_BLITZ, 2, false) < plain * 1.05f, "blitz: no smash on the serve");
+	{
+		Settings set; set.power[0] = POWER_BLITZ;
+		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+		State st = m.state(); st.running = true; st.ballPos = Vector2(600, 200); m.setState(st);
+		for (int f = 0; f < SMASH_WINDOW + 3; ++f) { Input in[4]; in[0].power = f == 0; m.step(in); }
+		CHECK(!m.state().blob[0].power.charged, "blitz: a press without a hit wastes the smash");
+		st = m.state(); st.running = false; m.setState(st);
+		Input none[4]; m.step(none);
+		CHECK(m.state().blob[0].power.charged, "blitz: recharged while the ball waits for the serve");
+	}
+
+	// the CPU players use their powers
+	{
+		Settings set; set.power[0] = POWER_SPRINGER; set.power[1] = POWER_BLITZ; set.scoreToWin = 99;
+		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+		Bot bots[2] = {Bot(1), Bot(1)};
+		int air = 0, smash = 0;
+		for (int f = 0; f < 75 * 120; ++f)
+		{
+			Input in[4];
+			for (int i = 0; i < 2; ++i) in[i] = bots[i].think(m, i);
+			m.step(in);
+			air += m.state().blob[0].power.fx == FX_AIRJUMP && m.state().blob[0].power.fxAge == 0;
+			smash += m.state().blob[1].power.fx == FX_SMASH && m.state().blob[1].power.fxAge == 0;
+		}
+		std::printf("bots in 2 minutes: %d air jumps, %d smashes, score %d:%d\n", air, smash, m.state().score[0], m.state().score[1]);
+		CHECK(air > 3 && smash > 0 && smash >= (m.state().score[0] + m.state().score[1]) / 3, "CPU players use their powers");
+	}
+
+	// the power state goes through the network unchanged
+	{
+		Settings set; set.power[0] = POWER_SPRINGER; set.power[1] = POWER_BLITZ;
+		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+		State st = m.state(); st.running = true; m.setState(st);
+		for (int f = 0; f < 30; ++f) { Input in[4]; in[0].up = true; in[0].power = f == 12; in[1].power = f == 20; m.step(in); }
+		RakNet::BitStream bs;
+		writeState(bs, m.state());
+		State back = m.state();
+		back.blob[0].power = PowerState(); back.blob[1].power = PowerState();
+		bool ok = readState(bs, back);
+		uint8_t a[3], b[3], c[3], d[3];
+		m.state().blob[0].power.pack(a); back.blob[0].power.pack(b);
+		m.state().blob[1].power.pack(c); back.blob[1].power.pack(d);
+		CHECK(ok && std::memcmp(a, b, 3) == 0 && std::memcmp(c, d, 3) == 0 && !m.state().blob[0].power.airJump && m.state().blob[1].power.armed > 0,
+			"power state survives the network");
+	}
+}
+
 // ---------------------------------------------------------------- network
 // scenario: A creates a room, B (and C) join, A fills the rest with bots, everybody plays
 // with the team bot brain on its own predicted match. Optionally B leaves halfway.
@@ -763,6 +888,13 @@ int main(int argc, char** argv)
 	else
 	{
 		engineChecks();
+		powerChecks();
+		{
+			Settings mixed; mixed.power[0] = POWER_SPRINGER; mixed.power[1] = POWER_KOLOSS; mixed.power[2] = POWER_BLITZ; mixed.power[3] = POWER_KOLOSS;
+			simulate({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, "sim 2v2 with powers", mixed, 1, 1);
+			Settings duel; duel.power[0] = POWER_BLITZ; duel.power[1] = POWER_SPRINGER;
+			simulate({SIDE_LEFT, SIDE_RIGHT}, "sim 1v1 blitz vs springer", duel, 1, 1);
+		}
 		simulate({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, "sim 2v2");
 		simulate({SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, "sim 2v1");
 		simulate({SIDE_LEFT, SIDE_RIGHT}, "sim 1v1");

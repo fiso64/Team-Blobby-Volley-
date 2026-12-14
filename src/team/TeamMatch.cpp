@@ -74,13 +74,16 @@ float Match::homeX(int slot) const
 void Match::handleBlob(int i, const Input& in)
 {
 	Blob& b = mS.blob[i];
+	const int p = mSet.power[i];
 	bool ground = b.pos.y >= GROUND_PLANE_HEIGHT;
 	float g = GRAVITATION;
+	// the character's power (Power.h): the air jump, arming the smash
+	powerStep(b.power, p, in.up, in.power, ground, mS.running, b.vel);
 	if (in.up)
 	{
 		if (ground)
 		{
-			b.vel.y = BLOBBY_JUMP_ACCELERATION;
+			b.vel.y = BLOBBY_JUMP_ACCELERATION * powerJump(p, mS.running);
 			if (b.animSpeed == 0) b.animSpeed = ANIM_SPEED;
 		}
 		g -= BLOBBY_JUMP_BUFFER;
@@ -88,7 +91,7 @@ void Match::handleBlob(int i, const Input& in)
 	if ((in.left || in.right) && ground && b.animSpeed == 0)
 		b.animSpeed = ANIM_SPEED;
 
-	b.vel.x = (in.right ? BLOBBY_SPEED : 0) - (in.left ? BLOBBY_SPEED : 0);
+	b.vel.x = ((in.right ? BLOBBY_SPEED : 0) - (in.left ? BLOBBY_SPEED : 0)) * powerSpeed(p, mS.running);
 	// dash (Dash.h): the way the room lets this side dash, in any mode
 	if (dashStep(b.dash, in.left, in.right, in.up, in.down, in.dash, mSet.dashMode[b.side], mSet.dashDelay,
 			b.side == SIDE_LEFT ? 1 : -1, (mS.ballPos.x < mSet.width / 2) == (b.side == SIDE_LEFT)) && b.animSpeed == 0)
@@ -121,17 +124,21 @@ void Match::handleBlob(int i, const Input& in)
 bool Match::hitBall(int i)
 {
 	Blob& b = mS.blob[i];
-	Vector2 c = b.pos;
-	if (circles(mS.ballPos, BALL_RADIUS, Vector2(b.pos.x, b.pos.y + BLOBBY_LOWER_SPHERE), BLOBBY_LOWER_RADIUS))
-		c.y += BLOBBY_LOWER_SPHERE;
-	else if (circles(mS.ballPos, BALL_RADIUS, Vector2(b.pos.x, b.pos.y - BLOBBY_UPPER_SPHERE), BLOBBY_UPPER_RADIUS))
-		c.y -= BLOBBY_UPPER_SPHERE;
+	const int p = mSet.power[i];
+	Vector2 c;
+	if (circles(mS.ballPos, BALL_RADIUS, lowerSphere(b.pos, p), lowerRadius(p)))
+		c = lowerSphere(b.pos, p);
+	else if (circles(mS.ballPos, BALL_RADIUS, upperSphere(b.pos, p), upperRadius(p)))
+		c = upperSphere(b.pos, p);
 	else
 		return false;
 
 	float intensity = std::min(1.f, Vector2(mS.ballVel, b.vel).length() / 25.f);
 	// a dash hit (Dash.h): towards the dash direction, and faster with the room flag
-	const float speed = BALL_COLLISION_VELOCITY * (mSet.dashBoost && dashHit(b.dash) ? DASH_HIT_BOOST : 1.f);
+	float speed = BALL_COLLISION_VELOCITY * (mSet.dashBoost && dashHit(b.dash) ? DASH_HIT_BOOST : 1.f);
+	// BLITZ: an armed smash (only for a valid ball in play)
+	if (mS.ballValid)
+		speed *= powerHit(b.power, p, mS.running);
 	mS.ballVel = dashHitDirection(b.dash, (-Vector2(mS.ballPos, c)).normalise()).scale(speed);
 	mS.ballPos += mS.ballVel;
 	if (mS.ballValid)
@@ -258,10 +265,10 @@ void Match::separateTeammates()
 	// blobs of one team push each other apart sideways, so they can stand next
 	// to each other but never inside each other. A blob held by the wall or the
 	// net doesn't give way, then the other one is pushed back the whole way.
-	const float minDist = 2 * BLOBBY_LOWER_RADIUS - 6;
 	auto clampX = [&](Blob& b) {
-		float lo = b.side == SIDE_LEFT ? LEFT_PLANE : mSet.width / 2 + NET_RADIUS + BLOBBY_LOWER_RADIUS;
-		float hi = b.side == SIDE_LEFT ? mSet.width / 2 - NET_RADIUS - BLOBBY_LOWER_RADIUS : mSet.width;
+		const float r = lowerRadius(mSet.power[&b - mS.blob]);
+		float lo = b.side == SIDE_LEFT ? LEFT_PLANE : mSet.width / 2 + NET_RADIUS + r;
+		float hi = b.side == SIDE_LEFT ? mSet.width / 2 - NET_RADIUS - r : mSet.width;
 		b.pos.x = std::max(lo, std::min(hi, b.pos.x));
 	};
 	for (int i = 0; i < mS.slots; ++i)
@@ -276,6 +283,7 @@ void Match::separateTeammates()
 			// two blobs walking towards each other swap places instead of blocking
 			if (a.vel.x * b.vel.x < 0)
 				continue;
+			const float minDist = lowerRadius(mSet.power[i]) + lowerRadius(mSet.power[j]) - 6;
 			float dx = b.pos.x - a.pos.x;
 			if (std::fabs(dx) >= minDist)
 				continue;
@@ -351,10 +359,11 @@ void Match::step(const Input* in)
 	for (int i = 0; i < mS.slots; ++i)
 	{
 		Blob& b = mS.blob[i];
+		const float r = lowerRadius(mSet.power[i]);
 		if (b.side == SIDE_LEFT)
-			b.pos.x = std::max(LEFT_PLANE, std::min(b.pos.x, (mSet.width / 2) - NET_RADIUS - BLOBBY_LOWER_RADIUS));
+			b.pos.x = std::max(LEFT_PLANE, std::min(b.pos.x, (mSet.width / 2) - NET_RADIUS - r));
 		else
-			b.pos.x = std::min(mSet.width, std::max(b.pos.x, (mSet.width / 2) + NET_RADIUS + BLOBBY_LOWER_RADIUS));
+			b.pos.x = std::min(mSet.width, std::max(b.pos.x, (mSet.width / 2) + NET_RADIUS + r));
 	}
 
 	if (!mS.running)

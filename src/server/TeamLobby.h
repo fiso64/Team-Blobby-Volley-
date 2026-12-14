@@ -43,6 +43,7 @@ private:
 	{
 		std::string name;
 		unsigned int color = 0;
+		unsigned char power = 0;   // team::Power
 		unsigned short room = 0;
 		bool watching = false;   // in `room` as a spectator
 	};
@@ -52,6 +53,7 @@ private:
 		PlayerID id;
 		std::string name;
 		unsigned int color = 0;
+		unsigned char power = 0;
 		std::unique_ptr<team::Bot> bot;
 		std::map<unsigned int, unsigned char> inputs;   // frame -> bits
 		unsigned char last = 0;

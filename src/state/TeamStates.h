@@ -10,6 +10,8 @@ online (rooms, seats, bots, the game itself).
 
 #include "State.h"
 #include "team/TeamClient.h"
+#include "team/TeamBot.h"
+#include "Color.h"
 
 class InputSource;
 class LocalInputSource;
@@ -46,6 +48,36 @@ private:
 	std::string mWidthText, mTouchText;
 	unsigned mWidthCursor = 0, mTouchCursor = 0;
 	int mShownWidth = -1, mShownTouches = -1;
+};
+
+/// one blob character (team/Power.h) with a live demo: a CPU plays with the power on a small court
+class BlobPicker
+{
+public:
+	/// channel: the renderer keeps the effects of each demo apart
+	explicit BlobPicker(int channel) : mChannel(channel) {}
+	/// x, y: top left; w: width (the demo is 3/4 as high). Returns true when the power changed.
+	bool draw(IMGUI& imgui, float x, float y, float w, int& power, const std::string& title, const Color& color);
+private:
+	std::unique_ptr<team::Match> mDemo;
+	team::Bot mBots[2] = {team::Bot(0), team::Bot(1)};
+	int mPower = -1;
+	int mChannel;
+	int mFrames = 0;
+};
+
+/// nightly, before a local game: both sides choose their blob, then the game starts
+class BlobSelectState : public State
+{
+public:
+	BlobSelectState();
+	void step_impl() override;
+	const char* getStateName() const override { return "BlobSelectState"; }
+private:
+	int mPower[2] = {0, 0};
+	bool mRightHuman = false;
+	Color mColor[2];
+	BlobPicker mPicker[2] = {BlobPicker(101), BlobPicker(102)};
 };
 
 class RulesState : public State
@@ -111,4 +143,9 @@ private:
 	int mCreateMode = 2;
 	RulesEditor mEditor;
 	int mLastScore[2] = {0, 0};
+	// the own blob (team/Power.h; config.xml power_left)
+	int mPower = 0;
+	bool mBlobView = false;
+	BlobPicker mPicker{103};
+	void blobView();
 };

@@ -42,6 +42,8 @@ class LocalInputSource : public InputSource
 		bool dashPressed() const { return mDashPressed; }
 		/// the same for the down key or button
 		bool downPressed() const { return mDownPressed; }
+		/// the power key of the blob character (any device; touch: a second finger on the jump side)
+		bool powerPressed() const { return mPowerPressed; }
 
 	private:
 		bool dashWanted(const PlayerInputAbs& in);
@@ -51,6 +53,7 @@ class LocalInputSource : public InputSource
 		const DuelMatch* mMatch;
 		bool mDashPressed = false;
 		bool mDownPressed = false;
+		bool mPowerPressed = false;
 		int mPrevTarget = -1;              // touch / mouse: target of the last frame
 };
 
