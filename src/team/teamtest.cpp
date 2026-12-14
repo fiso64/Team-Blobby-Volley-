@@ -232,6 +232,59 @@ static void engineChecks()
 		CHECK(std::fabs(side - (up + 90) / 2) < 3 && std::fabs(diag - (up + 45) / 2) < 3 && std::fabs(back - (up - 90) / 2) < 3,
 			"dash hit: the ball goes halfway towards the dash direction");
 	}
+	// network state: a client that takes over the server's state through the network encoding
+	// must compute exactly what the server computes, or every replay drifts (rollback corrections)
+	for (auto sides : {std::vector<int>{SIDE_LEFT, SIDE_RIGHT}, std::vector<int>{SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}})
+	{
+		Settings set; set.dashMode[0] = set.dashMode[1] = DASH_ALL; set.maxTouches = 0;
+		Match server(sides, set);
+		std::vector<Bot> bots;
+		for (size_t i = 0; i < sides.size(); ++i) bots.emplace_back((int)i % 3);
+		int checks = 0, diverged = 0, firstBad = -1;
+		std::string what;
+		for (int f = 0; f < 75 * 120 && server.state().winner < 0; ++f)
+		{
+			if (f % 50 == 0)
+			{
+				// the client: the state as it arrives over the network, then the same inputs
+				RakNet::BitStream bs;
+				writeState(bs, server.state());
+				State got = server.state();
+				readState(bs, got);
+				Match client(sides, set);
+				client.setState(got);
+				Match ref(server);
+				for (int k = 0; k < 20; ++k)
+				{
+					Input in[4];
+					for (size_t i = 0; i < sides.size(); ++i) in[i] = bots[i].think(ref, (int)i);
+					ref.step(in); client.step(in);
+					ref.takeEvents(); client.takeEvents();
+				}
+				checks++;
+				const State& a = ref.state(); const State& b = client.state();
+				bool same = (a.ballPos - b.ballPos).length() < 1e-3f && a.score[0] == b.score[0] && a.score[1] == b.score[1];
+				for (int i = 0; i < a.slots; ++i) same &= (a.blob[i].pos - b.blob[i].pos).length() < 1e-3f;
+				if (!same)
+				{
+					diverged++;
+					if (firstBad < 0)
+					{
+						firstBad = f;
+						const State& o = server.state();
+						what = "squishWall " + std::to_string(o.squishWall) + " vs sent " + std::to_string(got.squishWall);
+					}
+				}
+			}
+			Input in[4];
+			for (size_t i = 0; i < sides.size(); ++i) in[i] = bots[i].think(server, (int)i);
+			server.step(in);
+			server.takeEvents();
+		}
+		std::printf("network state %zu blobs: %d of %d replays from a sent state differ (first at frame %d; %s)\n",
+			sides.size(), diverged, checks, firstBad, what.c_str());
+		CHECK(diverged == 0, "network state: a replay from the sent state matches the server");
+	}
 	// 0) serve toss: the server may throw the ball up and hit it again; a third touch
 	//    in a row is a double touch (2v2), and the toss does not use up a touch
 	for (int maxT : {3, 1})
@@ -442,6 +495,7 @@ static int network(const char* host, int port, Mode mode, int seconds, bool leav
 	int phase = 0, tick = 0, leftAt = -1;
 	double ownSum = 0, otherSum = 0; int corrN = 0; float ownMax = 0;
 	int aheadMin = 999, aheadMax = -999;
+	double aheadSum = 0; int aheadN = 0;
 	bool started = false, sawBotReplace = false;
 	while (std::chrono::steady_clock::now() - t0 < std::chrono::seconds(seconds))
 	{
@@ -495,6 +549,7 @@ static int network(const char* host, int port, Mode mode, int seconds, bool leav
 		if (a.status() == team::Client::Status::PLAYING)
 		{
 			started = true;
+			if (a.confirmed().frame > 75 * 3) { aheadSum += a.framesAhead(); aheadN++; }
 			if (tick % 75 == 0)
 			{
 				aheadMin = std::min(aheadMin, a.framesAhead());
@@ -539,6 +594,7 @@ static int network(const char* host, int port, Mode mode, int seconds, bool leav
 		std::this_thread::sleep_for(std::chrono::milliseconds(13));
 	}
 	team::Client& a = *cl[0];
+	std::printf("network %s: frames ahead on average %.1f\n", modeName(mode), aheadN ? aheadSum / aheadN : 0);
 	std::printf("network %s: started %d, score %d:%d, winner %d, frames ahead %d..%d, lead %d, ping %d, "
 				"own correction avg %.2f max %.1f, any correction avg %.2f\n",
 		modeName(mode), started, a.confirmed().score[0], a.confirmed().score[1], a.winner(), aheadMin, aheadMax,

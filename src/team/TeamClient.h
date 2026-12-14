@@ -98,8 +98,20 @@ private:
 	void startGame(RakNet::BitStream& s);
 	Input inputFor(unsigned int frame, int seat, const State& base) const;
 	void advance(int frames, const Input& local);
+	/// sends through RakNet, or through the simulated link (BLOBBY_NET_SIM)
+	void send(const RakNet::BitStream& s, bool reliable);
+	void flushSimulated();
 
 	std::unique_ptr<RakClient> mNet;
+
+	// BLOBBY_NET_SIM="one-way ms,jitter ms,loss %": a bad link for testing. Every team message
+	// waits one-way + up to jitter ms in each direction (so it can overtake another, as on the
+	// internet); unreliable ones (inputs, states) are lost with the given chance
+	struct SimPacket { double due; std::vector<unsigned char> data; bool reliable; };
+	bool mSimOn = false;
+	double mSimDelay = 0, mSimJitter = 0, mSimLoss = 0;
+	std::vector<SimPacket> mSimOut, mSimIn;
+	double simDue() const;
 	Status mStatus = Status::CONNECTING;
 	std::string mName;
 	unsigned int mColor = 0;
@@ -126,6 +138,7 @@ private:
 	unsigned int mPredFrame = 0;
 	std::map<unsigned int, unsigned char> mMyInputs;
 	int mLead = 0;
+	std::vector<int> mLeadWindow;   // the leads of the last states, newest last
 	bool mSpectator = false;
 	std::vector<ChatLine> mChat;
 	int mTick = 0;

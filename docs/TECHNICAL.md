@@ -161,6 +161,14 @@ running, which made every first touch plain), and every dash hit goes halfway be
 (contact point to ball centre) and the dash direction (`dashHitDirection`), so a diagonal dash serve flies
 diagonally. The tilt comes with every dash hit; FAST DASH HITS only switches the speed.
 The default dash cooldown is SHORT (`Settings::dashDelay`, `MatchSettings`, config.xml `dash_delay` 1).
+Team netcode latency: the client's RakNet thread slept 10 ms per cycle (`Connect(..., 10)`), and it sends and
+receives in that cycle, so every input and state could wait up to 10 ms more; now `RAKNET_THREAD_SLEEP_TIME` (1, as
+classic online): localhost ping 20 -> 3 ms. The input lead is now steered by its smallest value over the last second
+(`LEAD_WINDOW`, kept at 1..2 frames, a full fresh window before a frame is taken away) instead of the latest value
+kept at 2..6. Measured with `BLOBBY_NET_SIM` (the client delays, jitters and drops its team messages; 2 vs 2, 80 ms
+RTT, 10 ms jitter, 2 % loss): 12.5 -> 11.1 frames ahead of the server, 110 -> 93 ms ping; the own blob in 1 vs 1 is
+still (nearly) never corrected. A determinism check in team-test replays from states sent through the network
+encoding: client and server compute the same. team-test prints the average frames ahead.
 Build 23: CPU strength levels (`state/BotLevels.h`): BEGINNER 40, EASY 24, MEDIUM 15, HARD 7, EXPERT 0, stored as
 the reaction delay in `left/right_script_strength` (the original slider went to 25). The options screen labels its
 columns (you / opponent, name, played by, CPU strength only for a CPU); the rules screen before a local match sets

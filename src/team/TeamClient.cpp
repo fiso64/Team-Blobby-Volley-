@@ -1,4 +1,5 @@
 #include "TeamClient.h"
+#include "Global.h"
 
 #include <algorithm>
 #include <chrono>
@@ -14,14 +15,66 @@ namespace team
 
 namespace
 {
-	const int TARGET_LEAD_MIN = 2;   // inputs should reach the server 2-6 frames before they are needed
-	const int TARGET_LEAD_MAX = 6;
+	// inputs should reach the server just before they are needed: the smallest lead of the last
+	// second (so the jitter of the link is in it) is kept between these
+	const int TARGET_LEAD_MIN = 1;
+	const int TARGET_LEAD_MAX = 2;
+	const size_t LEAD_WINDOW = 75;   // states (one second) the smallest lead is taken over
 	const float DECAY_BLOB = 0.85f;
 	const float DECAY_BALL = 0.80f;
 	const float SNAP = 150.f;
 }
 
-Client::Client() : mNet(new RakClient()) {}
+Client::Client() : mNet(new RakClient())
+{
+	if (const char* sim = std::getenv("BLOBBY_NET_SIM"))
+	{
+		mSimOn = std::sscanf(sim, "%lf,%lf,%lf", &mSimDelay, &mSimJitter, &mSimLoss) >= 1;
+		if (mSimOn)
+			std::fprintf(stderr, "team: simulated link %.0f ms one way, %.0f ms jitter, %.1f%% loss\n", mSimDelay, mSimJitter, mSimLoss);
+	}
+}
+
+double Client::simDue() const
+{
+	const double now = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+	return now + mSimDelay + mSimJitter * (std::rand() / (double)RAND_MAX);
+}
+
+void Client::send(const RakNet::BitStream& s, bool reliable)
+{
+	if (!mSimOn)
+	{
+		mNet->Send(&s, HIGH_PRIORITY, reliable ? RELIABLE_ORDERED : UNRELIABLE_SEQUENCED, 0);
+		return;
+	}
+	if (!reliable && std::rand() / (double)RAND_MAX * 100 < mSimLoss)
+		return;
+	const unsigned char* d = s.GetData();
+	mSimOut.push_back({simDue(), std::vector<unsigned char>(d, d + s.GetNumberOfBytesUsed()), reliable});
+	flushSimulated();
+}
+
+void Client::flushSimulated()
+{
+	const double now = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+	// reliable messages keep their order (RakNet orders them); unreliable ones go when due
+	for (size_t i = 0; i < mSimOut.size();)
+	{
+		SimPacket& p = mSimOut[i];
+		bool blocked = false;
+		if (p.reliable)
+			for (size_t j = 0; j < i; ++j) blocked |= mSimOut[j].reliable;
+		if (p.due <= now && !blocked)
+		{
+			RakNet::BitStream s(p.data.data(), (unsigned)p.data.size(), false);
+			mNet->Send(&s, HIGH_PRIORITY, p.reliable ? RELIABLE_ORDERED : UNRELIABLE_SEQUENCED, 0);
+			mSimOut.erase(mSimOut.begin() + i);
+		}
+		else
+			++i;
+	}
+}
 
 Client::~Client()
 {
@@ -36,13 +89,15 @@ void Client::connect(const std::string& host, int port, const std::string& name,
 	mStatus = Status::CONNECTING;
 	mHelloTimer = 0;
 	mHelloSent = false;
-	if (!mNet->Connect(host.c_str(), port, 0, 0, 10))
+	// RakNet's thread sends and receives once per cycle: sleep 1 ms (not 10), so nothing waits there
+	if (!mNet->Connect(host.c_str(), port, 0, 0, RAKNET_THREAD_SLEEP_TIME))
 		mStatus = Status::FAILED;
 }
 
 int Client::ping() const
 {
-	return mNet->GetLastPing();
+	// with the simulated link, its round trip on top of the real one
+	return mNet->GetLastPing() + (mSimOn ? (int)(2 * mSimDelay + mSimJitter) : 0);
 }
 
 const RoomInfo* Client::myRoomInfo() const
@@ -62,7 +117,7 @@ void Client::create(Mode mode, const Settings& set)
 	s.Write((unsigned char)set.maxTouches);
 	s.Write((unsigned char)set.scoreToWin);
 	s.Write(set.flags());
-	mNet->Send(&s, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+	send(s, true);
 }
 
 void Client::join(unsigned short room)
@@ -70,7 +125,7 @@ void Client::join(unsigned short room)
 	RakNet::BitStream s;
 	header(s, TM_JOIN);
 	s.Write(room);
-	mNet->Send(&s, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+	send(s, true);
 }
 
 void Client::moveSeat(int seat)
@@ -78,7 +133,7 @@ void Client::moveSeat(int seat)
 	RakNet::BitStream s;
 	header(s, TM_SEAT);
 	s.Write((unsigned char)seat);
-	mNet->Send(&s, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+	send(s, true);
 }
 
 void Client::addBot(int seat)
@@ -86,14 +141,14 @@ void Client::addBot(int seat)
 	RakNet::BitStream s;
 	header(s, TM_ADDBOT);
 	s.Write((unsigned char)seat);
-	mNet->Send(&s, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+	send(s, true);
 }
 
 void Client::leave()
 {
 	RakNet::BitStream s;
 	header(s, TM_LEAVE);
-	mNet->Send(&s, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+	send(s, true);
 	mMyRoom = 0;
 	if (mStatus == Status::PLAYING || mStatus == Status::ENDED)
 		mStatus = Status::LOBBY;
@@ -104,7 +159,7 @@ void Client::watch(unsigned short room)
 	RakNet::BitStream s;
 	header(s, TM_WATCH);
 	s.Write(room);
-	mNet->Send(&s, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+	send(s, true);
 }
 
 void Client::chat(const std::string& text, bool team)
@@ -113,7 +168,7 @@ void Client::chat(const std::string& text, bool team)
 	header(s, TM_CHAT);
 	writeStr(s, text, CHAT_MAX);
 	s.Write((unsigned char)(team ? 1 : 0));
-	mNet->Send(&s, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+	send(s, true);
 }
 
 void Client::backToLobby()
@@ -146,8 +201,18 @@ std::vector<Event> Client::takeEvents()
 
 void Client::receive()
 {
+	if (mSimOn)
+		flushSimulated();
 	while (packet_ptr p = mNet->Receive())
 	{
+		if (mSimOn && p->data[0] == ID_TEAM && p->length > 1)
+		{
+			// the simulated link: states may be lost, everything waits
+			const bool reliable = p->data[1] != TM_STATE;
+			if (reliable || std::rand() / (double)RAND_MAX * 100 >= mSimLoss)
+				mSimIn.push_back({simDue(), std::vector<unsigned char>(p->data, p->data + p->length), reliable});
+			continue;
+		}
 		switch (p->data[0])
 		{
 			case ID_CONNECTION_REQUEST_ACCEPTED:
@@ -157,7 +222,7 @@ void Client::receive()
 				s.Write(PROTOCOL);
 				writeStr(s, mName);
 				s.Write(mColor);
-				mNet->Send(&s, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+				send(s, true);
 				mHelloSent = true;
 				mHelloTimer = 0;
 				break;
@@ -178,6 +243,28 @@ void Client::receive()
 				break;
 			default:
 				break;
+		}
+	}
+	if (mSimOn)
+	{
+		const double now = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		for (size_t i = 0; i < mSimIn.size();)
+		{
+			SimPacket& p = mSimIn[i];
+			bool blocked = false;
+			if (p.reliable)
+				for (size_t j = 0; j < i; ++j) blocked |= mSimIn[j].reliable;
+			if (p.due <= now && !blocked)
+			{
+				std::vector<unsigned char> data;
+				data.swap(p.data);
+				mSimIn.erase(mSimIn.begin() + i);
+				RakNet::BitStream s(data.data(), (unsigned)data.size(), false);
+				s.IgnoreBytes(2);
+				handle(s, data[1]);
+			}
+			else
+				++i;
 		}
 	}
 }
@@ -217,6 +304,9 @@ void Client::handle(RakNet::BitStream& s, unsigned char sub)
 			mHaveConfirmed = true;
 			mNewConfirmed = true;
 			mLead = (signed char)lead;
+			mLeadWindow.push_back(mLead);
+			if (mLeadWindow.size() > LEAD_WINDOW)
+				mLeadWindow.erase(mLeadWindow.begin());
 			break;
 		}
 		case TM_SEATS:
@@ -304,6 +394,7 @@ void Client::startGame(RakNet::BitStream& s)
 	}
 	mClockStarted = false;
 	mLeadTimer = 0;
+	mLeadWindow.clear();
 	mStatus = Status::PLAYING;
 }
 
@@ -425,7 +516,7 @@ void Client::sendInput()
 		auto it = mMyInputs.find(mPredFrame - i);
 		s.Write((unsigned char)(it == mMyInputs.end() ? 0 : it->second));
 	}
-	mNet->Send(&s, HIGH_PRIORITY, UNRELIABLE_SEQUENCED, 0);
+	send(s, false);
 }
 
 void Client::update(const Input& input)
@@ -483,15 +574,23 @@ void Client::update(const Input& input)
 	}
 	const int extra = std::min(mBurst, 4) - 1;
 
-	// keep the inputs arriving a few frames early: one frame more or less
-	// about every quarter second
-	// (inputs already late: catch up faster)
+	// keep the inputs arriving just early enough: the smallest lead of the last second between
+	// TARGET_LEAD_MIN and MAX, one frame more or less at a time (inputs already late: catch up
+	// faster). After a change the window starts over, and only a full one may take a frame away,
+	// so the leads from before the change do not count
 	if (mHaveConfirmed && ++mLeadTimer >= (mLead < 0 ? 6 : 18))
 	{
 		mLeadTimer = 0;
-		if (mLead < 0) frames += std::min(3, TARGET_LEAD_MIN + extra - mLead);
-		else if (mLead < TARGET_LEAD_MIN + extra) frames += 1;
-		else if (mLead > TARGET_LEAD_MAX + extra && frames > 0) frames -= 1;
+		const int minLead = mLeadWindow.empty() ? mLead : *std::min_element(mLeadWindow.begin(), mLeadWindow.end());
+		int change = 0;
+		if (mLead < 0) change = std::min(3, TARGET_LEAD_MIN + extra - mLead);
+		else if (mLeadWindow.size() >= 10 && minLead < TARGET_LEAD_MIN + extra) change = 1;
+		else if (mLeadWindow.size() >= LEAD_WINDOW && minLead > TARGET_LEAD_MAX + extra && frames > 0) change = -1;
+		if (change != 0)
+		{
+			frames += change;
+			mLeadWindow.clear();
+		}
 	}
 	if (frames > 0)
 	{

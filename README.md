@@ -111,6 +111,8 @@ Each script writes its output to `build/<platform>/`.
     ./run.sh --profile test  # own settings in build/dev/profiles/test, not ~/.local/share/blobby
     ./run.sh --hidden        # on a virtual display (Xvfb), no window and no sound
     BLOBBY_DEBUG_DASH=1 ./run.sh   # log the dash key and why a dash does not start
+    BLOBBY_TEAM_DEBUG=1 ./run.sh   # team games: frames ahead, input lead and ping at the bottom
+    BLOBBY_NET_SIM=40,10,2 ./run.sh   # team games over a bad link: 40 ms each way, up to 10 ms jitter, 2 % loss
 
 Needs only g++, cmake, ninja, curl and the SDL2 runtime library: Lua, PhysFS and TinyXML2 are
 built from the pinned sources (`platforms/fetch-deps.sh`, `platforms/dev/CMakeLists.txt`), and
