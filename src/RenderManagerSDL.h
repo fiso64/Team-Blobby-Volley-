@@ -121,24 +121,38 @@ class RenderManagerSDL : public RenderManager
 		void drawCourtLines(int W, int oy);
 		int mWorldW = 0, mWorldH = 0;
 
-		// --- effects of the blob powers (team/Power.h)
+		// --- effects of the blob powers (team/Power.h); only drawn, the game never sees them
+		enum PartKind { P_DOT, P_STREAK, P_CHUNK, P_SMOKE };
 		struct Particle
 		{
 			Vector2 pos, vel;
-			float life = 0, maxLife = 1, size = 8, grow = 0, gravity = 0;
-			Color col;
+			float life = 0, maxLife = 1, size = 8, grow = 0, gravity = 0, drag = 0.96f;
+			float floor = 1e9f;      // chunks bounce on this height
+			Color col, col2;         // color at the start and at the end of its life
 			bool additive = false;
+			PartKind kind = P_DOT;
 		};
-		struct Ring { Vector2 pos; float age = 0, maxAge = 20, radius = 40; Color col; bool flat = false; };
+		struct Ring { Vector2 pos; float age = 0, maxAge = 20, radius = 40, width = 14; Color col; bool flat = false, additive = false; };
+		struct SpeedLines { Vector2 pos; float age = 0, maxAge = 14; float ang[28], len[28]; };
+		struct Afterimage { Vector2 pos; int blob; float anim, sx, sy; Color col; float age = 0, maxAge = 14; };
+		struct Crack { Vector2 p[6]; float age = 0, maxAge = 110; };
 		struct FxChannel
 		{
 			std::vector<Particle> parts;
 			std::vector<Ring> rings;
+			std::vector<SpeedLines> lines;
+			std::vector<Afterimage> after;
+			std::vector<Crack> cracks;
 			std::vector<Vector2> ballTrail;
+			Vector2 prevBall, ballVel;
 			int trailFrames = 0;     // frames the smash trail is still drawn
-			int shake = 0;           // frames of shaking left
-			float shakeAmount = 0;
+			float trauma = 0;        // screen shake, 0..1, shakes with its square
+			Vector2 kick;            // the court pushed in one direction, springs back
+			float punch = 0;         // the court zoomed in a little, springs back
 			float flash = 0;         // white flash over the court, 0..1
+			int impact = 0;          // frames of the impact frame (dark court, glowing silhouettes)
+			int impactBlob = -1;
+			int armFlash[4] = {0, 0, 0, 0};
 			uint8_t lastFx[4] = {0, 0, 0, 0};
 			uint8_t lastAge[4] = {255, 255, 255, 255};
 			unsigned tick = 0;
@@ -148,8 +162,12 @@ class RenderManagerSDL : public RenderManager
 		SDL_Texture* glow();
 		void spawnPowerFx(FxChannel& fx, const CourtView& v);
 		void drawGlow(const Vector2& at, float size, const Color& col, float alpha, bool additive);
-		void drawRing(const Vector2& at, float rx, float ry, const Color& col, float alpha, int thick);
-		void drawBolt(const Vector2& from, const Vector2& to, const Color& col);
+		void drawShock(const Vector2& at, float r, float w, bool flat, const Color& col, float alpha, bool additive);
+		void drawStreak(const Vector2& head, const Vector2& dir, float len, float w, const Color& col, float alpha, bool additive);
+		void drawThickLine(const Vector2& a, const Vector2& b, float w, const Color& col, float alpha, bool additive);
+		void drawRibbon(const std::vector<Vector2>& pts, float oy, float headW, const Color& col, float alpha, bool additive);
+		void drawBolt(const Vector2& from, const Vector2& to, const Color& col, int depth = 1);
+		void drawBlobCopy(SDL_Texture* t, const SDL_Rect& r, const Color& col, float alpha);
 		static SDL_Rect powerBlobRect(const Vector2& pos, float sx, float sy);
 
 #if !BLOBBY_FEATURE_HAS_BACKBUTTON
