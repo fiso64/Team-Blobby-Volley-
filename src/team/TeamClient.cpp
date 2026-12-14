@@ -164,6 +164,15 @@ void Client::watch(unsigned short room)
 	send(s, true);
 }
 
+void Client::take(unsigned short room, int seat)
+{
+	RakNet::BitStream s;
+	header(s, TM_TAKE);
+	s.Write(room);
+	s.Write((unsigned char)seat);
+	send(s, true);
+}
+
 void Client::chat(const std::string& text, bool team)
 {
 	RakNet::BitStream s;
@@ -318,7 +327,7 @@ void Client::handle(RakNet::BitStream& s, unsigned char sub)
 			if (!s.Read(n) || n != mKinds.size()) return;
 			for (int i = 0; i < n; ++i)
 			{
-				if (!s.Read(mKinds[i]) || !readStr(s, mNames[i])) return;
+				if (!s.Read(mKinds[i]) || !readStr(s, mNames[i]) || !s.Read(mColors[i])) return;
 			}
 			break;
 		}

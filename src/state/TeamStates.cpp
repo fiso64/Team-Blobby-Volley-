@@ -575,7 +575,8 @@ void RulesState::step_impl()
 
 // ---------------------------------------------------------------- TeamOnlineState
 
-TeamOnlineState::TeamOnlineState(const std::string& host, int port, bool lan) : mClient(new team::Client()), mHost(host), mPort(port), mLan(lan)
+TeamOnlineState::TeamOnlineState(const std::string& host, int port, bool lan, bool rejoin)
+	: mClient(new team::Client()), mHost(host), mPort(port), mLan(lan), mAutoRejoin(rejoin ? 75 * 30 : 0)
 {
 	UserConfig config;
 	config.loadFile("config.xml");
@@ -803,6 +804,7 @@ void TeamOnlineState::step_impl()
 
 	if (st == S::PLAYING || st == S::ENDED)
 	{
+		mWasPlaying = st == S::PLAYING;
 		game();
 		return;
 	}
@@ -816,13 +818,24 @@ void TeamOnlineState::step_impl()
 	bool back = getInputMgr().exit();
 	if (st == S::CONNECTING || st == S::FAILED || st == S::NO_TEAMS)
 	{
-		const char* msg = st == S::CONNECTING ? "CONNECTING..." : st == S::FAILED ? "COULD NOT CONNECT" : "THIS SERVER HAS NO TEAM GAMES";
+		const char* msg = st == S::CONNECTING ? "CONNECTING..." : st == S::FAILED ? (mWasPlaying ? "CONNECTION LOST" : "COULD NOT CONNECT")
+			: "THIS SERVER HAS NO TEAM GAMES";
 		imgui.doText(GEN_ID, Vector2(400, 250), msg, TF_ALIGN_CENTER);
 		if (st == S::NO_TEAMS)
 		{
 			// a classic server: its normal 1 vs 1 lobby
 			openClassicLobby();
 			return;
+		}
+		if (st == S::FAILED && mWasPlaying)
+		{
+			// the connection broke during a game: a bot plays the seat until this player takes it back
+			imgui.doText(GEN_ID, Vector2(400, 290), "a bot plays for you until you are back", TF_SMALL_FONT | TF_ALIGN_CENTER);
+			if (imgui.doButton(GEN_ID, Vector2(400, 340), "RECONNECT", TF_ALIGN_CENTER))
+			{
+				switchState(new TeamOnlineState(mHost, mPort, mLan, true));
+				return;
+			}
 		}
 		if (imgui.doButton(GEN_ID, Vector2(400, 400), TextManager::LBL_CANCEL, TF_ALIGN_CENTER) || back)
 			backToServerList();
@@ -860,9 +873,72 @@ void TeamOnlineState::step_impl()
 			mCreating = false;
 		return;
 	}
+	if (mTakeRoom)
+	{
+		takePanel();
+		if (back)
+			mTakeRoom = 0;
+		return;
+	}
 	lobby();
 	if (back)
 		switchState(new MainMenuState());
+}
+
+namespace
+{
+	int botSeats(const team::RoomInfo& r)
+	{
+		return (int)std::count(r.kind.begin(), r.kind.end(), (unsigned char)team::SEAT_BOT);
+	}
+	/// the seat a bot took over from this player (who lost the connection or left), or -1
+	int oldSeat(const team::RoomInfo& r, const std::string& me)
+	{
+		const std::string mine = me.substr(0, 25) + " (BOT)";
+		for (size_t i = 0; i < r.kind.size(); ++i)
+			if (r.running && r.kind[i] == team::SEAT_BOT && r.name[i] == mine)
+				return (int)i;
+		return -1;
+	}
+}
+
+// a running room with bots: which bot's place to take (each seat keeps its blob character)
+void TeamOnlineState::takePanel()
+{
+	IMGUI& imgui = getIMGUI();
+	const team::RoomInfo* r = nullptr;
+	for (const auto& x : mClient->rooms())
+		if (x.id == mTakeRoom)
+			r = &x;
+	if (!r || !r->running || botSeats(*r) == 0)
+	{
+		mTakeRoom = 0;
+		return;
+	}
+	imgui.doText(GEN_ID, Vector2(400, 40), "PLAY INSTEAD OF A BOT", TF_ALIGN_CENTER);
+	imgui.doText(GEN_ID, Vector2(400, 84), rulesLine(r->mode, r->settings), TF_SMALL_FONT | TF_ALIGN_CENTER);
+	imgui.doText(GEN_ID, Vector2(400, 104), "you play on with the score and the blob of that seat", TF_SMALL_FONT | TF_ALIGN_CENTER);
+	const std::vector<int> sides = team::seatSides(r->mode);
+	float y = 150;
+	for (size_t i = 0; i < r->kind.size(); ++i)
+	{
+		const bool bot = r->kind[i] == team::SEAT_BOT;
+		std::string line = std::string(sides[i] == team::SIDE_LEFT ? "LEFT   " : "RIGHT  ") + r->name[i] + "  " + team::powerName(r->power[i]);
+		if (bot)
+		{
+			if (imgui.doButton(GEN_ID, Vector2(60, y), line, TF_SMALL_FONT))
+			{
+				mClient->take(r->id, (int)i);
+				mTakeRoom = 0;
+				return;
+			}
+		}
+		else
+			imgui.doText(GEN_ID, Vector2(60, y), line + "  (PLAYER)", TF_SMALL_FONT);
+		y += 40;
+	}
+	if (imgui.doButton(GEN_ID, Vector2(400, 530), TextManager::LBL_CANCEL, TF_ALIGN_CENTER))
+		mTakeRoom = 0;
 }
 
 void TeamOnlineState::lobby()
@@ -879,12 +955,31 @@ void TeamOnlineState::lobby()
 			if (r.kind[i] == team::SEAT_PLAYER)
 				who += (who.empty() ? "" : ", ") + r.name[i];
 		std::string e = rulesLine(r.mode, r.settings);
-		e += r.running ? "   PLAYING" : "   " + std::to_string(r.freeSeats()) + " FREE";
+		const int bots = botSeats(r);
+		e += r.running ? std::string("   PLAYING") + (bots ? ", " + std::to_string(bots) + (bots == 1 ? " BOT" : " BOTS") : "")
+			: "   " + std::to_string(r.freeSeats()) + " FREE";
 		e += "   " + who;
 		entries.push_back(e);
 	}
 	if (entries.empty())
 		imgui.doText(GEN_ID, Vector2(400, 200), "no rooms yet - create one", TF_SMALL_FONT | TF_ALIGN_CENTER);
+	// a game that this player lost the connection to: selected once, its button says REJOIN
+	if (mAutoRejoin > 0)
+		--mAutoRejoin;
+	for (size_t i = 0; i < rooms.size(); ++i)
+		if (mAutoRejoin > 0 && oldSeat(rooms[i], mClient->myName()) >= 0)
+		{
+			// back after a lost connection: straight into the old seat
+			mAutoRejoin = 0;
+			mClient->take(rooms[i].id, oldSeat(rooms[i], mClient->myName()));
+			return;
+		}
+	for (size_t i = 0; i < rooms.size(); ++i)
+		if (oldSeat(rooms[i], mClient->myName()) >= 0 && mRejoinSeen != rooms[i].id)
+		{
+			mRejoinSeen = rooms[i].id;
+			mSelected = (unsigned)i;
+		}
 	if (mSelected >= entries.size())
 		mSelected = entries.empty() ? 0 : entries.size() - 1;
 	bool enter = false;
@@ -898,7 +993,25 @@ void TeamOnlineState::lobby()
 	}
 
 	bool canJoin = !rooms.empty() && !rooms[mSelected].running && rooms[mSelected].freeSeats() > 0;
-	if ((imgui.doButton(GEN_ID, Vector2(40, 430), "JOIN", canJoin ? TF_NORMAL : TF_NORMAL) || enter) && canJoin)
+	// a running game with bots: PLAY takes a bot's place (REJOIN: the own old one)
+	const bool canTake = !rooms.empty() && rooms[mSelected].running && botSeats(rooms[mSelected]) > 0;
+	if (canTake)
+	{
+		const team::RoomInfo& r = rooms[mSelected];
+		const int mine = oldSeat(r, mClient->myName());
+		if (imgui.doButton(GEN_ID, Vector2(40, 430), mine >= 0 ? "REJOIN" : "PLAY"))
+		{
+			if (mine >= 0)
+				mClient->take(r.id, mine);
+			else
+			{
+				mTakeRoom = r.id;
+				imgui.resetSelection();
+			}
+			return;
+		}
+	}
+	else if ((imgui.doButton(GEN_ID, Vector2(40, 430), "JOIN", canJoin ? TF_NORMAL : TF_NORMAL) || enter) && canJoin)
 		mClient->join(rooms[mSelected].id);
 	bool canWatch = !rooms.empty() && rooms[mSelected].running;
 	if (canWatch && imgui.doButton(GEN_ID, Vector2(520, 430), "WATCH"))

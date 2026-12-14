@@ -9,6 +9,9 @@
 
 using namespace team;
 
+// a running game whose last player lost the connection waits this long (frames) for someone to take a seat
+static const int ORPHAN_FRAMES = 75 * 120;
+
 TeamLobby::TeamLobby(RakServer& server, int fps) : mServer(server), mFps(fps)
 {
 	mThread = std::thread([this]() { loop(); });
@@ -73,8 +76,21 @@ void TeamLobby::loop()
 				mClients.erase(id);
 			}
 			for (auto& r : mRooms)
-				if (r.match && !r.done)
+			{
+				if (!r.match || r.done)
+					continue;
+				if (humans(r) > 0)
+				{
+					r.orphanFrames = 0;
 					step(r);
+				}
+				else if (++r.orphanFrames > ORPHAN_FRAMES)
+				{
+					// nobody came back: the game is over
+					std::cout << "team: room " << r.id << " closed, nobody came back\n";
+					end(r, -1);
+				}
+			}
 			auto before = mRooms.size();
 			mRooms.remove_if([](const Room& r) { return r.done; });
 			if (mRooms.size() != before)
@@ -157,6 +173,7 @@ void TeamLobby::sendSeats(Room& r)
 	{
 		s.Write((unsigned char)seat.kind);
 		writeStr(s, seat.name);
+		s.Write(seat.color);
 	}
 	forEveryone(r, [&](PlayerID id) { send(s, id); });
 }
@@ -323,6 +340,40 @@ void TeamLobby::handle(const packet_ptr& packet)
 			sendStart(*r, who, 255);
 			break;
 		}
+		case TM_TAKE:
+		{
+			// a running game: take a bot's seat (a new player, or one coming back after losing the connection).
+			// The seat keeps its blob character: every client simulates the match with it
+			unsigned short rid = 0;
+			unsigned char at = 255;
+			if (!s.Read(rid) || !s.Read(at))
+				return;
+			Room* r = room(rid);
+			if (!r || !r->match || at >= r->seats.size() || r->seats[at].kind != SEAT_BOT)
+				return;
+			leave(who, false);
+			r = room(rid);
+			if (!r || !r->match || r->seats[at].kind != SEAT_BOT)
+				return;
+			Seat& seat = r->seats[at];
+			seat.kind = SEAT_PLAYER;
+			seat.id = who;
+			seat.name = c.name;
+			seat.color = c.color;
+			seat.bot.reset();
+			seat.inputs.clear();
+			seat.last = 0;
+			seat.lead = 0;
+			c.room = rid;
+			c.watching = false;
+			r->orphanFrames = 0;
+			std::cout << "team: " << c.name << " took seat " << (int)at << " in room " << r->id << "\n";
+			sendInRoom(who, rid);
+			sendStart(*r, who, at);
+			sendSeats(*r);
+			sendRooms();
+			break;
+		}
 		case TM_CHAT:
 		{
 			std::string text;
@@ -419,9 +470,9 @@ void TeamLobby::leave(PlayerID id, bool disconnected)
 		{
 			if (r->match)
 			{
-				// game on: a bot takes over the seat
+				// game on: a bot takes over the seat, named after the player, who can take it back
 				seat.kind = SEAT_BOT;
-				seat.name = "BOT";
+				seat.name = seat.name.substr(0, 25) + " (BOT)";
 				seat.bot.reset(new Bot(1));
 				seat.inputs.clear();
 			}
@@ -434,6 +485,13 @@ void TeamLobby::leave(PlayerID id, bool disconnected)
 		sendInRoom(id, 0);
 	if (humans(*r) == 0)
 	{
+		if (r->match && disconnected)
+		{
+			// the last player lost the connection: the game waits (see loop) for a player to take a seat
+			sendSeats(*r);
+			sendRooms();
+			return;
+		}
 		if (r->match)
 			end(*r, -1);
 		r->done = true;

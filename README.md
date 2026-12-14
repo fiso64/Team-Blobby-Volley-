@@ -51,6 +51,10 @@ This fork is not made by them and is not supported by them.
   so they are drawn more accurately (80 ms ping, 2 vs 2: the ball 30 % closer to its true place
   with 1 frame, half as far off with 2).
 - Spectators: join a running team game as a viewer.
+- Join a running game: PLAY on a running room that has bots lets you take a bot's place (with that
+  seat's score and blob). A player who leaves or loses the connection is replaced by a bot named
+  after them; REJOIN (or RECONNECT after a lost connection) takes the seat back. A game whose
+  last player lost the connection waits up to 2 minutes for someone to take a seat.
 - Chat in team games: Enter opens the line, Tab switches between all and team.
 - Play again: the end screen of a team game opens a new room with the same rules.
 - Saved servers: a direct-connect address that answers is remembered and shown in the server list.

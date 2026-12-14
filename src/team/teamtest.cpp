@@ -739,7 +739,8 @@ static int network(const char* host, int port, Mode mode, int seconds, bool leav
 	double ownSum = 0, otherSum = 0; int corrN = 0; float ownMax = 0;
 	int aheadMin = 999, aheadMax = -999;
 	double aheadSum = 0; int aheadN = 0;
-	bool started = false, sawBotReplace = false;
+	bool started = false, sawBotReplace = false, rejoinSent = false, rejoined = false;
+	int leftSeat = -1;
 	while (std::chrono::steady_clock::now() - t0 < std::chrono::seconds(seconds))
 	{
 		tick++;
@@ -860,12 +861,22 @@ static int network(const char* host, int port, Mode mode, int seconds, bool leav
 			ownMax = std::max(ownMax, a.ownCorrection());
 			if (leaveHalfway && leftAt < 0 && a.confirmed().frame > 75 * 5 && cl.size() > 1)
 			{
+				leftSeat = cl[1]->mySeat();
 				cl[1]->leave();
 				leftAt = tick;
 			}
 			if (leftAt > 0)
 				for (int s2 = 0; s2 < a.seats(); ++s2)
-					if (a.isBot(s2) && a.name(s2) == "BOT") sawBotReplace = true;
+					if (a.isBot(s2) && a.name(s2) == cl[1]->myName() + " (BOT)") sawBotReplace = true;
+			// 3 seconds later the player comes back: takes the bot's place again
+			if (leftAt > 0 && !rejoinSent && tick > leftAt + 225 && sawBotReplace)
+			{
+				cl[1]->take(a.myRoom(), leftSeat);
+				rejoinSent = true;
+			}
+			if (rejoinSent && !rejoined && cl[1]->status() == team::Client::Status::PLAYING && cl[1]->mySeat() == leftSeat
+				&& !a.isBot(leftSeat) && a.name(leftSeat) == cl[1]->myName())
+				rejoined = true;
 		}
 		if (started && a.status() == team::Client::Status::ENDED)
 			break;
@@ -947,6 +958,8 @@ static int network(const char* host, int port, Mode mode, int seconds, bool leav
 		const int mySide = cl[0]->side(cl[0]->mySeat());
 		for (size_t i = 1; i < cl.size(); ++i)
 		{
+			if (leaveHalfway && i == 1)
+				continue;   // left and came back: a new game screen, the chat before it is gone
 			bool mate = cl[i]->side(cl[i]->mySeat()) == mySide;
 			(mate ? mates : others)++;
 			teamOk &= got(*cl[i]) == mate;
@@ -959,14 +972,81 @@ static int network(const char* host, int port, Mode mode, int seconds, bool leav
 		CHECK(corrN && ownSum / corrN < 0.5, "network: own blob is predicted exactly (1 vs 1)");
 	else
 		CHECK(corrN && ownSum / corrN < 3.0, "network: own blob only moves when a teammate bumps it");
-	if (leaveHalfway) CHECK(sawBotReplace, "network: a bot takes over when a player leaves");
-	if (!leaveHalfway && cl.size() > 1)
+	if (leaveHalfway)
+	{
+		CHECK(sawBotReplace, "network: a bot takes over when a player leaves, named after the player");
+		CHECK(rejoined, "network: the player takes the seat back from the bot");
+	}
+	if (cl.size() > 1)
 		CHECK(cl[1]->status() == team::Client::Status::ENDED && cl[1]->winner() == a.winner(), "network: everybody sees the same winner");
+	return failures;
+}
+
+
+// scenario: the only player of a 1 vs 1 against a bot loses the connection; the game waits;
+// the player connects again under the same name and takes the seat back from the bot
+static int dropAndRejoin(const char* host, int port)
+{
+	auto pump = [](team::Client& c, int ticks, Bot* brain = nullptr) {
+		for (int k = 0; k < ticks; ++k)
+		{
+			Input in;
+			if (brain && c.status() == team::Client::Status::PLAYING && c.predictedMatch())
+				in = brain->think(*c.predictedMatch(), c.mySeat());
+			c.update(in);
+			std::this_thread::sleep_for(std::chrono::microseconds(13333));
+		}
+	};
+	std::unique_ptr<team::Client> c(new team::Client());
+	c->connect(host, port, "dropper", 0x30c060);
+	for (int k = 0; k < 300 && c->status() != team::Client::Status::LOBBY; ++k) pump(*c, 1);
+	Settings set; set.scoreToWin = 1;
+	c->create(Mode::ONE_VS_ONE, set);
+	for (int k = 0; k < 300 && !c->myRoom(); ++k) pump(*c, 1);
+	const unsigned short roomId = c->myRoom();
+	c->addBot();
+	for (int k = 0; k < 300 && c->status() != team::Client::Status::PLAYING; ++k) pump(*c, 1);
+	pump(*c, 150);
+	const unsigned int droppedAt = c->confirmed().frame;
+	const int mySeat = c->mySeat();
+	CHECK(c->status() == team::Client::Status::PLAYING && droppedAt > 100, "rejoin: the game runs before the connection drops");
+	c.reset();   // gone without leaving the room
+	std::this_thread::sleep_for(std::chrono::seconds(2));
+
+	std::unique_ptr<team::Client> back(new team::Client());
+	back->connect(host, port, "dropper", 0x30c060);
+	for (int k = 0; k < 300 && back->status() != team::Client::Status::LOBBY; ++k) pump(*back, 1);
+	bool found = false;
+	for (const auto& r : back->rooms())
+		if (r.id == roomId && r.running && mySeat >= 0 && mySeat < (int)r.kind.size())
+			found = r.kind[mySeat] == team::SEAT_BOT && r.name[mySeat] == "dropper (BOT)";
+	CHECK(found, "rejoin: the room waits, a bot named after the player holds the seat");
+	back->take(roomId, mySeat);
+	for (int k = 0; k < 300 && !(back->status() == team::Client::Status::PLAYING && back->confirmed().frame > 0); ++k) pump(*back, 1);
+	const unsigned int resumedAt = back->confirmed().frame;
+	std::printf("rejoin: dropped at frame %u, back at frame %u (seat %d)\n", droppedAt, resumedAt, back->mySeat());
+	CHECK(back->mySeat() == mySeat && resumedAt >= droppedAt && resumedAt < droppedAt + 75,
+		"rejoin: back in the own seat, the game waited meanwhile");
+	Bot brain(1);
+	for (int k = 0; k < 75 * 60 && back->status() == team::Client::Status::PLAYING; ++k) pump(*back, 1, &brain);
+	const State& cs = back->confirmed();
+	std::printf("rejoin: at the end status %d, frame %u, score %d:%d, lead %d, running %d, ball (%.0f, %.0f), serving side %d, touches %d/%d, me at (%.0f, %.0f)\n",
+		(int)back->status(), cs.frame, cs.score[0], cs.score[1], back->lead(), cs.running, cs.ballPos.x, cs.ballPos.y, cs.servingSide,
+		cs.touches[0], cs.touches[1], cs.blob[mySeat].pos.x, cs.blob[mySeat].pos.y);
+	CHECK((back->status() == team::Client::Status::ENDED && back->winner() >= 0)
+		|| back->confirmed().frame > resumedAt + 75 * 50,
+		"rejoin: the game goes on with the player back in it");
 	return failures;
 }
 
 int main(int argc, char** argv)
 {
+	if (argc == 4 && std::strcmp(argv[3], "rejoin") == 0)
+	{
+		dropAndRejoin(argv[1], std::atoi(argv[2]));
+		std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
+		return failures ? 1 : 0;
+	}
 	if (argc >= 4)
 	{
 		Mode m = std::strcmp(argv[3], "2v1") == 0 ? Mode::TWO_VS_ONE : std::strcmp(argv[3], "1v1") == 0 ? Mode::ONE_VS_ONE : Mode::TWO_VS_TWO;

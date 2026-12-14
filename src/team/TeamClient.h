@@ -54,6 +54,10 @@ public:
 	void leave();
 	/// watch a running room as a spectator
 	void watch(unsigned short room);
+	/// play in a running room: take the place of the bot in `seat` (also to come back after a lost connection)
+	void take(unsigned short room, int seat);
+	/// the name sent to the server; a bot that took a player's seat is called "NAME (BOT)"
+	const std::string& myName() const { return mName; }
 	/// spectator message to everyone in the room
 	/// team: only the players of the own side (spectators: only the spectators)
 	void chat(const std::string& text, bool team = false);

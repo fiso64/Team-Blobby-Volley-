@@ -101,7 +101,8 @@ class TeamOnlineState : public State
 {
 public:
 	/// lan: reached from the LAN list (back goes there)
-	TeamOnlineState(const std::string& host, int port, bool lan = false);
+	/// rejoin: after a lost connection, go straight back into the old seat if a bot still holds it
+	TeamOnlineState(const std::string& host, int port, bool lan = false, bool rejoin = false);
 	~TeamOnlineState() override;
 	void step_impl() override;
 	const char* getStateName() const override { return "TeamOnlineState"; }
@@ -136,6 +137,12 @@ private:
 	// dash trail: recent positions of each dashing blob
 	std::vector<Vector2> mTrail[4];
 	unsigned mSelected = 0;
+	unsigned short mTakeRoom = 0;     // a running room: choosing which bot's place to take
+	unsigned short mRejoinSeen = 0;   // the room with the own old seat, selected once
+	int mAutoRejoin = 0;              // frames left to take the own old seat as soon as the room list shows it
+	                                  // (the server notices a lost connection only after some seconds)
+	bool mWasPlaying = false;         // a game was on: a lost connection offers RECONNECT
+	void takePanel();
 	bool mCreating = false;
 	bool mDashView = false;     // the DASH view of the new-room panel
 	int mInputDelay = 1;        // frames (config.xml network_input_delay, default 1)

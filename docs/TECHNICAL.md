@@ -218,6 +218,14 @@ games, so the classic server never sees it. `powerBot` decides the press for `te
 that has not started), `TM_ROOMS` and `TM_START` give each seat's power, server bots get one by turn. config.xml
 `power_left`, `power_right`. Old servers reject the hello, and the client opens the classic lobby: the server
 needs `teams-install` again. Replays do not record powers.
+Joining a running game (team protocol 13): `TM_TAKE` (room, seat) replaces a bot in a running room with the sender;
+the seat keeps its power (`Settings::power` is part of the simulation), the server sends `TM_START` with the seat to
+the newcomer and `TM_SEATS` (now with colors) to everyone. The client starts its prediction at frame 0 and jumps to
+the first server state (the path of a client that fell behind). A player who leaves is replaced by a bot named
+"NAME (BOT)"; the lobby shows REJOIN for a room that has the own name's bot, and after a lost connection RECONNECT
+reconnects and takes that seat for up to 30 s. When the last human of a running room loses the connection (not when
+they leave), the room is not ended: it stops stepping (`Room::orphanFrames`) until someone takes a seat, at most 2
+minutes. `team-test HOST PORT rejoin` checks this; `team-test HOST PORT 2v2 SEC leave` leaves and takes the seat back.
 Build 23: CPU strength levels (`state/BotLevels.h`): BEGINNER 40, EASY 24, MEDIUM 15, HARD 7, EXPERT 0, stored as
 the reaction delay in `left/right_script_strength` (the original slider went to 25). The options screen labels its
 columns (you / opponent, name, played by, CPU strength only for a CPU); the rules screen before a local match sets
