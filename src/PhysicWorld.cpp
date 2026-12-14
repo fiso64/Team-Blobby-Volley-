@@ -254,7 +254,7 @@ bool PhysicWorld::handleBlobbyBallCollision(PlayerSide player)
 	mBallVelocity = team::dashHitDirection(mDash[player], mBallVelocity.normalise());
 	const bool boost = MatchSettings::dashBoost() && team::dashHit(mDash[player]);
 	// BLITZ: an armed smash, KOLOSS: a heavy hit
-	const float smash = team::powerHit(mPower[player], power, mRally);
+	const float smash = team::powerHit(mPower[player], power, mRally, !blobHitGround(player));
 	mBallVelocity = mBallVelocity.scale(BALL_COLLISION_VELOCITY * (boost ? team::DASH_HIT_BOOST : 1.f) * smash);
 	// a heavy ball from the other side's koloss: the receive keeps part of its speed
 	team::PowerState& other = mPower[player == LEFT_PLAYER ? RIGHT_PLAYER : LEFT_PLAYER];

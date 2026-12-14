@@ -142,13 +142,17 @@ bool Match::hitBall(int i)
 	// BLITZ: an armed smash, KOLOSS: a heavy hit (only for a valid ball in play)
 	const Vector2 incoming = mS.ballVel;
 	if (mS.ballValid)
-		speed *= powerHit(b.power, p, mS.running);
+		speed *= powerHit(b.power, p, mS.running, b.pos.y < GROUND_PLANE_HEIGHT);
 	mS.ballVel = dashHitDirection(b.dash, (-Vector2(mS.ballPos, c)).normalise()).scale(speed);
-	// a heavy ball from a koloss (another blob): the receive keeps part of its speed
-	if (mS.ballValid && mS.running)
-		for (int j = 0; j < mS.slots; ++j)
-			if (j != i && mS.blob[j].power.heavy)
+	// a heavy ball from an opposing koloss: the receive keeps part of its speed;
+	// a teammate's touch only takes the weight off
+	for (int j = 0; j < mS.slots; ++j)
+		if (j != i && mS.blob[j].power.heavy)
+		{
+			if (mS.ballValid && mS.running && mS.blob[j].side != b.side)
 				mS.ballVel = heavyReceive(mS.blob[j].power, b.power, mS.ballVel, incoming);
+			mS.blob[j].power.heavy = false;
+		}
 	mS.ballPos += mS.ballVel;
 	if (mS.ballValid)
 		onHit(i, intensity);

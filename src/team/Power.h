@@ -7,9 +7,11 @@ the same in local games, team games and online.
   SPRINGER  jumps higher and can jump once more in the air (the power key);
             recharged on landing. Runs a bit slower.
   KOLOSS    a quarter bigger: blocks and reaches more; runs a bit slower.
-            Heavy hits: its hits are faster and leave the ball heavy, so the next
-            touch by anyone else keeps part of the ball's speed (HEAVY_CARRY): a
-            spike received from above goes out low, a drive pushes the receive back.
+            Heavy hits: its hits in the air (attacks, blocks) are faster and leave
+            the ball heavy, so the next touch by an opponent keeps part of the
+            ball's speed (HEAVY_CARRY): a spike received from above goes out low, a
+            drive pushes the receive back. A hit from the ground is a normal hit,
+            and a teammate's touch takes the weight off without any effect.
             Stomp (power key in the air): dives down; landing next to a low ball on
             its own side bounces the ball up (once per rally, recharged for each serve).
   BLITZ     press the power key just before a hit: the ball leaves much
@@ -54,7 +56,7 @@ inline const char* powerInfo(int p, int line)
 	static const char* text[POWER_COUNT][2] = {
 		{"THE CLASSIC BLOB", "NO SPECIAL POWER"},
 		{"JUMPS 15 % HIGHER", "POWER KEY: JUMP IN THE AIR"},
-		{"BIG, HEAVY HITS HARD TO TAKE", "POWER KEY: STOMP LIFTS BALL"},
+		{"JUMP HITS HEAVY, HARD TO TAKE", "POWER KEY: STOMP LIFTS BALL"},
 		{"POWER KEY JUST BEFORE A HIT", "THE BALL FLIES MUCH FASTER"},
 	};
 	return text[clampPower(p)][line ? 1 : 0];
@@ -224,14 +226,14 @@ inline bool powerStomp(PowerState& s, int p, const Vector2& pos, const Vector2& 
 	return true;
 }
 
-/// a hit: the factor for the ball speed (SMASH_BOOST if an armed smash is used now, HEAVY_HIT for a koloss)
-inline float powerHit(PowerState& s, int p, bool rally)
+/// a hit: the factor for the ball speed (SMASH_BOOST if an armed smash is used now, HEAVY_HIT for
+/// a koloss hit in the air; from the ground a koloss hits like any blob)
+inline float powerHit(PowerState& s, int p, bool rally, bool air)
 {
 	if (p == POWER_KOLOSS)
 	{
-		if (rally)
-			s.heavy = true;
-		return HEAVY_HIT;
+		s.heavy = rally && air;
+		return air ? HEAVY_HIT : 1.f;
 	}
 	if (p != POWER_BLITZ || !rally || s.armed == 0)
 		return 1.f;
@@ -241,7 +243,7 @@ inline float powerHit(PowerState& s, int p, bool rally)
 	return SMASH_BOOST;
 }
 
-/// a heavy ball received: the new ball speed (hit = the receive as a normal hit, in = the ball's
+/// a heavy ball received by an opponent: the new ball speed (hit = the receive as a normal hit, in = the ball's
 /// speed before it). The koloss loses the heavy ball, the receiver shows the effect.
 inline Vector2 heavyReceive(PowerState& owner, PowerState& receiver, const Vector2& hit, const Vector2& in)
 {

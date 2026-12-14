@@ -514,7 +514,7 @@ static void powerChecks()
 	}
 
 	// blitz: the ball hits the blob's head; armed (key pressed a few frames before) it leaves faster
-	auto hitSpeed = [](int power, int pressAt, bool rally) {
+	auto hitSpeed = [](int power, int pressAt, bool rally, bool jump = false) {
 		Settings set; set.power[0] = (uint8_t)power;
 		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
 		State st = m.state();
@@ -526,6 +526,7 @@ static void powerChecks()
 		{
 			Input in[4];
 			in[0].power = f == pressAt;
+			in[0].up = jump;
 			const Vector2 before = m.state().ballVel;
 			m.step(in);
 			const Vector2 after = m.state().ballVel;
@@ -540,8 +541,10 @@ static void powerChecks()
 	CHECK(hitSpeed(POWER_NONE, 2, true) < plain * 1.05f, "normal blob: the power key does nothing");
 	CHECK(hitSpeed(POWER_BLITZ, 2, false) < plain * 1.05f, "blitz: no smash on the serve");
 	// koloss: heavy hits
-	const float heavyHit = hitSpeed(POWER_KOLOSS, -1, true);
-	CHECK(heavyHit > plain * 1.07f && heavyHit < plain * 1.13f, "koloss hits 10 % faster");
+	const float jumpHit = hitSpeed(POWER_NONE, -1, true, true), heavyHit = hitSpeed(POWER_KOLOSS, -1, true, true);
+	std::printf("jump hit: normal %.1f, koloss %.1f, koloss from the ground %.1f\n", jumpHit, heavyHit, hitSpeed(POWER_KOLOSS, -1, true));
+	CHECK(jumpHit > 0 && heavyHit > jumpHit * 1.07f && heavyHit < jumpHit * 1.13f, "koloss hits 10 % faster in the air");
+	CHECK(std::fabs(hitSpeed(POWER_KOLOSS, -1, true) - plain) < 0.3f, "koloss hits from the ground like a normal blob");
 	{
 		// a spike from above and the net side lands on the head of the right blob
 		auto receive = [](bool heavy) {
@@ -569,6 +572,24 @@ static void powerChecks()
 			"koloss: a heavy ball received goes out lower and is pushed on");
 		CHECK(!heavyRecv.second.blob[0].power.heavy && heavyRecv.second.blob[1].power.fx == FX_HEAVY,
 			"koloss: the receive takes the weight off the ball");
+		// 2 on 2: a teammate's touch takes the weight off without any effect
+		{
+			Settings set; set.power[0] = POWER_KOLOSS;
+			Match m({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, set);
+			State st = m.state();
+			st.running = true;
+			st.blob[0].power.heavy = true;
+			st.ballPos = Vector2(st.blob[1].pos.x - 20, st.blob[1].pos.y - 170);
+			st.ballVel = Vector2(4, 11);
+			m.setState(st);
+			for (int f = 0; f < 40 && m.state().ballVel.y >= 0; ++f)
+			{
+				Input in[4];
+				m.step(in);
+			}
+			CHECK(!m.state().blob[0].power.heavy && m.state().blob[1].power.fx != FX_HEAVY && m.state().ballVel.y < 0,
+				"koloss: a heavy ball touched by a teammate is a normal ball");
+		}
 	}
 	{
 		// the stomp: jump, dive at the top; a low ball next to the koloss bounces up, once per rally
