@@ -89,6 +89,7 @@ const int SMASH_WINDOW = 16;        // frames a press of the power key stays arm
 const float HEAVY_HIT = 1.1f;       // ball speed of a koloss hit (times the normal hit)
 const float HEAVY_CARRY = 0.55f;    // share of a heavy ball's speed that a receive keeps ...
 const float HEAVY_OWN = 0.85f;      // ... added to this share of a normal hit
+const float HEAVY_KEEP = 0.55f;     // a heavy receive keeps at least this share of the normal hit's rise and forward speed
 const float HEAVY_FRONT = 0.4f;     // front zone: this share of the own half next to the net
 const float HEAVY_FRONT_ANGLE = 0.58f; // there an attack may rise at most this much per unit forward (about 30 degrees)
 const float HEAVY_BACK_ANGLE = 0.27f;  // behind it: a drive at most this much (about 15 degrees)
@@ -270,7 +271,15 @@ inline Vector2 heavyReceive(PowerState& owner, PowerState& receiver, const Vecto
 {
 	owner.heavy = false;
 	receiver.effect(FX_HEAVY);
-	return hit * HEAVY_OWN + in * HEAVY_CARRY;
+	Vector2 out = hit * HEAVY_OWN + in * HEAVY_CARRY;
+	// lower and pushed on, but never a dead ball: it still rises (or at least falls no steeper than a normal
+	// receive would), and the carried speed never cancels where the receive sends it
+	out.y = std::min(out.y, hit.y < 0 ? hit.y * HEAVY_KEEP : hit.y);
+	if (hit.x > 0)
+		out.x = std::max(out.x, hit.x * HEAVY_KEEP);
+	else if (hit.x < 0)
+		out.x = std::min(out.x, hit.x * HEAVY_KEEP);
+	return out;
 }
 
 /// for the renderer: 0 no glow, 1 charged, 2 armed

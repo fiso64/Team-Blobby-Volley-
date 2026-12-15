@@ -208,7 +208,7 @@ the ground, speed 0.9, net clamp by its radius; since protocol 13 its hits in th
 protocol 14 `powerHeavy` sets `PowerState::heavy` only for an attack: from the front zone (`HEAVY_FRONT` 0.4 of the
 half next to the net) a ball rising at most `HEAVY_FRONT_ANGLE` (about 30 degrees), further back at most
 `HEAVY_BACK_ANGLE` (about 15 degrees); the team bot spikes as a koloss from `KOLOSS_SPIKE_BEHIND` behind the ball at
-`KOLOSS_SPIKE_Y`. The next touch by an opponent is `heavyReceive`, a teammate's touch only clears it; 0.85 of its normal hit plus `HEAVY_CARRY` 0.55
+`KOLOSS_SPIKE_Y`. The next touch by an opponent is `heavyReceive`, a teammate's touch only clears it (since protocol 15 the result keeps at least `HEAVY_KEEP` 0.55 of the normal receive's rise and forward speed and never falls steeper than it, so a touched heavy ball is never dead); 0.85 of its normal hit plus `HEAVY_CARRY` 0.55
 of the incoming ball speed; the power key in the air is the stomp, `STOMP_SPEED` down, and its landing (`FX_STOMP`)
 lifts a ball within `STOMP_REACH` and `STOMP_LOW` on its side to `STOMP_LIFT`, once per rally, `powerStomp`), BLITZ (a press arms it for `SMASH_WINDOW` 16 frames; a
 hit while armed is 1.35 times as fast; a missed window fizzles; recharged while no rally runs). Speed and jump

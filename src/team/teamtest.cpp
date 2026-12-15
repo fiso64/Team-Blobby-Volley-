@@ -600,6 +600,16 @@ static void powerChecks()
 			"koloss: a heavy ball received goes out lower and is pushed on");
 		CHECK(!heavyRecv.second.blob[0].power.heavy && heavyRecv.second.blob[1].power.fx == FX_HEAVY,
 			"koloss: the receive takes the weight off the ball");
+		// a heavy drive met with the side of the head: the carried speed must not turn it into a dead ball
+		{
+			PowerState owner, receiver; owner.heavy = true;
+			const Vector2 side = heavyReceive(owner, receiver, Vector2(10, 8), Vector2(-14, 8));
+			owner.heavy = true;
+			const Vector2 spike = heavyReceive(owner, receiver, Vector2(2.9f, -12.8f), Vector2(4, 13));
+			std::printf("heavy receive: side of the head (%.1f, %.1f), spike (%.1f, %.1f)\n", side.x, side.y, spike.x, spike.y);
+			CHECK(side.x >= 5.4f && side.y <= 8.f, "koloss: a heavy ball off the side of the head still goes forward, no steeper than a normal one");
+			CHECK(spike.y <= -7.f, "koloss: a received heavy spike still goes up");
+		}
 		// 2 on 2: a teammate's touch takes the weight off without any effect
 		{
 			Settings set; set.power[0] = POWER_KOLOSS;

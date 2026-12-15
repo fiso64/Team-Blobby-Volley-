@@ -43,7 +43,7 @@ This fork is not made by them and is not supported by them.
   ball heavy: a spike near the net that goes flat or down (at most about 30 degrees up), or from
   further back a hard flat drive (at most about 15 degrees up). The next opponent to touch a heavy
   ball keeps part of its speed, so a spike received from above goes out low and a drive pushes the
-  receive on. Other hits are normal, and a teammate's touch takes the weight off. The power key in the air stomps: it dives down, and its landing
+  receive on, but a receive that touches the ball still goes up and forward. Other hits are normal, and a teammate's touch takes the weight off. The power key in the air stomps: it dives down, and its landing
   bounces a low ball next to it back up (once per rally). BLITZ: the power key just before a hit
   sends the ball 1.35 times as fast; one try per ball, recharged at the serve. The speed and jump
   changes only apply during a rally. CPU players use the powers too. Each power has its own effects.
