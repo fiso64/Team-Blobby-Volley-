@@ -254,7 +254,7 @@ bool RulesEditor::draw(IMGUI& imgui, float top, bool compact)
 	s.maxTouches = touches;
 	auto sides = team::seatSides((team::Mode)previewMode);
 	team::Match m(sides, s);
-	CourtView view = viewOf(m.state(), (float)width, previewColors(sides));
+	CourtView view = viewOf(m.state(), (float)width, previewColors(sides), previewPowers);
 	view.ballMarker = false;
 	imgui.doOverlay(imgui.getNextId(), Vector2(px - 2, py - 2), Vector2(px + pw + 2, py + ph + 2), Color(255, 255, 255), 0.25);
 	imgui.doCourtPreview(imgui.getNextId(), Vector2(px, py), Vector2(px + pw, py + ph), view);
@@ -364,55 +364,6 @@ bool BlobPicker::draw(IMGUI& imgui, float x, float y, float w, int& power, const
 	return changed;
 }
 
-// ---------------------------------------------------------------- BlobSelectState
-
-BlobSelectState::BlobSelectState()
-{
-	UserConfig c;
-	c.loadFile("config.xml");
-	mPower[0] = team::clampPower(c.getInteger("power_left", 0));
-	mPower[1] = team::clampPower(c.getInteger("power_right", 0));
-	mRightHuman = c.getBool("right_player_human", false);
-	for (int i = 0; i < 2; ++i)
-		mColor[i] = c.loadPlayerIdentity((PlayerSide)i, false).getStaticColor();
-}
-
-void BlobSelectState::step_impl()
-{
-	IMGUI& imgui = getIMGUI();
-	imgui.doCursor();
-	imgui.doImage(GEN_ID, Vector2(400, 300), "background");
-	imgui.doOverlay(GEN_ID, Vector2(0, 0), Vector2(800, 600), Color(0, 0, 0), 0.8);
-	imgui.doText(GEN_ID, Vector2(400, 12), "CHOOSE YOUR BLOB", TF_ALIGN_CENTER);
-
-	mPicker[0].draw(imgui, 30, 56, 350, mPower[0], "PLAYER 1", mColor[0]);
-	mPicker[1].draw(imgui, 420, 56, 350, mPower[1], mRightHuman ? "PLAYER 2" : "CPU", mColor[1]);
-	imgui.doText(GEN_ID, Vector2(205, 506), powerKeyText(LEFT_PLAYER), TF_SMALL_FONT | TF_ALIGN_CENTER);
-	if (mRightHuman)
-		imgui.doText(GEN_ID, Vector2(595, 506), powerKeyText(RIGHT_PLAYER), TF_SMALL_FONT | TF_ALIGN_CENTER);
-	imgui.doText(GEN_ID, Vector2(400, 528), "KEYS: OPTIONS, INPUT", TF_SMALL_FONT | TF_ALIGN_CENTER);
-
-	if (imgui.doButton(GEN_ID, Vector2(224, 556), "START"))
-	{
-		savePowers(mPower[0], mPower[1]);
-		try
-		{
-			switchState(new LocalGameState());
-		}
-		catch (const std::exception& e)
-		{
-			std::cerr << "could not start the game: " << e.what() << std::endl;
-			switchState(new MainMenuState());
-		}
-		return;
-	}
-	if (imgui.doButton(GEN_ID, Vector2(424, 556), TextManager::LBL_CANCEL) || getInputMgr().exit())
-	{
-		savePowers(mPower[0], mPower[1]);
-		switchState(new MainMenuState());
-	}
-}
-
 // ---------------------------------------------------------------- RulesState
 
 // a rule script's file name as shown: "one_hit_wonder" -> "ONE HIT WONDER"
@@ -423,28 +374,26 @@ static std::string ruleSetName(std::string n)
 	return n;
 }
 
-RulesState::RulesState(bool startGame) : mStartGame(startGame)
+/// the rule scripts of local 1 vs 1 games (rules/*.lua, sorted) and the index of the saved one
+static std::vector<std::string> ruleSets(int& current)
 {
+	std::vector<std::string> sets = FileSystem::getSingleton().enumerateFiles("rules", ".lua", false);
+	std::sort(sets.begin(), sets.end());
 	UserConfig c;
 	c.loadFile("config.xml");
-	// the rule script of local 1 vs 1 games (rules/*.lua)
-	mRuleSets = FileSystem::getSingleton().enumerateFiles("rules", ".lua", false);
-	std::sort(mRuleSets.begin(), mRuleSets.end());
-	std::string current = c.getString("rules", "default.lua");
-	if (current.size() > 4 && current.compare(current.size() - 4, 4, ".lua") == 0)
-		current.resize(current.size() - 4);
-	auto it = std::find(mRuleSets.begin(), mRuleSets.end(), current);
-	if (it == mRuleSets.end())
-		it = std::find(mRuleSets.begin(), mRuleSets.end(), std::string("default"));
-	mRuleSet = it == mRuleSets.end() ? 0 : (int)(it - mRuleSets.begin());
-	if (mStartGame)
-	{
-		// before a local game: it is a 1 vs 1
-		mEditor.previewMode = (int)team::Mode::ONE_VS_ONE;
-		mEditor.showModes = false;
-		mOpponentCpu = !c.getBool("right_player_human");
-		mCpuLevel = botlevel::fromDelay(c.getInteger("right_script_strength"));
-	}
+	std::string cur = c.getString("rules", "default.lua");
+	if (cur.size() > 4 && cur.compare(cur.size() - 4, 4, ".lua") == 0)
+		cur.resize(cur.size() - 4);
+	auto it = std::find(sets.begin(), sets.end(), cur);
+	if (it == sets.end())
+		it = std::find(sets.begin(), sets.end(), std::string("default"));
+	current = it == sets.end() ? 0 : (int)(it - sets.begin());
+	return sets;
+}
+
+RulesState::RulesState()
+{
+	mRuleSets = ruleSets(mRuleSet);
 }
 
 void RulesState::step_impl()
@@ -465,7 +414,7 @@ void RulesState::step_impl()
 		return;
 	}
 
-	imgui.doText(GEN_ID, Vector2(40, 16), mStartGame ? "NEXT MATCH" : "GAME RULES");
+	imgui.doText(GEN_ID, Vector2(40, 16), "GAME RULES");
 	if (imgui.doButton(GEN_ID, Vector2(616, 16), "RESET"))
 	{
 		mEditor.width = MatchSettings::DEFAULT_WIDTH;
@@ -511,65 +460,238 @@ void RulesState::step_impl()
 		imgui.resetSelection();
 		return;
 	}
-	y += step;
 
-	if (mStartGame)
-	{
-		// the opponent: a second player on this device or a CPU of a strength, in one list:
-		// 0 = PLAYER 2, 1 + level = CPU of that level
-		imgui.doText(GEN_ID, Vector2(x, y), "OPPONENT");
-		const int n = 1 + botlevel::COUNT;
-		int o = mOpponentCpu ? 1 + mCpuLevel : 0;
-		const int before = o;
-		if (imgui.doImageButton(GEN_ID, Vector2(vx - 22, y + 12), Vector2(24, 24), "gfx/pfeil_links.bmp"))
-			o = (o + n - 1) % n;
-		if (imgui.doButton(GEN_ID, Vector2(vx, y), o == 0 ? std::string("PLAYER 2") : std::string("CPU ") + botlevel::NAME[o - 1]))
-			o = (o + 1) % n;
-		if (imgui.doImageButton(GEN_ID, Vector2(772, y + 12), Vector2(24, 24), "gfx/pfeil_rechts.bmp"))
-			o = (o + 1) % n;
-		if (o != before)
-		{
-			mOpponentCpu = o > 0;
-			if (o > 0)
-				mCpuLevel = o - 1;
-		}
-	}
-
-	const bool okHit = mStartGame ? imgui.doButton(GEN_ID, Vector2(224, 556), "START")
-	                              : imgui.doButton(GEN_ID, Vector2(224, 556), TextManager::LBL_OK);
-	if (okHit)
+	if (imgui.doButton(GEN_ID, Vector2(224, 556), TextManager::LBL_OK))
 	{
 		mEditor.save();
-		UserConfig c;
-		c.loadFile("config.xml");
 		if (!mRuleSets.empty())
+		{
+			UserConfig c;
+			c.loadFile("config.xml");
 			c.setString("rules", mRuleSets[mRuleSet] + ".lua");
-		if (mStartGame)
-		{
-			c.setBool("right_player_human", !mOpponentCpu);
-			if (mOpponentCpu)
-			{
-				c.setInteger("right_script_strength", botlevel::DELAY[mCpuLevel]);
-				if (c.getString("right_script_name").empty())
-					c.setString("right_script_name", "reduced");
-			}
-		}
-		c.saveFile("config.xml");
-		if (mStartGame)
-		{
-			// the blobs are chosen next, then the game starts
-			switchState(new BlobSelectState());
-			return;
+			c.saveFile("config.xml");
 		}
 		switchState(new OptionState());
 		return;
 	}
 	if (imgui.doButton(GEN_ID, Vector2(424, 556), TextManager::LBL_CANCEL) || getInputMgr().exit())
+		switchState(new OptionState());
+}
+
+// ---------------------------------------------------------------- MatchSetupState
+
+MatchSetupState::MatchSetupState()
+{
+	mRuleSets = ruleSets(mRuleSet);
+	UserConfig c;
+	c.loadFile("config.xml");
+	mOpponentCpu = !c.getBool("right_player_human");
+	mCpuLevel = botlevel::fromDelay(c.getInteger("right_script_strength"));
+	for (int i = 0; i < 2; ++i)
 	{
-		if (mStartGame)
-			switchState(new MainMenuState());
+		mPower[i] = (uint8_t)team::clampPower(c.getInteger(i == 0 ? "power_left" : "power_right", 0));
+		mColor[i] = c.loadPlayerIdentity((PlayerSide)i, false).getStaticColor();
+		mPowerKey[i] = powerKeyText((PlayerSide)i);
+	}
+}
+
+int MatchSetupState::stepper(float x, float y, float w, const std::string& text)
+{
+	IMGUI& imgui = getIMGUI();
+	int d = 0;
+	if (imgui.doImageButton(GEN_ID, Vector2(x + 11, y + 12), Vector2(22, 24), "gfx/pfeil_links.bmp", true))
+		d = -1;
+	if (imgui.doButton(GEN_ID, Vector2(x + w / 2, y), text, TF_ALIGN_CENTER))
+		d = 1;
+	if (imgui.doImageButton(GEN_ID, Vector2(x + w - 11, y + 12), Vector2(22, 24), "gfx/pfeil_rechts.bmp", true))
+		d = 1;
+	return d;
+}
+
+void MatchSetupState::panel(float x, float y, float w, float h, const Color& stripe)
+{
+	IMGUI& imgui = getIMGUI();
+	imgui.doOverlay(GEN_ID, Vector2(x, y), Vector2(x + w, y + h), Color(16, 20, 30), 0.78);
+	imgui.doOverlay(GEN_ID, Vector2(x, y), Vector2(x + w, y + 3), stripe, 1.0);
+}
+
+void MatchSetupState::blobCard(float x, float y, float w, int side)
+{
+	IMGUI& imgui = getIMGUI();
+	panel(x, y, w, 146, mColor[side]);
+	// who plays: player 1, or the opponent (PLAYER 2 or a CPU of a strength, one list)
+	if (side == 0)
+		imgui.doText(GEN_ID, Vector2(x + w / 2, y + 10), "PLAYER 1", TF_ALIGN_CENTER);
+	else
+	{
+		const int n = 1 + botlevel::COUNT;
+		int o = mOpponentCpu ? 1 + mCpuLevel : 0;
+		const int d = stepper(x, y + 10, w, o == 0 ? std::string("PLAYER 2") : std::string("CPU ") + botlevel::NAME[o - 1]);
+		if (d)
+		{
+			o = (o + n + d) % n;
+			mOpponentCpu = o > 0;
+			if (o > 0)
+				mCpuLevel = o - 1;
+		}
+	}
+	// the blob: < NAME >, underlined in its colour; what it does, what it costs, the key
+	int power = mPower[side];
+	const int d = stepper(x, y + 42, w, team::powerName(power));
+	if (d)
+		power = (power + team::POWER_COUNT + d) % team::POWER_COUNT;
+	mPower[side] = (uint8_t)power;
+	const float nw = std::strlen(team::powerName(power)) * FONT_WIDTH_NORMAL;
+	imgui.doOverlay(GEN_ID, Vector2(x + w / 2 - nw / 2, y + 69), Vector2(x + w / 2 + nw / 2, y + 72), powerColor(power), 1.0);
+	imgui.doText(GEN_ID, Vector2(x + w / 2, y + 80), team::powerInfo(power, 0), TF_SMALL_FONT | TF_ALIGN_CENTER);
+	imgui.doText(GEN_ID, Vector2(x + w / 2, y + 96), team::powerInfo(power, 1), TF_SMALL_FONT | TF_ALIGN_CENTER);
+	if (*team::powerCost(power))
+		imgui.doText(GEN_ID, Vector2(x + w / 2, y + 112), team::powerCost(power), TF_SMALL_FONT | TF_ALIGN_CENTER);
+	if (power != team::POWER_NONE && (side == 0 || !mOpponentCpu))   // players only: the CPU presses it itself
+		imgui.doText(GEN_ID, Vector2(x + w / 2, y + 128), mPowerKey[side], TF_SMALL_FONT | TF_ALIGN_CENTER);
+}
+
+void MatchSetupState::step_impl()
+{
+	IMGUI& imgui = getIMGUI();
+	imgui.doCursor();
+	imgui.doImage(GEN_ID, Vector2(400, 300), "background");
+	imgui.doOverlay(GEN_ID, Vector2(0, 0), Vector2(800, 600), Color(0, 0, 0), 0.82);
+
+	if (mDashView)
+	{
+		if (mEditor.drawDash(imgui, getInputMgr().exit()))
+		{
+			mDashView = false;
+			imgui.resetSelection();
+		}
+		return;
+	}
+
+	// the match as it will be: two CPUs play it with these blobs, on this court, with this dash
+	team::Settings s;
+	s.width = (float)mEditor.width;
+	s.maxTouches = mEditor.touches;
+	s.scoreToWin = 99;
+	s.dashMode[0] = (uint8_t)mEditor.dashMode(0);
+	s.dashMode[1] = (uint8_t)mEditor.dashMode(1);
+	s.dashBoost = mEditor.dashBoost;
+	s.dashDelay = (uint8_t)mEditor.dashDelay;
+	s.power[0] = mPower[0];
+	s.power[1] = mPower[1];
+	const int key = (int)s.width * 1000 + s.maxTouches * 50 + s.flags() * 7 + mPower[0] * 3 + mPower[1];
+	if (!mDemo || key != mDemoKey || mDemo->state().winner >= 0 || mDemoFrames > 75 * 60)
+	{
+		mDemo.reset(new team::Match({team::SIDE_LEFT, team::SIDE_RIGHT}, s));
+		mDemo->takeEvents();
+		mBots[0] = team::Bot(1);
+		mBots[1] = team::Bot(1);
+		mDemoKey = key;
+		mDemoFrames = 0;
+	}
+	team::Input in[team::MAX_SLOTS];
+	for (int i = 0; i < 2; ++i)
+		in[i] = mBots[i].think(*mDemo, i);
+	mDemo->step(in);
+	mDemo->takeEvents();
+	mDemoFrames++;
+
+	imgui.doText(GEN_ID, Vector2(400, 8), "NEXT MATCH", TF_ALIGN_CENTER);
+	const float pw = 320, ph = 240, px = 400 - pw / 2, py = 40;
+	CourtView view = viewOf(mDemo->state(), s.width, {mColor[0], mColor[1]}, s.power);
+	view.ballMarker = false;
+	view.fxChannel = 104;
+	imgui.doOverlay(GEN_ID, Vector2(px - 3, py - 3), Vector2(px + pw + 3, py + ph + 3), Color(255, 255, 255), 0.3);
+	imgui.doCourtPreview(GEN_ID, Vector2(px, py), Vector2(px + pw, py + ph), view);
+
+	// the two players, under their halves of the court
+	const float lx = 16, rx = 402, cw = 382;
+	blobCard(lx, 292, cw, 0);
+	blobCard(rx, 292, cw, 1);
+
+	// the rules of the match: four cells, a small heading and the value
+	const float r1 = 446, r2 = 500, chh = 48;
+	panel(lx, r1, cw, chh, Color(90, 100, 120));
+	imgui.doText(GEN_ID, Vector2(lx + cw / 2, r1 + 5), "COURT LENGTH", TF_SMALL_FONT | TF_ALIGN_CENTER);
+	{
+		const int d = stepper(lx, r1 + 20, cw, std::to_string(mEditor.width));
+		if (d)
+		{
+			// in steps of 100 (the exact length: Options, GAME RULES)
+			int w = d > 0 ? (mEditor.width / 100 + 1) * 100 : ((mEditor.width + 99) / 100 - 1) * 100;
+			mEditor.width = std::max((int)MatchSettings::MIN_WIDTH, std::min((int)MatchSettings::MAX_WIDTH, w));
+		}
+	}
+	panel(rx, r1, cw, chh, Color(90, 100, 120));
+	imgui.doText(GEN_ID, Vector2(rx + cw / 2, r1 + 5), "TOUCHES PER SIDE", TF_SMALL_FONT | TF_ALIGN_CENTER);
+	{
+		const int d = stepper(rx, r1 + 20, cw, mEditor.touches == 0 ? std::string("NO LIMIT") : std::to_string(mEditor.touches));
+		if (d)
+		{
+			// 1 .. 10, then no limit
+			int t = mEditor.touches == 0 ? MatchSettings::MAX_TOUCH_SETTING + 1 : mEditor.touches;
+			t = (t - 1 + d + MatchSettings::MAX_TOUCH_SETTING + 1) % (MatchSettings::MAX_TOUCH_SETTING + 1) + 1;
+			mEditor.touches = t > MatchSettings::MAX_TOUCH_SETTING ? 0 : t;
+		}
+	}
+	panel(lx, r2, cw, chh, Color(90, 100, 120));
+	imgui.doText(GEN_ID, Vector2(lx + cw / 2, r2 + 5), "RULE SET", TF_SMALL_FONT | TF_ALIGN_CENTER);
+	if (!mRuleSets.empty())
+	{
+		const int n = (int)mRuleSets.size();
+		const int d = stepper(lx, r2 + 20, cw, ruleSetName(mRuleSets[mRuleSet]));
+		if (d)
+			mRuleSet = (mRuleSet + n + d) % n;
+	}
+	panel(rx, r2, cw, chh, Color(90, 100, 120));
+	imgui.doText(GEN_ID, Vector2(rx + cw / 2, r2 + 5), "DASH", TF_SMALL_FONT | TF_ALIGN_CENTER);
+	{
+		const int d = stepper(rx, r2 + 20, cw, mEditor.sidesText());
+		if (d)
+			mEditor.dashSides = (mEditor.dashSides + 4 + d) % 4;
+		// its details (directions, cooldown, fast hits): the cog in the cell's corner
+		if (imgui.doImageButton(GEN_ID, Vector2(rx + cw / 2 + 46, r2 + 11), Vector2(22, 22), "gfx/zahnrad.bmp", true))
+		{
+			mDashView = true;
+			imgui.resetSelection();
+			return;
+		}
+	}
+
+	const bool start = imgui.doButton(GEN_ID, Vector2(300, 562), "START", TF_ALIGN_CENTER);
+	const bool cancel = imgui.doButton(GEN_ID, Vector2(500, 562), TextManager::LBL_CANCEL, TF_ALIGN_CENTER) || getInputMgr().exit();
+	if (start || cancel)
+	{
+		// everything chosen here is kept for next time (START in the main menu plays with it)
+		mEditor.save();
+		UserConfig c;
+		c.loadFile("config.xml");
+		if (!mRuleSets.empty())
+			c.setString("rules", mRuleSets[mRuleSet] + ".lua");
+		c.setBool("right_player_human", !mOpponentCpu);
+		if (mOpponentCpu)
+		{
+			c.setInteger("right_script_strength", botlevel::DELAY[mCpuLevel]);
+			if (c.getString("right_script_name").empty())
+				c.setString("right_script_name", "reduced");
+		}
+		c.setInteger("power_left", mPower[0]);
+		c.setInteger("power_right", mPower[1]);
+		c.saveFile("config.xml");
+		if (start)
+		{
+			try
+			{
+				switchState(new LocalGameState());
+			}
+			catch (const std::exception& e)
+			{
+				std::cerr << "could not start the game: " << e.what() << std::endl;
+				switchState(new MainMenuState());
+			}
+		}
 		else
-			switchState(new OptionState());
+			switchState(new MainMenuState());
 	}
 }
 

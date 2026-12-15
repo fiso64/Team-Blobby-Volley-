@@ -20,8 +20,11 @@ This fork is not made by them and is not supported by them.
   online games use client-side prediction instead; both work on the official servers.
 - Game rules: court length 600 to 1400 (standard 800, the view zooms out, long courts get a wide
   beach background) and touches per side 1 to 10 or no limit. START in the main menu (and PLAY
-  AGAIN after a match) plays with the saved settings; the cog next to it opens them first (NEXT
-  MATCH). Also in Options, GAME RULES, and for each new room on the team server.
+  AGAIN after a match) plays with the saved settings and blobs; the cog next to it opens NEXT
+  MATCH first, the one screen before a match: a live preview of the match as set up, both
+  players with their blobs (and the opponent: PLAYER 2 or a CPU strength), court length,
+  touches, rule set and dash. The exact court length: Options, GAME RULES; also for each new
+  room on the team server.
 - One room list for every game: ONLINE GAME or LAN GAME, pick a server, then its rooms
   (1 vs 1, 2 vs 1, 2 vs 2). Whoever makes a room sets its court length, touches and dash.
   CLASSIC 1 VS 1 opens the server's classic lobby (standard rules), where older versions play;
@@ -36,8 +39,8 @@ This fork is not made by them and is not supported by them.
   has been over the net; none while it is on the other side), and FAST DASH HITS (on by default: a hit during a dash,
   or right after it, sends the ball 1.25 times as fast, the serve too). A dash hit also sends the
   ball halfway towards the dash direction.
-- Blob characters: before each local match (START) and in the online lobby and rooms (YOUR BLOB)
-  each player picks a blob, shown in a live demo. NORMAL: no power. SPRINGER: jumps 15 % higher
+- Blob characters: for local matches on NEXT MATCH (the cog next to START); in the online lobby
+  and rooms (YOUR BLOB), each with a live demo. NORMAL: no power. SPRINGER: jumps 15 % higher
   and once more in the air with the power key, runs 10 % slower. KOLOSS: a quarter bigger (blocks
   and reaches more), runs 10 % slower; its hits in the air are 10 % faster, and a real attack makes the
   ball heavy: a spike near the net that goes flat or down (at most about 30 degrees up), or from

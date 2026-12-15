@@ -41,6 +41,7 @@ public:
 	/// the DASH view (ways, delay, fast hits): returns true when it is closed (OK or back)
 	bool drawDash(IMGUI& imgui, bool back);
 	int previewMode = 3;      // team::Mode of the preview
+	const uint8_t* previewPowers = nullptr;   // the blobs' powers in the preview (none: normal blobs)
 	bool showModes = true;    // mode buttons next to the preview (not before a local 1 vs 1)
 	void load();
 	void save() const;
@@ -66,35 +67,47 @@ private:
 	int mFrames = 0;
 };
 
-/// nightly, before a local game: both sides choose their blob, then the game starts
-class BlobSelectState : public State
-{
-public:
-	BlobSelectState();
-	void step_impl() override;
-	const char* getStateName() const override { return "BlobSelectState"; }
-private:
-	int mPower[2] = {0, 0};
-	bool mRightHuman = false;
-	Color mColor[2];
-	BlobPicker mPicker[2] = {BlobPicker(101), BlobPicker(102)};
-};
-
+/// Options, GAME RULES: court length, touches, rule set and dash
 class RulesState : public State
 {
 public:
-	/// startGame: shown after a local game (PLAY AGAIN): START begins a new local game
-	explicit RulesState(bool startGame = false);
+	RulesState();
 	void step_impl() override;
 	const char* getStateName() const override { return "RulesState"; }
 private:
 	RulesEditor mEditor;
-	bool mStartGame = false;
-	bool mOpponentCpu = true;   // before a local game: the right blob is a CPU or player 2
-	int mCpuLevel = 2;          // botlevel index
 	std::vector<std::string> mRuleSets;   // rules/*.lua without the extension
 	int mRuleSet = 0;
 	bool mDashView = false;     // the DASH view instead of the rules
+};
+
+/// nightly, before a local match (the cog next to START or PLAY AGAIN): the one screen for it. A live
+/// preview of the match as set up (two CPUs play it), the two players with their blobs under their halves
+/// of the court, the match rules under them
+class MatchSetupState : public State
+{
+public:
+	MatchSetupState();
+	void step_impl() override;
+	const char* getStateName() const override { return "MatchSetupState"; }
+private:
+	/// < TEXT > in a box of width w: -1 / +1 for the arrows, +1 for a click on the text, else 0
+	int stepper(float x, float y, float w, const std::string& text);
+	void blobCard(float x, float y, float w, int side);
+	void panel(float x, float y, float w, float h, const Color& stripe);
+	RulesEditor mEditor;
+	std::vector<std::string> mRuleSets;
+	int mRuleSet = 0;
+	bool mDashView = false;
+	bool mOpponentCpu = true;
+	int mCpuLevel = 2;
+	uint8_t mPower[2] = {0, 0};
+	Color mColor[2];
+	std::string mPowerKey[2];
+	std::unique_ptr<team::Match> mDemo;
+	team::Bot mBots[2] = {team::Bot(1), team::Bot(1)};
+	int mDemoKey = -1;
+	int mDemoFrames = 0;
 };
 
 class TeamOnlineState : public State

@@ -251,3 +251,11 @@ that answers is stored in config.xml `saved_servers` (newest first, max 8) and q
   - Linux / macOS / Windows: download with the system curl (wget on Linux as fallback), unpack with tar / ditto / tar.exe, write a small script that waits for the game to quit, copies the new files over the install folder (macOS: replaces the .app) and starts the game again. Needs write access to the game folder.
   - Android: DownloadManager fetches the APK, then the system installer opens (permission REQUEST_INSTALL_PACKAGES). Updates must be signed with the same key as the installed app.
   - Testing: `BLOBBY_UPDATE_URL` points to another update file (its host is then allowed), `BLOBBY_UPDATE_AUTO=1` installs an offered update without a click, `BLOBBY_NO_UPDATE=1` skips the check. CI runs a full self-update on macOS and Windows.
+NEXT MATCH (`MatchSetupState`, the cog next to START or PLAY AGAIN) is the only screen before a local match. On top a
+live preview of the match as set up: two bots play it with the chosen blobs, court length, touches and dash (rebuilt
+when one changes). Under it the two players' cards, under their halves of the court: PLAYER 1, and the opponent as
+one list (PLAYER 2, CPU BEGINNER .. EXPERT); each with < BLOB >, what it does, its price and the power key. Under them
+four cells: court length (steps of 100), touches per side (1-10, no limit), rule set, dash (OFF/BOTH/LEFT/RIGHT, the
+cog: the DASH view). START and CANCEL both keep the choice; START in the main menu plays with it directly. Options,
+GAME RULES (`RulesState`) keeps the sliders for the exact length. The separate `BlobSelectState` is gone; `BlobPicker`
+with its live demo stays for the online lobby and rooms.

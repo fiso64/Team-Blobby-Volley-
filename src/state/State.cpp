@@ -156,18 +156,15 @@ void MainMenuState::step_impl()
 	const bool startHit = imgui.doButton(GEN_ID, Vector2(34.0, 380.0), TextManager::MNU_LABEL_START);
 	if (Updater::nightly() && imgui.doImageButton(GEN_ID, Vector2(196, 392), Vector2(28, 28), "gfx/zahnrad.bmp", true))
 	{
-		switchState(new RulesState(true));
+		switchState(new MatchSetupState());
 		return;
 	}
 	if (startHit)
 	{
 		try
 		{
-			// nightly: the blobs are chosen first
-			if (Updater::nightly())
-				switchState(new BlobSelectState());
-			else
-				switchState(new LocalGameState());
+			// with the saved settings and blobs (the cog: NEXT MATCH, where they are chosen)
+			switchState(new LocalGameState());
 		}
 		catch (const ScriptException& except)
 		{
