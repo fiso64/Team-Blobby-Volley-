@@ -568,6 +568,30 @@ static void powerChecks()
 	CHECK(plain > 0 && smash > plain * 1.3f, "blitz: power key just before the hit smashes the ball");
 	CHECK(hitSpeed(POWER_NONE, 2, true) < plain * 1.05f, "normal blob: the power key does nothing");
 	CHECK(hitSpeed(POWER_BLITZ, 2, false) < plain * 1.05f, "blitz: no smash on the serve");
+	// blitz and a dash hit together: the two speed-ups multiply (and the dash turns the ball its way)
+	{
+		auto combo = [](bool armed, bool dashed) {
+			Settings set; set.power[0] = POWER_BLITZ; set.dashMode[0] = DASH_SIDEWAYS; set.dashBoost = true;
+			Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+			State st = m.state();
+			st.running = true;
+			Blob& b = st.blob[0];
+			b.dash = Dash();
+			if (dashed) { b.dash.age = DASH_FRAMES + 1; b.dash.dx = 1; }   // just after a dash, in its grace frames
+			b.squish = 0;
+			st.ballPos = Vector2(b.pos.x + 5, b.pos.y - BLOBBY_UPPER_SPHERE - (BALL_RADIUS + BLOBBY_UPPER_RADIUS) + 2);
+			st.ballVel = Vector2(0, 0);
+			m.setState(st);
+			Input in[2];
+			in[0].power = armed;          // pressed in the frame of the hit: armed before the hit is done
+			m.step(in);
+			return m.state().ballVel.length();
+		};
+		const float p0 = combo(false, false), pd = combo(false, true), pb = combo(true, false), pbd = combo(true, true);
+		std::printf("blitz + dash hit: plain %.2f, dash %.2f (x%.3f), blitz %.2f (x%.3f), both %.2f (x%.3f, expected x%.4f)\n",
+			p0, pd, pd / p0, pb, pb / p0, pbd, pbd / p0, DASH_HIT_BOOST * SMASH_BOOST);
+		CHECK(std::fabs(pbd / p0 - DASH_HIT_BOOST * SMASH_BOOST) < 0.01f, "blitz and a dash hit: the speed-ups multiply");
+	}
 	// koloss: heavy hits
 	const float jumpHit = hitSpeed(POWER_NONE, -1, true, true), heavyHit = hitSpeed(POWER_KOLOSS, -1, true, true);
 	std::printf("jump hit: normal %.1f, koloss %.1f, koloss from the ground %.1f\n", jumpHit, heavyHit, hitSpeed(POWER_KOLOSS, -1, true));
