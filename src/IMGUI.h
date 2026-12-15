@@ -84,6 +84,8 @@ class IMGUI : public ObjectCounter<IMGUI>
 		/// the real game picture of a court, scaled into the box pos1..pos2
 		void doCourtPreview(int id, const Vector2& pos1, const Vector2& pos2, const CourtView& view);
 		/// big glowing text centred on center (the room's VS, the countdown)
+		/// the main menu's title, BLOBBY VOLLEY 3, in 3D and moving
+		void doTitle(int id, const Vector2& center);
 		void doBigText(int id, const std::string& text, const Vector2& center, float height, const Color& col, float alpha = 1,
 			const Color& glowCol = Color(0, 0, 0), float glow = 0);
 		bool doEditbox(int id, const Vector2& position, unsigned length, std::string& text, unsigned& cpos, unsigned int flags = TF_NORMAL, bool force_active = false);

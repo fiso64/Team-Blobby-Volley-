@@ -21,6 +21,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 /* header include */
 #include "MatchSettings.h"
 #include "RenderManagerSDL.h"
+#include "TitleGlyphs.h"
 
 /* includes */
 #include "FileExceptions.h"
@@ -2495,4 +2496,534 @@ void RenderManagerSDL::introStep(FxChannel& fx, const CourtView& v)
 					ring(mid, 130 * k, 10, Color(255, 215, 90), false, true, 18);
 		}
 	}
+}
+
+// ---------------------------------------------------------------- the title
+
+namespace
+{
+	struct V3 { float x, y, z; };
+	V3 rotY(V3 p, float a) { const float c = std::cos(a), s = std::sin(a); return {p.x * c + p.z * s, p.y, -p.x * s + p.z * c}; }
+	V3 rotX(V3 p, float a) { const float c = std::cos(a), s = std::sin(a); return {p.x, p.y * c - p.z * s, p.y * s + p.z * c}; }
+	float clamp01(float x) { return std::max(0.f, std::min(1.f, x)); }
+	float easeOut(float x, float p) { return 1 - std::pow(1 - clamp01(x), p); }
+	Color mix(const Color& a, const Color& b, float t)
+	{
+		return Color((int)(a.r + (b.r - a.r) * t), (int)(a.g + (b.g - a.g) * t), (int)(a.b + (b.b - a.b) * t));
+	}
+	Color scaled(const Color& c, float f)
+	{
+		return Color((int)std::min(255.f, c.r * f), (int)std::min(255.f, c.g * f), (int)std::min(255.f, c.b * f));
+	}
+	float frand() { return (float)std::rand() / RAND_MAX; }
+
+	const Color TITLE_BLUE(40, 110, 255), TITLE_RED(255, 50, 30), TITLE_FIRE(255, 120, 20);
+	// the title's timeline (seconds from its first frame)
+	const float T_SLAM = 0.35f;                 // the 3 lands
+	const float T_WORD[2] = {0.6f, 0.78f};      // BLOBBY from the left, VOLLEY from the right, arriving
+	const float WORD_RUN = 0.42f;
+}
+
+void RenderManagerSDL::drawTitle(Vector2 center)
+{
+	// BLOBBY VOLLEY in chrome, stacked, lit blue from the left and red from the right like the stage; behind it a
+	// big burning 3. Each piece a solid block in perspective (its silhouette stacked behind its front).
+	// In: the 3 slams down (flash, shockwave, shake, embers), the words shoot in from both sides and brake hard.
+	// Then: a slow heavy drift, the 3 beating like the VS, embers rising off it, a glint over the chrome,
+	// lightning over the 3 now and then
+	if (!mTitleTex)
+	{
+		SDL_Surface* s = loadSurface("gfx/title3d.bmp");
+		mTitleTex = SDL_CreateTextureFromSurface(mRenderer, s);
+		SDL_FreeSurface(s);
+		SDL_SetTextureBlendMode(mTitleTex, SDL_BLENDMODE_BLEND);
+		mTitleStart = SDL_GetTicks();
+		mTitleLast = 0;
+	}
+	int tw, th;
+	SDL_QueryTexture(mTitleTex, nullptr, nullptr, &tw, &th);
+	const float t = (SDL_GetTicks() - mTitleStart) / 1000.f;
+	const float dt = std::max(0.f, std::min(0.05f, t - mTitleLast));
+	const float prev = mTitleLast;
+	mTitleLast = t;
+	auto crossed = [&](float when) { return prev < when && t >= when; };
+
+	// impacts: the 3's slam, each word's arrival
+	const Vector2 threeAt = center + Vector2(TITLE_PIECE[2].x, TITLE_PIECE[2].cy);
+	if (crossed(T_SLAM))
+	{
+		mTitleShake = 1.f;
+		for (int k = 0; k < 46; ++k)
+		{
+			const float a = frand() * 6.283f, sp = 120 + frand() * 380;
+			mEmbers.push_back({threeAt + Vector2(std::cos(a), std::sin(a)) * 30.f, Vector2(std::cos(a), std::sin(a)) * sp, 0, 0.5f + frand() * 0.7f, 1.5f + frand() * 2, 0});
+		}
+	}
+	for (int w = 0; w < 2; ++w)
+		if (crossed(T_WORD[w]))
+		{
+			mTitleShake = std::max(mTitleShake, 0.45f);
+			const float dir = w == 0 ? 1.f : -1.f;
+			const Vector2 tip = center + Vector2(TITLE_PIECE[w].x + dir * 165, TITLE_PIECE[w].cy);
+			for (int k = 0; k < 18; ++k)
+			{
+				const float a = (frand() - 0.5f) * 1.6f;
+				const Vector2 d(dir * std::cos(a), std::sin(a));
+				mEmbers.push_back({tip, d * (150 + frand() * 300), 0, 0.25f + frand() * 0.35f, 1 + frand() * 1.5f, w == 0 ? 1 : 2});
+			}
+		}
+	mTitleShake = std::max(0.f, mTitleShake - dt * 2.2f);
+	const float shake = mTitleShake * mTitleShake;
+	center += Vector2(std::sin(t * 91) * 9, std::sin(t * 77 + 1) * 7) * shake;
+
+	const float CAM = 760;
+	const float yaw = 0.12f * std::sin(t * 0.37f), pitch = 0.07f * std::sin(t * 0.29f + 1.f) - 0.05f;
+	// the 3's heartbeat (like the VS)
+	const float ph = std::fmod(t, 1.25f);
+	const float beat = t < T_SLAM ? 0.f : std::exp(-ph * ph / 0.003f) + 0.55f * std::exp(-(ph - 0.22f) * (ph - 0.22f) / 0.003f);
+	const float flicker = 0.85f + 0.1f * std::sin(t * 23) + 0.06f * std::sin(t * 37 + 2);
+
+	auto project = [&](const V3& p) {
+		const float k = CAM / (CAM + p.z);
+		return Vector2(center.x + p.x * k, center.y + p.y * k);
+	};
+	// where each piece is: its middle, its size factor, how visible
+	struct Pose { V3 at; float scale, alpha, stretch; bool shown; };
+	Pose pose[TITLE_PIECES];
+	for (int i = 0; i < TITLE_PIECES; ++i)
+	{
+		const TitlePiece& P = TITLE_PIECE[i];
+		Pose& o = pose[i];
+		o.at = {P.x, P.cy, i == 2 ? 70.f : 0.f};
+		o.scale = 1; o.alpha = 1; o.stretch = 1; o.shown = true;
+		if (i == 2)
+		{
+			// falling at the camera's face from far up close, faster and faster, then the slam
+			const float q = clamp01(t / T_SLAM);
+			o.scale = 1 + 3.2f * (1 - q * q);
+			o.alpha = clamp01(t / 0.12f);
+			const float after = t - T_SLAM;
+			if (after > 0)
+				o.scale *= 1 - 0.12f * std::exp(-after * 9) * std::cos(after * 26);
+			o.scale *= 1 + 0.045f * beat;
+		}
+		else
+		{
+			// shooting in from its side: fast, braking hard just before its place
+			const float u = (t - (T_WORD[i] - WORD_RUN)) / WORD_RUN;
+			o.shown = u > 0;
+			const float dir = i == 0 ? -1.f : 1.f;
+			o.at.x += dir * 760 * (1 - easeOut(u, 3.2f));
+			o.stretch = 1 + 0.5f * (1 - easeOut(u, 2.f)) * (u < 1);
+			const float after = t - T_WORD[i];
+			if (after > 0)
+				o.stretch = 1 - 0.06f * std::exp(-after * 10) * std::cos(after * 30);
+		}
+	}
+	auto corner = [&](int i, float lx, float ly, float z) {
+		const Pose& o = pose[i];
+		V3 p = {o.at.x + lx * o.scale * o.stretch, o.at.y + ly * o.scale / std::sqrt(o.stretch), o.at.z + z};
+		return rotX(rotY(p, yaw), pitch);
+	};
+	auto quad = [&](int i, float z, float grow, int u0, int v0, int w, int h, float div, const Color& left, const Color& right,
+		float alpha) {
+		const TitlePiece& P = TITLE_PIECE[i];
+		const float hw = w / 2.f / div * grow, hh = h / 2.f / div * grow;
+		const float U0 = (float)u0 / tw, V0 = (float)v0 / th, U1 = (float)(u0 + w) / tw, V1 = (float)(v0 + h) / th;
+		const V3 c[4] = {corner(i, -hw, -hh, z), corner(i, hw, -hh, z), corner(i, hw, hh, z), corner(i, -hw, hh, z)};
+		SDL_Vertex v[4];
+		const float uv[4][2] = {{U0, V0}, {U1, V0}, {U1, V1}, {U0, V1}};
+		for (int k = 0; k < 4; ++k)
+		{
+			const Vector2 q = project(c[k]);
+			v[k] = vtx(q.x, q.y, k == 0 || k == 3 ? left : right, alpha);
+			v[k].tex_coord.x = uv[k][0];
+			v[k].tex_coord.y = uv[k][1];
+		}
+		const int idx[6] = {0, 1, 2, 0, 2, 3};
+		SDL_RenderGeometry(mRenderer, mTitleTex, v, 4, idx, 6);
+		(void)P;
+	};
+
+	// ---- behind it: a band of the four characters' elements, across the screen, fading out above and below.
+	// Each its own picture scrolling sideways, strongest in its own part of the band: BLITZ's storm on the left,
+	// SPRINGER's wind and NORMAL's gold through the middle, KOLOSS's magma behind the 3. One after the other
+	// surges: it flares up and spreads over the whole band
+	{
+		if (!mTitleBg)
+		{
+			SDL_Surface* bs = loadSurface("gfx/titlebg.bmp");
+			mTitleBg = SDL_CreateTextureFromSurface(mRenderer, bs);
+			SDL_FreeSurface(bs);
+		}
+		int bw, bh;
+		SDL_QueryTexture(mTitleBg, nullptr, nullptr, &bw, &bh);
+		const float PER = 3.6f, START = 2.2f;
+		int surgeOf = -1;
+		float surge = 0;
+		if (t > START)
+		{
+			const float c = t - START;
+			surgeOf = (int)(c / PER) % 4;
+			const float u = std::fmod(c, PER);
+			surge = u < 0.25f ? u / 0.25f : std::max(0.f, 1 - (u - 0.25f) / 1.8f);
+			if (surgeOf == 1 && crossed(START + std::floor(c / PER) * PER))
+				mTitleShake = std::max(mTitleShake, 0.5f);   // the koloss: a jolt
+		}
+		auto surgeFor = [&](int e) { return surgeOf == e ? surge : 0.f; };
+		// the band comes up with the 3's slam
+		const float in = clamp01((t - T_SLAM + 0.1f) / 0.5f);
+		const float BAND_Y = center.y - 4, BAND_H = 300, SPAN = 800;
+		const int LAYERS = 6;   // smoke, storm clouds, magma, wind, gold, lightning
+		auto band = [&](int layer, float scroll, float alpha, float mid, float reach, float surgeK, SDL_BlendMode mode, bool flip,
+			float wave = 0) {
+			const float V0 = (layer * bh / (float)LAYERS + 0.5f) / bh, V1 = ((layer + 1) * bh / (float)LAYERS - 0.5f) / bh;
+			const int ROWS = wave > 0 ? 16 : 8;
+			// columns every 40 px, split where the picture wraps round
+			std::vector<std::pair<float, float>> cols;   // x, u
+			for (float x = -20; x <= 820; x += 40)
+			{
+				const float uu = (x + scroll) / SPAN;
+				const float u = uu - std::floor(uu);
+				if (!cols.empty())
+				{
+					const float pu = cols.back().second;
+					if (u < pu)
+					{
+						// the seam between the two: end this strip at u 1, start the next at u 0
+						const float xs = x - u * SPAN;
+						cols.push_back({xs, 1.f});
+						cols.push_back({xs, -1.f});   // marks a new strip
+						cols.push_back({xs, 0.f});
+					}
+				}
+				cols.push_back({x, u});
+			}
+			std::vector<SDL_Vertex> v;
+			std::vector<int> idx;
+			auto flush = [&]() {
+				if (!idx.empty())
+				{
+					SDL_SetTextureBlendMode(mTitleBg, mode);
+					SDL_RenderGeometry(mRenderer, mTitleBg, v.data(), (int)v.size(), idx.data(), (int)idx.size());
+				}
+				v.clear();
+				idx.clear();
+			};
+			int colsInStrip = 0;
+			for (const auto& cu : cols)
+			{
+				if (cu.second < 0)
+				{
+					flush();
+					colsInStrip = 0;
+					continue;
+				}
+				const float x = cu.first;
+				// its own part of the band; on its surge it reaches further
+				const float d = (x - mid) / (reach * (1 + 1.2f * surgeK));
+				const float w = std::exp(-d * d);
+				for (int r = 0; r <= ROWS; ++r)
+				{
+					const float f = (float)r / ROWS;
+					const float fade = std::pow(std::sin(3.14159f * f), 1.6f);
+					float y = BAND_Y - BAND_H / 2 + BAND_H * f;
+					// flowing: the streams bending and swelling as they go (the picture drawn out of place)
+					float sw = 0, swell = 1;
+					if (wave > 0)
+					{
+						// buffeting, not flowing: a small quick shudder, gusts of brightness racing through
+						sw = wave * (std::sin(x * 0.004f + t * 3.1f + f * 2.f) + 0.5f * std::sin(t * 9.f + f * 5.f));
+						swell = 0.6f + 0.4f * std::pow(0.5f + 0.5f * std::sin(x * 0.008f - t * 7.f + f), 2.f);
+					}
+					// the wind's band is tilted a little: it blows from top right to bottom left
+					if (wave > 0)
+						sw -= (x - 400) * 0.07f;
+					y += sw;
+					SDL_Vertex q = vtx(x, y, Color(255, 255, 255), alpha * fade * w * in * swell);
+					q.tex_coord.x = cu.second;
+					q.tex_coord.y = flip ? V1 + (V0 - V1) * f : V0 + (V1 - V0) * f;
+					v.push_back(q);
+				}
+				if (colsInStrip > 0)
+				{
+					const int b = (int)v.size() - 2 * (ROWS + 1);
+					for (int r = 0; r < ROWS; ++r)
+					{
+						const int a0 = b + r, a1 = b + r + 1, c0 = b + ROWS + 1 + r, c1 = c0 + 1;
+						idx.push_back(a0); idx.push_back(c0); idx.push_back(a1);
+						idx.push_back(a1); idx.push_back(c0); idx.push_back(c1);
+					}
+				}
+				++colsInStrip;
+			}
+			flush();
+			SDL_SetTextureBlendMode(mTitleBg, SDL_BLENDMODE_BLEND);
+		};
+		// lightning strikes: now and then, in quick succession on blitz's surge; each a sudden flash, a fast
+		// fade and a second flicker, each showing other bolts
+		if (t >= mStrikeNext && t > T_SLAM)
+		{
+			mStrikeAt = t;
+			mStrikeOff = frand() * SPAN;
+			mStrikeNext = t + (surgeFor(0) > 0.15f ? 0.12f + frand() * 0.2f : 1.2f + frand() * 2.4f);
+		}
+		const float su = t - mStrikeAt;
+		const float strike = su < 0 ? 0.f : std::exp(-su * 16) + (su > 0.07f ? 0.7f * std::exp(-(su - 0.07f) * 20) : 0.f);
+		const float gust = surgeFor(2);
+		// the wind's way so far: its speed changes with the gust, so it is added up, never jumps
+		// a storm: fast, never steady, and now and then a blast
+		if (t >= mBlastNext)
+		{
+			mBlastAt = t;
+			mBlastNext = t + 1.4f + frand() * 2.2f;
+		}
+		const float bu = t - mBlastAt;
+		const float blast = bu < 0 ? 0.f : std::min(1.f, bu / 0.12f) * std::exp(-std::max(0.f, bu - 0.12f) * 2.5f);
+		const float gusty = 1 + 0.3f * std::sin(t * 2.3f) * std::sin(t * 0.9f + 1) + 0.15f * std::sin(t * 5.1f) + 0.8f * blast;
+		const float storm = std::min(1.f, gust + 0.6f * blast);
+		mWindA += dt * (1700 + 2200 * gust) * gusty;
+		mWindB += dt * (1200 + 1600 * gust) * gusty;
+		// smoke over the beach, darkest in the middle of the band
+		band(0, t * 10, 0.9f, 400, 1e6f, 0, SDL_BLENDMODE_BLEND, false);
+		// koloss: the magma's glowing seams behind the 3, flaring with the 3's beat
+		band(2, t * 5, 0.22f + 0.22f * beat + 0.6f * surgeFor(1), 610, 170, surgeFor(1), SDL_BLENDMODE_ADD, false);
+		// normal: shafts of gold, warm at the heart
+		band(4, t * 12, 0.35f + 0.55f * surgeFor(3), 400, 170, surgeFor(3), SDL_BLENDMODE_ADD, false);
+		// blitz: the storm on the left, its clouds lit from inside by each strike, and the bolts themselves
+		band(1, -t * 22, 0.3f + 0.35f * surgeFor(0) + 0.6f * strike, 150, 170, surgeFor(0), SDL_BLENDMODE_ADD, false);
+		band(5, mStrikeOff, 1.3f * strike, 150, 170, surgeFor(0), SDL_BLENDMODE_ADD, false);
+		// springer: wind streaming through the lower middle, two layers at different speeds
+		band(3, mWindA, 0.22f + 0.3f * storm, 330, 260, storm, SDL_BLENDMODE_ADD, false, 2 + 3 * storm);
+		band(3, mWindB + 300, 0.13f + 0.22f * storm, 330, 260, storm, SDL_BLENDMODE_ADD, true, 3 + 3 * storm);
+		// what the storm carries: sand, leaves and twigs whipping through, tumbling
+		if (t > T_SLAM)
+		{
+			mDebrisAcc += dt * (14 + 110 * storm);
+			while (mDebrisAcc > 1)
+			{
+				mDebrisAcc -= 1;
+				const float sp = (1300 + frand() * 900) * (1 + 0.6f * storm);
+				const int kind = frand() < 0.6f ? 0 : frand() < 0.7f ? 1 : 2;   // sand, a leaf, a twig
+				mDebris.push_back({Vector2(830 + frand() * 80, BAND_Y - 110 + frand() * 220), Vector2(-sp, sp * 0.07f), 0,
+					1.2f, kind == 0 ? 1.5f + frand() * 1.2f : 5.f + frand() * 4, kind});
+			}
+		}
+		for (auto& e : mDebris)
+		{
+			e.age += dt;
+			e.v.y += std::sin(e.age * 13 + e.size * 7) * 900 * dt;   // flung about
+			e.pos += e.v * dt;
+			const float d = (e.pos.x - 330) / (380 * (1 + storm));
+			const float a = std::exp(-d * d) * in;
+			const float y = (e.pos.y - BAND_Y) / (BAND_H * 0.5f);
+			const float al = a * std::max(0.f, 1 - y * y);
+			if (al <= 0.01f)
+				continue;
+			if (e.kind == 0)
+				drawStreak(e.pos, Vector2(-1, 0.07f), 30, e.size, Color(240, 225, 190), 0.85f * al, true);
+			else
+			{
+				const float r = e.age * (e.kind == 1 ? 17 : 23) + e.size;
+				const Vector2 q(std::cos(r), std::sin(r) * 0.6f);
+				const Color col = e.kind == 1 ? Color(140, 190, 80) : Color(170, 130, 85);
+				drawStreak(e.pos, Vector2(-1, 0.07f), 70, e.size * 0.7f, Color(200, 230, 255), 0.3f * al, true);
+				drawThickLine(e.pos - q * e.size, e.pos + q * e.size, e.kind == 1 ? e.size * 0.9f : 2.2f, col, al, false);
+				drawThickLine(e.pos - q * e.size * 0.6f, e.pos + q * e.size * 0.6f, 1.2f, Color(230, 255, 190), 0.5f * al, true);
+			}
+		}
+		mDebris.erase(std::remove_if(mDebris.begin(), mDebris.end(), [](const TitleEmber& e) { return e.pos.x < -40; }), mDebris.end());
+	}
+
+	// the glows first, added light: the 3 burning, the words lit blue and red
+	SDL_SetTextureBlendMode(mTitleTex, SDL_BLENDMODE_ADD);
+	for (int i = TITLE_PIECES - 1; i >= 0; --i)
+	{
+		const TitlePiece& P = TITLE_PIECE[i];
+		if (!pose[i].shown)
+			continue;
+		const float div = (float)TITLE_SCALE / TITLE_GLOW_DOWN;
+		if (i == 2)
+			quad(i, 0, 1.12f + 0.08f * beat, P.glowX, P.glowY, P.glowW, P.glowH, div, TITLE_FIRE, TITLE_FIRE,
+				pose[i].alpha * (0.55f + 0.45f * beat) * flicker);
+		else
+			quad(i, 0, 1.05f, P.glowX, P.glowY, P.glowW, P.glowH, div, TITLE_BLUE, TITLE_RED, 0.5f);
+	}
+	SDL_SetTextureBlendMode(mTitleTex, SDL_BLENDMODE_BLEND);
+	if (t > T_SLAM)
+	{
+		// the slam: a flash and a shockwave around the 3
+		const float u = t - T_SLAM;
+		if (u < 0.6f)
+		{
+			drawShock(threeAt, 60 + 420 * easeOut(u / 0.6f, 2.f), 26 * (1 - u / 0.6f) + 4, false, Color(255, 190, 90), 0.9f * (1 - u / 0.6f), true);
+			drawGlow(threeAt, 520 * (1 - u * 0.6f), Color(255, 160, 60), 0.9f * std::exp(-u * 6), true);
+		}
+	}
+
+	// the blocks: back to front. The 3 (further back) first, then the words; per piece its silhouettes from the
+	// back, the first one around the front in the edge colour, then the front
+	const int DEPTH = 18;
+	const float DZ = 1.5f;
+	const int order[3] = {2, 1, 0};
+	for (int n = 0; n < TITLE_PIECES; ++n)
+	{
+		const int i = order[n];
+		const TitlePiece& P = TITLE_PIECE[i];
+		if (!pose[i].shown)
+			continue;
+		const float a = pose[i].alpha;
+		const bool three = i == 2;
+		for (int k = DEPTH; k >= 0; --k)
+		{
+			const float deep = k / (float)DEPTH;
+			Color l, r;
+			if (three)
+			{
+				l = r = k <= 1 ? scaled(TITLE_FIRE, 1.1f + 0.3f * beat) : scaled(Color(120, 30, 6), 1 - 0.6f * deep);
+			}
+			else if (k <= 1)
+			{
+				l = TITLE_BLUE; r = TITLE_RED;
+			}
+			else
+			{
+				// dark steel, with a little of the edge light on it near the front
+				const float lit = std::max(0.f, 1 - deep * 2.5f) * 0.45f;
+				l = mix(Color(26, 30, 44), TITLE_BLUE, lit);
+				r = mix(Color(26, 30, 44), TITLE_RED, lit);
+				l = scaled(l, 1 - 0.5f * deep);
+				r = scaled(r, 1 - 0.5f * deep);
+			}
+			quad(i, k * DZ, 1, P.sideX, P.y, P.w, P.h, (float)TITLE_SCALE, l, r, a);
+		}
+		quad(i, -0.1f, 1, P.frontX, P.y, P.w, P.h, (float)TITLE_SCALE, Color(255, 255, 255), Color(255, 255, 255), a);
+		if (P.ballR > 0 && !mBall.empty())
+		{
+			// the ball for the O, like the original's: turning slowly, rolling in with its word
+			const float rolled = (pose[i].at.x - P.x) / P.ballR;
+			float rot = t * 1.1f - rolled;
+			rot = std::fmod(rot, 6.2831853f);
+			if (rot < 0)
+				rot += 6.2831853f;
+			SDL_Texture* ball = mBall[(int)(rot / 6.2831853f * 16) % 16];
+			const float r = P.ballR * 1.02f;
+			const V3 c[4] = {corner(i, P.ballX - r, P.ballY - r, -0.3f), corner(i, P.ballX + r, P.ballY - r, -0.3f),
+				corner(i, P.ballX + r, P.ballY + r, -0.3f), corner(i, P.ballX - r, P.ballY + r, -0.3f)};
+			SDL_Vertex v[4];
+			const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+			for (int k = 0; k < 4; ++k)
+			{
+				const Vector2 q = project(c[k]);
+				v[k] = vtx(q.x, q.y, Color(255, 255, 255), a);
+				v[k].tex_coord.x = uv[k][0];
+				v[k].tex_coord.y = uv[k][1];
+			}
+			const int idx[6] = {0, 1, 2, 0, 2, 3};
+			SDL_RenderGeometry(mRenderer, ball, v, 4, idx, 6);
+		}
+		// the glint over the chrome: a band of light passing over each word, now and then
+		if (!three)
+		{
+			const float g = std::fmod(t - 1.6f - i * 0.12f, 4.5f);
+			if (t > 1.6f && g < 0.7f)
+			{
+				const float pos = -1.2f + 2.4f * (g / 0.7f);
+				const int S = 10;
+				SDL_Vertex sv[(S + 1) * 2];
+				int si[S * 6];
+				const float hw = P.w / 2.f / TITLE_SCALE, hh = P.h / 2.f / TITLE_SCALE;
+				const float U0 = (float)P.frontX / tw, V0 = (float)P.y / th, U1 = (float)(P.frontX + P.w) / tw, V1 = (float)(P.y + P.h) / th;
+				for (int k = 0; k <= S; ++k)
+				{
+					const float f = (float)k / S;
+					for (int row = 0; row < 2; ++row)
+					{
+						// slanted like the letters: the band leans
+						const float x = -hw + 2 * hw * f, y = row == 0 ? -hh : hh;
+						const float d = (f * 2 - 1 + (row == 0 ? 0.12f : -0.12f) - pos) / 0.16f;
+						SDL_Vertex& q = sv[k * 2 + row];
+						const Vector2 pp = project(corner(i, x, y, -0.2f));
+						q = vtx(pp.x, pp.y, Color(255, 255, 255), 0.85f * std::exp(-d * d));
+						q.tex_coord.x = U0 + (U1 - U0) * f;
+						q.tex_coord.y = row == 0 ? V0 : V1;
+					}
+				}
+				for (int k = 0; k < S; ++k)
+				{
+					const int o = k * 2;
+					const int q[6] = {o, o + 2, o + 3, o, o + 3, o + 1};
+					for (int j = 0; j < 6; ++j)
+						si[k * 6 + j] = q[j];
+				}
+				SDL_SetTextureBlendMode(mTitleTex, SDL_BLENDMODE_ADD);
+				SDL_RenderGeometry(mRenderer, mTitleTex, sv, (S + 1) * 2, si, S * 6);
+				SDL_SetTextureBlendMode(mTitleTex, SDL_BLENDMODE_BLEND);
+			}
+		}
+		else if (t > T_SLAM + 1.5f)
+		{
+			// lightning over the 3 now and then, a quick double crackle
+			const float c = std::fmod(t - T_SLAM - 1.5f, 5.5f);
+			if (c < 0.28f && std::fmod(c, 0.1f) < 0.06f)
+			{
+				const float s3 = P.h / 2.f / TITLE_SCALE;
+				const Vector2 m = project(corner(i, 0, 0, 0));
+				for (int b = 0; b < 2; ++b)
+				{
+					const Vector2 from = m + Vector2((frand() - 0.5f) * 140, -s3 * (0.6f + frand() * 0.4f));
+					const Vector2 to = m + Vector2((frand() - 0.5f) * 160, s3 * (0.3f + frand() * 0.6f));
+					drawBolt(from, to, Color(200, 220, 255), 1);
+				}
+			}
+		}
+	}
+
+	// streaks behind the words as they shoot in
+	for (int w = 0; w < 2; ++w)
+	{
+		const float u = (t - (T_WORD[w] - WORD_RUN)) / WORD_RUN;
+		if (u <= 0 || u > 1.25f)
+			continue;
+		const float fade = u < 1 ? 1.f : 1 - (u - 1) / 0.25f;
+		const float dir = w == 0 ? 1.f : -1.f;
+		const Vector2 m = project(corner(w, 0, 0, 0));
+		const Color col = w == 0 ? TITLE_BLUE : TITLE_RED;
+		for (int k = 0; k < 7; ++k)
+		{
+			const float y = (k - 3) * 11.f;
+			const float len = (260 + 60 * std::sin(k * 1.7f)) * (1 - easeOut(u, 2.f)) + 30;
+			drawStreak(m + Vector2(-dir * 150, y), Vector2(dir, 0), len, 4, col, 0.8f * fade, true);
+		}
+	}
+
+	// embers: rising off the 3 all the time, bursting at the impacts
+	if (t > T_SLAM)
+	{
+		mEmberAcc += dt * 16;
+		while (mEmberAcc > 1)
+		{
+			mEmberAcc -= 1;
+			const float s3 = TITLE_PIECE[2].h / 2.f / TITLE_SCALE;
+			mEmbers.push_back({threeAt + Vector2((frand() - 0.5f) * 150, s3 * (frand() * 1.6f - 0.6f)),
+				Vector2((frand() - 0.5f) * 30, -40 - frand() * 60), 0, 1.2f + frand() * 1.6f, 1 + frand() * 1.6f, 0});
+		}
+	}
+	for (auto& e : mEmbers)
+	{
+		e.age += dt;
+		e.v.y -= 30 * dt;
+		e.v.x += std::sin(e.age * 5 + e.pos.y * 0.05f) * 25 * dt;
+		e.v = e.v * (1 - 1.6f * dt);
+		e.pos += e.v * dt;
+		const float a = 1 - e.age / e.life;
+		if (a <= 0)
+			continue;
+		const Color col = e.kind == 1 ? Color(140, 190, 255) : e.kind == 2 ? Color(255, 140, 110) : Color(255, 170 - (int)(90 * (1 - a)), 60);
+		Vector2 d = e.v;
+		const float sp = std::sqrt(d.x * d.x + d.y * d.y);
+		d = sp > 1 ? d * (1 / sp) : Vector2(0, -1);
+		drawStreak(e.pos, d, std::max(3.f, sp * 0.05f), e.size, col, a, true);
+	}
+	mEmbers.erase(std::remove_if(mEmbers.begin(), mEmbers.end(), [](const TitleEmber& e) { return e.age >= e.life; }), mEmbers.end());
 }

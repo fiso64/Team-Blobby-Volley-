@@ -52,7 +52,8 @@ enum ObjectType
 	SLIDER,
 	ACTIVESLIDER,
 	COURT,
-	BIGTEXT
+	BIGTEXT,
+	TITLE
 };
 
 struct QueueObject
@@ -199,6 +200,9 @@ void IMGUI::end(RenderManager& renderer)
 				renderer.drawOverlay(1.0f, Vector2(kx - 5, obj.pos1.y + 2), Vector2(kx + 5, obj.pos1.y + 24), active ? accent : Color(235, 235, 235));
 				break;
 			}
+			case TITLE:
+				renderer.drawTitle(obj.pos1);
+				break;
 			case BIGTEXT:
 				renderer.drawBigText(obj.text, obj.pos1, obj.pos2.x, obj.col, obj.alpha, obj.col2, obj.pos2.y);
 				break;
@@ -604,6 +608,15 @@ bool IMGUI::doSlider(int id, const Vector2& position, float width, int& value, i
 	mLastWidget = id;
 	mQueue->push(obj);
 	return value != before;
+}
+
+void IMGUI::doTitle(int id, const Vector2& center)
+{
+	QueueObject obj;
+	obj.id = id;
+	obj.type = TITLE;
+	obj.pos1 = center;
+	mQueue->push(obj);
 }
 
 void IMGUI::doBigText(int id, const std::string& text, const Vector2& center, float height, const Color& col, float alpha,

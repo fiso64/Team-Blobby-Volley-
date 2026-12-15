@@ -187,6 +187,8 @@ class RenderManager : public ObjectCounter<RenderManager>
 		// given position and doesn't care about line feeds.
 		virtual void drawText(const std::string& text, Vector2 position, unsigned int flags = TF_NORMAL) {};
 		/// the font's letters, scaled to height, in one colour, centred on center, a glow of glowCol behind (glow 0..1)
+		/// the main menu's title (3D, animated) around center
+		virtual void drawTitle(Vector2 center) { drawImage("gfx/titel.bmp", center); }
 		virtual void drawBigText(const std::string& text, Vector2 center, float height, Color col, float alpha,
 			Color glowCol, float glow) {};
 

@@ -39,6 +39,13 @@ This fork is not made by them and is not supported by them.
   has been over the net; none while it is on the other side), and FAST DASH HITS (on by default: a hit during a dash,
   or right after it, sends the ball 1.25 times as fast, the serve too). A dash hit also sends the
   ball halfway towards the dash direction.
+- The main menu's title: Blobby Volley 3, in 3D: the original logo's letters as green chrome,
+  lit blue from the left and red from the right like the stage, the volleyball as the o of Volley, and
+  where the 2 was a big burning 3 in the same hand. It slams in (flash, shockwave, embers), the words shoot in from both sides and
+  brake hard, the ball rolling in with its word; then it drifts slowly in space, the 3 beats like the
+  VS with embers rising off it, a glint runs over the chrome and lightning crackles over the 3. Behind it a band of the
+  characters' elements, fading out above and below: Blitz's storm, Springer's wind, Normal's gold and
+  Koloss's glowing magma seams, each in its own part and surging in turn.
 - NEXT MATCH (the cog next to START) is the same stage as an online room: you against the opponent
   (PLAYER 2 or a CPU of a strength, on its tag), the characters, the rules in the sky, the countdown.
   PREVIEW shows the match as set up instead, played by two CPUs, with all the controls over it

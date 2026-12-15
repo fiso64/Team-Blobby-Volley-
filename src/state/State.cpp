@@ -110,7 +110,10 @@ void MainMenuState::step_impl()
 	imgui.doCursor();
 	imgui.doImage(GEN_ID, Vector2(400.0, 300.0), "background");
 	imgui.doOverlay(GEN_ID, Vector2(0.0, 0.0), Vector2(800.0, 600.0));
-	imgui.doImage(GEN_ID, Vector2(400.0, 175.0), "gfx/titel.bmp");
+	if (Updater::nightly())
+		imgui.doTitle(GEN_ID, Vector2(400, 168));
+	else
+		imgui.doImage(GEN_ID, Vector2(400.0, 175.0), "gfx/titel.bmp");
 	// bot: rejoin the lobby by itself, 3 s after entering the menu
 	if (mCreatedAt == 0) mCreatedAt = SDL_GetTicks() + 1;
 	bool botGo = isBot() && SDL_GetTicks() - mCreatedAt > 3000;

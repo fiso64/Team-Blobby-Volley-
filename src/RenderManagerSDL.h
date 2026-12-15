@@ -110,6 +110,7 @@ class RenderManagerSDL : public RenderManager
 	public:
 		void drawCourt(const CourtView& view, const SDL_Rect* dest = nullptr) override;
 		void blobIntro(int channel) override { mFx[channel].introAll = true; }
+	void drawTitle(Vector2 center) override;
 	void whiteIn(float hold, float fade) override { mWhiteStart = SDL_GetTicks(); mWhiteHold = hold; mWhiteFade = fade; }
 		void drawBigText(const std::string& text, Vector2 center, float height, Color col, float alpha, Color glowCol, float glow) override;
 	private:
@@ -204,5 +205,15 @@ class RenderManagerSDL : public RenderManager
 #endif
 	Uint32 mWhiteStart = 0;
 	float mWhiteHold = 0, mWhiteFade = 0;
+	SDL_Texture* mTitleTex = nullptr;
+	Uint32 mTitleStart = 0;
+	float mTitleLast = 0, mTitleShake = 0, mEmberAcc = 0;
+	struct TitleEmber { Vector2 pos, v; float age, life, size; int kind; };   // kind: 0 fire, 1 blue, 2 red
+	std::vector<TitleEmber> mEmbers;
+	SDL_Texture* mTitleBg = nullptr;   // the band of elements behind the title
+	float mWindA = 0, mWindB = 0;      // how far its wind has flowed
+	float mBlastAt = -10, mBlastNext = 3, mDebrisAcc = 0;
+	std::vector<TitleEmber> mDebris;   // kind 0 sand, 1 a leaf, 2 a twig
+	float mStrikeAt = -10, mStrikeNext = 0, mStrikeOff = 0;   // its lightning
 };
 

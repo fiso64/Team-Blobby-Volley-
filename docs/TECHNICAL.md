@@ -273,6 +273,20 @@ that answers is stored in config.xml `saved_servers` (newest first, max 8) and q
   - Linux / macOS / Windows: download with the system curl (wget on Linux as fallback), unpack with tar / ditto / tar.exe, write a small script that waits for the game to quit, copies the new files over the install folder (macOS: replaces the .app) and starts the game again. Needs write access to the game folder.
   - Android: DownloadManager fetches the APK, then the system installer opens (permission REQUEST_INSTALL_PACKAGES). Updates must be signed with the same key as the installed app.
   - Testing: `BLOBBY_UPDATE_URL` points to another update file (its host is then allowed), `BLOBBY_UPDATE_AUTO=1` installs an offered update without a click, `BLOBBY_NO_UPDATE=1` skips the check. CI runs a full self-update on macOS and Windows.
+The main menu's title (nightly; `IMGUI::doTitle`, `RenderManagerSDL::drawTitle`; other renderers keep
+`gfx/titel.bmp`): three pieces, Blobby, Volley and the 3, from `data/gfx/title3d.bmp` (per piece its lit front,
+its silhouette and a quarter-size glow; `src/TitleGlyphs.h`; both made by `tools/titlegen.py`, which cuts the
+words out of the original logo `gfx/titel.bmp` and draws the 3 in its hand). Each piece is a
+block: its silhouette stacked 18 times behind the front (the first in the edge colours, blue left and red right
+by vertex colour, the rest dark steel), turned (the slow drift) and projected in perspective with
+`SDL_RenderGeometry`. Volley's o is a socket in the block (`ballX/Y/R`) with the game's ball sprite in it. A
+timeline from the title's first frame: the 3's slam (`T_SLAM`: shockwave, glow, shake, embers), the words'
+arrival (`T_WORD`, streaks, sparks); then the 3's heartbeat, embers (`mEmbers`), the glint (additive strips)
+and lightning. Behind it a band across the screen (fading out above and below) from `data/gfx/titlebg.bmp`
+(`tools/titlebg.py`: smoke, storm, magma, wind, gold, each seamless from left to right): each layer scrolls
+sideways (strips split where its picture wraps round), strongest in its part of the band by vertex alpha (the wind scrolls fast and gusty, with blasts and debris flying,
+its speed added up frame by frame so it never jumps, its mesh shuddering; lightning is its own layer, flashed
+in strikes); one after the other surges, reaching further.
 NEXT MATCH (`MatchSetupState`, the cog next to START or PLAY AGAIN) is the only screen before a local match. It is
 the online room's stage (`MatchStage`, also behind `TeamOnlineState::room`): the screen says what is on it (`Setup`:
 seats, rules, buttons, the countdown) and acts on what `draw` returns (`Result`). PLAYER 1 against the opponent, one
