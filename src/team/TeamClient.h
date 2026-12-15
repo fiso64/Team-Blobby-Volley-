@@ -40,12 +40,20 @@ public:
 	Status status() const { return mStatus; }
 	const std::vector<RoomInfo>& rooms() const { return mRooms; }
 	unsigned short myRoom() const { return mMyRoom; }
+	/// the own seat in the own room before its start (-1: none)
+	int myRoomSeat() const { return mMyRoomSeat; }
+	/// the own room's host: may change its rules and start it
+	bool isRoomHost() const { const RoomInfo* r = myRoomInfo(); return r && r->hostSeat >= 0 && r->hostSeat == mMyRoomSeat; }
+	/// the own room's mode and rules (host only, before the start)
+	void setRoomSettings(Mode mode, const Settings& set);
 	const RoomInfo* myRoomInfo() const;
 
 	void create(Mode mode, const Settings& s);
 	void join(unsigned short room);
 	void moveSeat(int seat);
 	void addBot(int seat = 255);
+	/// start the own room's match (every seat must be taken)
+	void begin();
 	/// the own blob character (team::Power): sent with the hello, and right away when connected
 	void setPower(int power);
 	int power() const { return mPower; }
@@ -137,6 +145,7 @@ private:
 
 	std::vector<RoomInfo> mRooms;
 	unsigned short mMyRoom = 0;
+	int mMyRoomSeat = -1;
 
 	// game
 	Mode mMode = Mode::TWO_VS_TWO;

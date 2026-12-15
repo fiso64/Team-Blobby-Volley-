@@ -54,6 +54,14 @@ struct CourtView
 	uint8_t blobPower[4] = {0, 0, 0, 0};
 	team::PowerState blobPowerState[4];
 	Vector2 blobVel[4];
+	// an idle breath (the room's blobs): height times this, width the other way, the feet stay; drawn
+	// in between pixels so it moves smoothly. 1 = as in the game
+	float blobSquash[4] = {1, 1, 1, 1};
+	// drawn this much smaller (further back; the feet stay)
+	float blobScale[4] = {1, 1, 1, 1};
+	// a stage (the room): no beach, no net, no court shadows; the menu's picture under its dark veil of this
+	// strength (0.65: as an IMGUI overlay), and a soft shadow under each blob's feet. 0 = the court
+	float stage = 0;
 	// effects that last some frames (particles, the smash trail, shaking) are kept per channel:
 	// 0 = the match on screen, others = previews
 	int fxChannel = 0;

@@ -146,12 +146,32 @@ void Client::addBot(int seat)
 	send(s, true);
 }
 
+void Client::setRoomSettings(Mode mode, const Settings& set)
+{
+	RakNet::BitStream s;
+	header(s, TM_SETTINGS);
+	s.Write((unsigned char)mode);
+	s.Write((unsigned short)set.width);
+	s.Write((unsigned char)set.maxTouches);
+	s.Write((unsigned char)set.scoreToWin);
+	s.Write(set.flags());
+	send(s, true);
+}
+
+void Client::begin()
+{
+	RakNet::BitStream s;
+	header(s, TM_BEGIN);
+	send(s, true);
+}
+
 void Client::leave()
 {
 	RakNet::BitStream s;
 	header(s, TM_LEAVE);
 	send(s, true);
 	mMyRoom = 0;
+	mMyRoomSeat = -1;
 	if (mStatus == Status::PLAYING || mStatus == Status::ENDED)
 		mStatus = Status::LOBBY;
 }
@@ -298,8 +318,13 @@ void Client::handle(RakNet::BitStream& s, unsigned char sub)
 			break;
 		}
 		case TM_INROOM:
+		{
+			unsigned char seat = 255;
 			s.Read(mMyRoom);
+			s.Read(seat);
+			mMyRoomSeat = mMyRoom && seat != 255 ? seat : -1;
 			break;
+		}
 		case TM_START:
 			startGame(s);
 			break;
@@ -349,6 +374,7 @@ void Client::handle(RakNet::BitStream& s, unsigned char sub)
 			mWinner = (signed char)w;
 			mStatus = Status::ENDED;
 			mMyRoom = 0;
+			mMyRoomSeat = -1;
 			break;
 		}
 		default:

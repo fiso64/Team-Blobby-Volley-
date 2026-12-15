@@ -22,14 +22,17 @@ client -> server
   TM_JOIN    u16 room
   TM_SEAT    u8 seat                   move to a free seat of the own room
   TM_ADDBOT  u8 seat (255 = first free)
+  TM_BEGIN   -                         start the own room (its host, every seat taken; a room never starts by itself)
+  TM_SETTINGS u8 mode, u16 width, u8 maxTouches, u8 scoreToWin, u8 flags   the own room's rules (its host, before
+                                        the start; a new mode keeps the players' seats where it can, bots go first)
   TM_LEAVE   -
   TM_INPUT   u32 frame of the newest input, u8 n, n x u8 bits (oldest first)   unreliable
 
 server -> client
   TM_ROOMS   u8 count, count x room                                     reliable
-             room = u16 id, u8 mode, u16 width, u8 maxTouches, u8 scoreToWin, u8 flags, u8 running,
-                    u8 seats, seats x (u8 kind 0 free 1 player 2 bot, str name, u8 power)
-  TM_INROOM  u16 room (0 = none)                                         reliable
+             room = u16 id, u8 mode, u16 width, u8 maxTouches, u8 scoreToWin, u8 flags, u8 running, u8 hostSeat (255: none),
+                    u8 seats, seats x (u8 kind 0 free 1 player 2 bot, str name, u8 power, u32 color (0: a bot))
+  TM_INROOM  u16 room (0 = none), u8 own seat (255 = none)              reliable
   TM_START   u16 room, u8 mode, u16 width, u8 maxTouches, u8 scoreToWin, u8 flags,
              u8 seats, u8 yourSeat, seats x (u8 side, u8 kind, str name, u32 color, u8 power)  reliable
   TM_STATE   i8 lead, State (contains the frame and every blob's input)   unreliable sequenced
@@ -52,7 +55,7 @@ str = u8 length + bytes (at most 32)
 namespace team
 {
 
-const unsigned char PROTOCOL = 15;   // 15: a ball off a wall or the net may be played again by the same blob (no double touch), a heavy receive is never a dead ball (HEAVY_KEEP); 14: koloss heavy only from spikes (flat or down, Power.h powerHeavy), and only for opponents; 13: koloss heavy hits and stomp, take a bot's seat in a running room (TM_TAKE), seat colors in TM_SEATS; 12: blob characters with powers (Power.h); 3: serve toss, dash; 4: dash scales with the court, spectators, chat; 5: team chat; 6: dash in 1 vs 1 (room flag); 7: dash hits are faster; 8: dash per side in every mode, fast dash hits a room flag; 9: dash modes (sideways, all ways), delay, last direction, down input; 10: dash cooldown once per ball; 11: dash hits go towards the dash, the serve too
+const unsigned char PROTOCOL = 16;   // 16: each seat's colour in the room list (the room shows the blobs); 15: a ball off a wall or the net may be played again by the same blob (no double touch), a heavy receive is never a dead ball (HEAVY_KEEP); 14: koloss heavy only from spikes (flat or down, Power.h powerHeavy), and only for opponents; 13: koloss heavy hits and stomp, take a bot's seat in a running room (TM_TAKE), seat colors in TM_SEATS; 12: blob characters with powers (Power.h); 3: serve toss, dash; 4: dash scales with the court, spectators, chat; 5: team chat; 6: dash in 1 vs 1 (room flag); 7: dash hits are faster; 8: dash per side in every mode, fast dash hits a room flag; 9: dash modes (sideways, all ways), delay, last direction, down input; 10: dash cooldown once per ball; 11: dash hits go towards the dash, the serve too
 const int CHAT_MAX = 60;           // characters in a chat message
 const int INPUT_REDUNDANCY = 12;   // inputs repeated in every TM_INPUT, so lost packets don't matter
 
@@ -69,6 +72,8 @@ enum SubType : unsigned char
 	TM_CHAT,        // message (client -> server: text, team flag; server -> clients: name, text, team flag)
 	TM_POWER,       // the own blob character
 	TM_TAKE,        // take a bot's seat in a running room (room, seat): join a game, or come back to it
+	TM_BEGIN,       // start the own room's match (its host, once every seat is taken)
+	TM_SETTINGS,    // change the own room's mode and rules (its host, before the start)
 	TM_ROOMS = 32,
 	TM_INROOM,
 	TM_START,
@@ -199,6 +204,8 @@ struct RoomInfo
 	std::vector<unsigned char> kind;
 	std::vector<std::string> name;
 	std::vector<unsigned char> power;   // team::Power of each seat
+	std::vector<uint32_t> color;        // each seat's blob colour (0: a bot, which plays in its team's colour)
+	int hostSeat = -1;                  // the seat of the player who decides the rules and starts (-1: none)
 	int freeSeats() const { return (int)std::count(kind.begin(), kind.end(), (unsigned char)SEAT_FREE); }
 };
 
@@ -211,22 +218,25 @@ inline void writeRoom(RakNet::BitStream& s, const RoomInfo& r)
 	s.Write((unsigned char)r.settings.scoreToWin);
 	s.Write(r.settings.flags());
 	s.Write((unsigned char)r.running);
+	s.Write((unsigned char)(r.hostSeat < 0 ? 255 : r.hostSeat));
 	s.Write((unsigned char)r.kind.size());
 	for (size_t i = 0; i < r.kind.size(); ++i)
 	{
 		s.Write(r.kind[i]);
 		writeStr(s, r.name[i]);
 		s.Write(i < r.power.size() ? r.power[i] : (unsigned char)0);
+		s.Write(i < r.color.size() ? r.color[i] : (uint32_t)0);
 	}
 }
 
 inline bool readRoom(RakNet::BitStream& s, RoomInfo& r)
 {
-	unsigned char mode, touches, stw, flags, running, n;
+	unsigned char mode, touches, stw, flags, running, host, n;
 	unsigned short width;
 	if (!s.Read(r.id) || !s.Read(mode) || !s.Read(width) || !s.Read(touches) || !s.Read(stw) || !s.Read(flags) || !s.Read(running)
-		|| !s.Read(n) || n > MAX_SLOTS)
+		|| !s.Read(host) || !s.Read(n) || n > MAX_SLOTS)
 		return false;
+	r.hostSeat = host < n ? host : -1;
 	r.settings.setFlags(flags);
 	r.mode = (Mode)mode;
 	r.settings.width = width;
@@ -236,8 +246,9 @@ inline bool readRoom(RakNet::BitStream& s, RoomInfo& r)
 	r.kind.resize(n);
 	r.name.resize(n);
 	r.power.resize(n);
+	r.color.resize(n);
 	for (int i = 0; i < n; ++i)
-		if (!s.Read(r.kind[i]) || !readStr(s, r.name[i]) || !s.Read(r.power[i]))
+		if (!s.Read(r.kind[i]) || !readStr(s, r.name[i]) || !s.Read(r.power[i]) || !s.Read(r.color[i]))
 			return false;
 	return true;
 }

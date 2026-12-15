@@ -892,6 +892,12 @@ static int network(const char* host, int port, Mode mode, int seconds, bool leav
 			for (int k = a.myRoomInfo()->freeSeats(); k > 0; --k) a.addBot();
 			phase = 3;
 		}
+		else if (phase == 3 && a.myRoomInfo() && a.myRoomInfo()->freeSeats() == 0)
+		{
+			// a room never starts by itself: a player starts it
+			a.begin();
+			phase = 4;
+		}
 		if (a.status() == team::Client::Status::PLAYING)
 		{
 			started = true;
@@ -1137,11 +1143,73 @@ static int dropAndRejoin(const char* host, int port)
 	return failures;
 }
 
+// a room before its start: two players; it never starts by itself and only for its host; the host's rules
+// reach everyone; a smaller mode keeps both players; when the host leaves, the other player is the host
+static int roomTest(const char* host, int port)
+{
+	team::Client a, b;
+	a.connect(host, port, "host", 0xff0000);
+	b.connect(host, port, "guest", 0x00ff00);
+	auto pump = [&](int frames) {
+		for (int k = 0; k < frames; ++k)
+		{
+			a.update(Input()); b.update(Input());
+			std::this_thread::sleep_for(std::chrono::milliseconds(13));
+		}
+	};
+	auto waitFor = [&](std::function<bool()> cond, int frames = 300) {
+		for (int k = 0; k < frames && !cond(); ++k) pump(1);
+		return cond();
+	};
+	waitFor([&] { return a.status() == team::Client::Status::LOBBY && b.status() == team::Client::Status::LOBBY; });
+	Settings set; set.width = 1000;
+	a.create(Mode::TWO_VS_TWO, set);
+	CHECK(waitFor([&] { return a.myRoomInfo() != nullptr; }), "room: opened");
+	CHECK(a.isRoomHost() && a.myRoomSeat() == 0, "room: who opens it is its host, in seat 0");
+	const unsigned short id = a.myRoom();
+	b.join(id);
+	CHECK(waitFor([&] { return b.myRoomInfo() && b.myRoomSeat() > 0; }), "room: a second player sits down");
+	CHECK(!b.isRoomHost(), "room: the second player is not the host");
+	a.addBot(); a.addBot();
+	waitFor([&] { return a.myRoomInfo() && a.myRoomInfo()->freeSeats() == 0; });
+	pump(40);
+	CHECK(a.status() == team::Client::Status::LOBBY, "room: a full room does not start by itself");
+	b.begin();
+	pump(40);
+	CHECK(a.status() == team::Client::Status::LOBBY, "room: only its host starts it");
+	// the guest's rules are refused, the host's reach everyone
+	Settings g = a.myRoomInfo()->settings; g.width = 700;
+	b.setRoomSettings(Mode::TWO_VS_TWO, g);
+	pump(40);
+	CHECK(b.myRoomInfo() && (int)b.myRoomInfo()->settings.width == 1000, "room: only the host changes the rules");
+	Settings h = a.myRoomInfo()->settings; h.width = 1200; h.scoreToWin = 7;
+	a.setRoomSettings(Mode::ONE_VS_ONE, h);
+	CHECK(waitFor([&] { return b.myRoomInfo() && b.myRoomInfo()->mode == Mode::ONE_VS_ONE; }), "room: the host's new mode reaches the guest");
+	const team::RoomInfo* r = b.myRoomInfo();
+	CHECK(r && (int)r->settings.width == 1200 && r->settings.scoreToWin == 7 && r->kind.size() == 2, "room: and its rules");
+	CHECK(r && r->kind[0] == team::SEAT_PLAYER && r->kind[1] == team::SEAT_PLAYER && a.myRoomSeat() >= 0 && b.myRoomSeat() >= 0
+		&& a.myRoomSeat() != b.myRoomSeat(), "room: 1 vs 1 keeps both players (the bots go)");
+	// the host leaves: the guest is the host now, fills the room and starts it
+	a.leave();
+	CHECK(waitFor([&] { return b.isRoomHost(); }), "room: when the host leaves, the other player is the host");
+	b.addBot();
+	waitFor([&] { return b.myRoomInfo() && b.myRoomInfo()->freeSeats() == 0; });
+	b.begin();
+	CHECK(waitFor([&] { return b.status() == team::Client::Status::PLAYING; }), "room: the new host starts it");
+	return failures;
+}
+
 int main(int argc, char** argv)
 {
 	if (argc == 4 && std::strcmp(argv[3], "rejoin") == 0)
 	{
 		dropAndRejoin(argv[1], std::atoi(argv[2]));
+		std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
+		return failures ? 1 : 0;
+	}
+	if (argc >= 4 && std::strcmp(argv[3], "room") == 0)
+	{
+		roomTest(argv[1], std::atoi(argv[2]));
 		std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
 		return failures ? 1 : 0;
 	}

@@ -51,9 +51,17 @@ completely needs a server that queues inputs (a later step, which would mean shi
 times (3 by default), and in a team of two the same blob may not touch twice in a row (since protocol 15 a wall or net bounce in between clears `lastTouch`, so it may; a lone blob keeps the
 classic own touches). Ball on the ground = point for the other team, which serves; the serve rotates between
 the two blobs of a team. Teammates bump into each other; walking towards each other they swap places.
-- Nightly main menu: ONLINE GAME (one menu since build 21, before that a separate TEAM GAME), pick a server, then the room list. LAN GAME does the same (`TeamOnlineState(host, port, lan)`, back goes to the LAN list). 1 vs 1 is a room like the other modes, so the rules screen comes before every network game; CLASSIC 1 VS 1 in the room list opens the classic `LobbyState` (standard rules, shared with older versions, which do not see the rooms); a server that answers "no team games" opens it directly. The browser button "direct connect" is now "add server". NEW ROOM picks the mode, court length and
-  touches; in the room, click a free seat to sit there, ADD BOT per seat or FILL WITH BOTS. The game starts when
-  every seat is taken. A player who leaves a running game is replaced by a bot.
+- Nightly main menu: ONLINE GAME (one menu since build 21, before that a separate TEAM GAME), pick a server, then the room list. LAN GAME does the same (`TeamOnlineState(host, port, lan)`, back goes to the LAN list). 1 vs 1 is a room like the other modes; CLASSIC 1 VS 1 in the room list opens the classic `LobbyState` (standard rules, shared with older versions, which do not see the rooms); a server that answers "no team games" opens it directly. The browser button "direct connect" is now "add server". Two screens: the room list (a row per room:
+  mode, rules, seat markers from `RoomInfo::color`, state) and the room. NEW ROOM sends `TM_CREATE` with the last
+  rules (`RulesEditor` config plus `online_mode`, `online_points`) and the room opens at once; PLAY AGAIN after a
+  match does the same with that match's rules. The room draws its blobs in one full-screen `CourtView` with
+  `stage` set (the menu picture under a dark veil, a soft light, a shadow and light pool under each blob instead of
+  the beach, the net and the court shadows); `blobScale` makes the back row smaller, `blobSquash` is the idle breath
+  (drawn with `SDL_RenderCopyF` and linear filtering, so it moves smoothly), free seats are `ghosts`. The host (`Room::host`, the creator, passed to
+  the next player in `leave()`) sends `TM_SETTINGS` for every change (a new mode moves the players to seats of their
+  side, then any free seat, then the bots; refused if it has fewer seats than players) and `TM_BEGIN` to start; since
+  protocol 16 a full room never starts by itself. `TM_INROOM` carries the own seat (names are not unique), and is
+  sent again with every room list before the start. A player who leaves a running game is replaced by a bot.
 - `src/team/TeamMatch.*`: the team engine, separate from `PhysicWorld`/`DuelMatch`, so classic 1 vs 1 online play
   and replays stay unchanged. Same constants, so blobs move and hit exactly like in 1 vs 1.
 - `src/team/TeamBot.*`: the CPU player for team games (server bots and the headless tests).

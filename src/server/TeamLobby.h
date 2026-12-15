@@ -68,6 +68,8 @@ private:
 		std::unique_ptr<team::Match> match;
 		std::vector<PlayerID> watchers;
 		bool done = false;
+		PlayerID host;          // decides the rules and starts; passes on when they leave
+		bool hasHost = false;
 		int orphanFrames = 0;   // frames without any human player: the game waits for one to come back
 	};
 

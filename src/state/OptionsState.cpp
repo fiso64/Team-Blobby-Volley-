@@ -156,6 +156,19 @@ void OptionState::step_impl()
 		switchState(new MiscOptionsState());
 	}
 
+	// team games online: the own input is used this many frames later, so the others and the ball need less
+	// prediction (0 to 3, default 1; a device setting, not a rule of the match)
+	if (Updater::nightly())
+	{
+		UserConfig c;
+		c.loadFile("config.xml");
+		const int delay = std::max(0, std::min(3, c.getInteger("network_input_delay", 1)));
+		if (imgui.doButton(GEN_ID, Vector2(440.0, 430.0), "INPUT DELAY " + std::to_string(delay)))
+		{
+			c.setInteger("network_input_delay", (delay + 1) % 4);
+			c.saveFile("config.xml");
+		}
+	}
 	if (Updater::nightly() && imgui.doButton(GEN_ID, Vector2(440.0, 470.0), "GAME RULES"))
 	{
 		save();

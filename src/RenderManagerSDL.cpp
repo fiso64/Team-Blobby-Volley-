@@ -842,8 +842,49 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 
 	// background: sky strip on top, the picture in the middle, mirrored copies at the sides
 	// the standard court shows the original picture itself, exactly as the classic game does
-	SDL_Texture* wide = W > 800 ? wideBackground() : nullptr;
-	if (wide)
+	SDL_Texture* wide = W > 800 && v.stage <= 0 ? wideBackground() : nullptr;
+	if (v.stage > 0)
+	{
+		// a stage: the menu's look exactly (the picture, the dark veil), the blobs standing on nothing but
+		// their own soft shadows
+		SDL_Rect all = {0, 0, W, H};
+		SDL_RenderCopy(mRenderer, mBackground, nullptr, &all);
+		SDL_SetRenderDrawBlendMode(mRenderer, SDL_BLENDMODE_BLEND);
+		SDL_SetRenderDrawColor(mRenderer, 0, 0, 0, (Uint8)(std::min(1.f, v.stage) * 255));
+		SDL_RenderFillRect(mRenderer, &all);
+		SDL_SetRenderDrawBlendMode(mRenderer, SDL_BLENDMODE_NONE);
+		if (SDL_Texture* g = glow())
+		{
+			// a soft stage light: a wide glow from above onto the middle, where the blobs stand
+			SDL_SetTextureBlendMode(g, SDL_BLENDMODE_ADD);
+			SDL_SetTextureColorMod(g, 70, 80, 110);
+			SDL_SetTextureAlphaMod(g, 255);
+			SDL_FRect beam = {W / 2.f - 520, 40, 1040, 640};
+			SDL_RenderCopyF(mRenderer, g, nullptr, &beam);
+			SDL_SetTextureColorMod(g, 90, 90, 100);
+			SDL_FRect floorLight = {W / 2.f - 420, 300, 840, 220};
+			SDL_RenderCopyF(mRenderer, g, nullptr, &floorLight);
+			SDL_SetTextureBlendMode(g, SDL_BLENDMODE_BLEND);
+			for (int i = 0; i < v.blobs; ++i)
+			{
+				const float k = v.blobScale[i] * team::powerSize(v.blobPower[i]);
+				const float fx = v.blobPos[i].x, fy = v.blobPos[i].y + oy + 45;
+				// a light pool in the blob's colour, then the dark contact shadow
+				SDL_SetTextureColorMod(g, v.blobColor[i].r, v.blobColor[i].g, v.blobColor[i].b);
+				SDL_SetTextureAlphaMod(g, 110);
+				SDL_FRect pool = {fx - 120 * k, fy - 30 * k, 240 * k, 60 * k};
+				SDL_RenderCopyF(mRenderer, g, nullptr, &pool);
+				SDL_SetTextureColorMod(g, 0, 0, 0);
+				SDL_SetTextureAlphaMod(g, 255);
+				SDL_FRect shade = {fx - 58 * k, fy - 12 * k, 116 * k, 24 * k};
+				SDL_RenderCopyF(mRenderer, g, nullptr, &shade);
+				SDL_RenderCopyF(mRenderer, g, nullptr, &shade);
+			}
+			SDL_SetTextureColorMod(g, 255, 255, 255);
+			SDL_SetTextureAlphaMod(g, 255);
+		}
+	}
+	else if (wide)
 	{
 		// the wide picture has the original at its bottom middle: cut out the part for this court
 		SDL_Rect src = {700 - W / 2, 1050 - H, W, H};
@@ -875,7 +916,7 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 
 	auto at = [&](Vector2 p) { return Vector2(p.x, p.y + oy); };
 
-	if (mShowShadow)
+	if (mShowShadow && v.stage <= 0)
 	{
 		SDL_Rect r = ballShadowRect(ballShadowPosition(v.ball));
 		r.y += oy;
@@ -898,14 +939,15 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 	// the net pole above the shadows
 	SDL_Rect rod = {400 - 7, 300, 14, 300};
 	SDL_Rect rodDst = {bx + 400 - 7, oy + 300, 14, 300};
-	SDL_RenderCopy(mRenderer, mBackground, &rod, &rodDst);
+	if (v.stage <= 0)
+		SDL_RenderCopy(mRenderer, mBackground, &rod, &rodDst);
 
 	// dash trail: fading copies of the blob, oldest first
 	for (const auto& g : v.ghosts)
 	{
 		if (g.blob < 0 || g.blob >= v.blobs) continue;
 		SDL_Texture* t = blobTexture(g.blob, int(g.anim) % 5, v.blobColor[g.blob], false);
-		const float k = team::powerSize(v.blobPower[g.blob]);
+		const float k = team::powerSize(v.blobPower[g.blob]) * v.blobScale[g.blob];
 		SDL_Rect b = powerBlobRect(at(g.pos), k, k);
 		SDL_SetTextureAlphaMod(t, (Uint8)std::max(0.f, std::min(255.f, g.alpha * 255.f)));
 		SDL_RenderCopy(mRenderer, t, nullptr, &b);
@@ -1022,7 +1064,7 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 		const int p = v.blobPower[i];
 		const team::PowerState& ps = v.blobPowerState[i];
 		const Vector2 pos = at(v.blobPos[i]);
-		const float k = team::powerSize(p);
+		const float k = team::powerSize(p) * v.blobScale[i];
 		const Vector2 mid(pos.x, pos.y + 45 - 44.5f * k);   // middle of the drawn blob
 		const bool inAir = v.blobPos[i].y < GROUND_PLANE_HEIGHT - 4;
 		float sx = k, sy = k;
@@ -1054,6 +1096,12 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 			drawGlow(Vector2(pos.x, pos.y + 40), 140, Color(60, 30, 10), 0.35f, false);
 		}
 		SDL_Texture* tex = blobTexture(i, int(v.blobAnim[i]) % 5, v.blobColor[i], false);
+		const float squash = v.blobSquash[i];
+		if (squash != 1.f)
+		{
+			sx /= std::sqrt(squash);
+			sy *= squash;
+		}
 		const SDL_Rect b = powerBlobRect(pos, sx, sy);
 		const int glowLevel = team::powerGlow(ps, p);
 		const float pulse = 0.5f + 0.5f * std::sin(fx.tick * 0.2f + i);
@@ -1097,7 +1145,17 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 			drawBlobCopy(tex, o, Color(255, 120, 0), 0.8f);
 		}
 
-		SDL_RenderCopy(mRenderer, tex, nullptr, &b);
+		if (squash != 1.f)
+		{
+			// between pixels, filtered: a breath of a few pixels moves smoothly instead of in steps
+			const float w = 75 * sx, h = 89 * sy;
+			const SDL_FRect f = {pos.x - w / 2, pos.y + 45 - h, w, h};
+			SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
+			SDL_RenderCopyF(mRenderer, tex, nullptr, &f);
+			SDL_SetTextureScaleMode(tex, SDL_ScaleModeNearest);
+		}
+		else
+			SDL_RenderCopy(mRenderer, tex, nullptr, &b);
 		if (fx.armFlash[i] > 0)
 		{
 			drawBlobCopy(tex, b, Color(255, 255, 255), fx.armFlash[i] / 5.f);

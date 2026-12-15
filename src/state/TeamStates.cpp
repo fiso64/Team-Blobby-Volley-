@@ -1,6 +1,7 @@
 #include "TeamStates.h"
 
 #include <algorithm>
+#include <SDL.h>
 #include <iostream>
 #include <cctype>
 #include <cmath>
@@ -261,7 +262,7 @@ bool RulesEditor::draw(IMGUI& imgui, float top, bool compact)
 	return changed;
 }
 
-// ---------------------------------------------------------------- BlobPicker
+// ---------------------------------------------------------------- blob characters
 
 namespace
 {
@@ -277,92 +278,9 @@ namespace
 		}
 	}
 
-	/// how a player presses the power key: the key or button of the input options, or touch
-	std::string powerKeyText(PlayerSide side)
-	{
-		UserConfig c;
-		c.loadFile("inputconfig.xml");
-		const std::string prefix = side == LEFT_PLAYER ? "left_blobby_" : "right_blobby_";
-		const std::string dev = c.getString(prefix + "device");
-		if (dev == "touch")
-			return "POWER: 2ND FINGER ON THE JUMP SIDE";
-		if (dev == "mouse")
-			return "POWER KEY: ONLY WITH KEYS OR TOUCH";
-		std::string key = InputManager::actionBinding(c, side, dev == "joystick" ? "joystick" : "keyboard", "power");
-		for (auto& ch : key)
-			ch = (char)std::toupper((unsigned char)ch);
-		return "POWER KEY: " + key;
-	}
 
-	void savePowers(int left, int right)
-	{
-		UserConfig c;
-		c.loadFile("config.xml");
-		if (left >= 0) c.setInteger("power_left", left);
-		if (right >= 0) c.setInteger("power_right", right);
-		c.saveFile("config.xml");
-	}
 }
 
-bool BlobPicker::draw(IMGUI& imgui, float x, float y, float w, int& power, const std::string& title, const Color& color)
-{
-	bool changed = false;
-	const float h = w * 0.75f;
-	// a fresh demo for a new choice, and every 40 seconds
-	if (!mDemo || mPower != power || mDemo->state().winner >= 0 || mFrames > 75 * 40)
-	{
-		team::Settings s;
-		s.width = 800;
-		s.scoreToWin = 99;
-		s.power[0] = (uint8_t)power;
-		mDemo.reset(new team::Match({team::SIDE_LEFT, team::SIDE_RIGHT}, s));
-		mDemo->takeEvents();
-		mPower = power;
-		mFrames = 0;
-		mBots[0] = team::Bot(0);
-		mBots[1] = team::Bot(1);
-	}
-	team::Input in[team::MAX_SLOTS];
-	for (int i = 0; i < 2; ++i)
-		in[i] = mBots[i].think(*mDemo, i);
-	mDemo->step(in);
-	mDemo->takeEvents();
-	mFrames++;
-
-	const Color accent = powerColor(power);
-	imgui.doText(imgui.getNextId(), Vector2(x + w / 2, y), title, TF_SMALL_FONT | TF_ALIGN_CENTER);
-	const float py = y + 22;
-	CourtView view = viewOf(mDemo->state(), 800, {color, Color(160, 160, 160)}, mDemo->settings().power);
-	view.ballMarker = false;
-	view.fxChannel = mChannel;
-	imgui.doOverlay(imgui.getNextId(), Vector2(x - 3, py - 3), Vector2(x + w + 3, py + h + 3), accent, 0.9);
-	imgui.doCourtPreview(imgui.getNextId(), Vector2(x, py), Vector2(x + w, py + h), view);
-
-	// < NAME >
-	const float ny = py + h + 14;
-	imgui.doOverlay(imgui.getNextId(), Vector2(x, ny - 4), Vector2(x + w, ny + 34), Color(20, 24, 32), 0.85);
-	imgui.doOverlay(imgui.getNextId(), Vector2(x, ny + 30), Vector2(x + w, ny + 34), accent, 1.0);
-	if (imgui.doImageButton(imgui.getNextId(), Vector2(x + 22, ny + 14), Vector2(36, 36), "gfx/pfeil_links.bmp", true))
-	{
-		power = (power + team::POWER_COUNT - 1) % team::POWER_COUNT;
-		changed = true;
-	}
-	if (imgui.doImageButton(imgui.getNextId(), Vector2(x + w - 22, ny + 14), Vector2(36, 36), "gfx/pfeil_rechts.bmp", true))
-	{
-		power = (power + 1) % team::POWER_COUNT;
-		changed = true;
-	}
-	imgui.doText(imgui.getNextId(), Vector2(x + w / 2, ny + 2), team::powerName(power), TF_ALIGN_CENTER);
-	imgui.doText(imgui.getNextId(), Vector2(x + w / 2, ny + 46), team::powerInfo(power, 0), TF_SMALL_FONT | TF_ALIGN_CENTER);
-	imgui.doText(imgui.getNextId(), Vector2(x + w / 2, ny + 64), team::powerInfo(power, 1), TF_SMALL_FONT | TF_ALIGN_CENTER);
-	if (*team::powerCost(power))
-	{
-		imgui.doOverlay(imgui.getNextId(), Vector2(x + w / 2 - 6 * std::strlen(team::powerCost(power)) - 8, ny + 84),
-			Vector2(x + w / 2 + 6 * std::strlen(team::powerCost(power)) + 8, ny + 102), Color(120, 30, 30), 0.7);
-		imgui.doText(imgui.getNextId(), Vector2(x + w / 2, ny + 86), team::powerCost(power), TF_SMALL_FONT | TF_ALIGN_CENTER);
-	}
-	return changed;
-}
 
 // ---------------------------------------------------------------- RulesState
 
@@ -491,7 +409,6 @@ MatchSetupState::MatchSetupState()
 	{
 		mPower[i] = (uint8_t)team::clampPower(c.getInteger(i == 0 ? "power_left" : "power_right", 0));
 		mColor[i] = c.loadPlayerIdentity((PlayerSide)i, false).getStaticColor();
-		mPowerKey[i] = powerKeyText((PlayerSide)i);
 	}
 }
 
@@ -547,8 +464,6 @@ void MatchSetupState::blobCard(float x, float y, float w, int side)
 	imgui.doText(GEN_ID, Vector2(x + w / 2, y + 96), team::powerInfo(power, 1), TF_SMALL_FONT | TF_ALIGN_CENTER);
 	if (*team::powerCost(power))
 		imgui.doText(GEN_ID, Vector2(x + w / 2, y + 112), team::powerCost(power), TF_SMALL_FONT | TF_ALIGN_CENTER);
-	if (power != team::POWER_NONE && (side == 0 || !mOpponentCpu))   // players only: the CPU presses it itself
-		imgui.doText(GEN_ID, Vector2(x + w / 2, y + 128), mPowerKey[side], TF_SMALL_FONT | TF_ALIGN_CENTER);
 }
 
 void MatchSetupState::step_impl()
@@ -697,6 +612,57 @@ void MatchSetupState::step_impl()
 
 // ---------------------------------------------------------------- TeamOnlineState
 
+
+namespace
+{
+	/// < TEXT > in a box of width w: -1 / +1 for the arrows, +1 for a click on the text, else 0
+	int uiStepper(IMGUI& imgui, float x, float y, float w, const std::string& text)
+	{
+		int d = 0;
+		if (imgui.doImageButton(imgui.getNextId(), Vector2(x + 11, y + 12), Vector2(22, 24), "gfx/pfeil_links.bmp", true))
+			d = -1;
+		if (imgui.doButton(imgui.getNextId(), Vector2(x + w / 2, y), text, TF_ALIGN_CENTER))
+			d = 1;
+		if (imgui.doImageButton(imgui.getNextId(), Vector2(x + w - 11, y + 12), Vector2(22, 24), "gfx/pfeil_rechts.bmp", true))
+			d = 1;
+		return d;
+	}
+
+	void uiPanel(IMGUI& imgui, float x, float y, float w, float h, const Color& stripe, float alpha = 0.78f)
+	{
+		imgui.doOverlay(imgui.getNextId(), Vector2(x, y), Vector2(x + w, y + h), Color(16, 20, 30), alpha);
+		imgui.doOverlay(imgui.getNextId(), Vector2(x, y), Vector2(x + w, y + 3), stripe, 1.0);
+	}
+
+	/// a text wrapped at spaces to lines of at most n characters
+	std::vector<std::string> wrapText(const std::string& text, int n)
+	{
+		std::vector<std::string> lines;
+		std::string line, word;
+		for (size_t k = 0; k <= text.size(); ++k)
+		{
+			if (k == text.size() || text[k] == ' ')
+			{
+				if (!line.empty() && (int)(line.size() + 1 + word.size()) > n)
+				{
+					lines.push_back(line);
+					line.clear();
+				}
+				line += (line.empty() ? "" : " ") + word;
+				word.clear();
+			}
+			else
+				word += text[k];
+		}
+		if (!line.empty())
+			lines.push_back(line);
+		return lines;
+	}
+
+	const int POINTS[] = {5, 7, 10, 15, 21, 25};
+	const int POINTS_N = 6;
+}
+
 TeamOnlineState::TeamOnlineState(const std::string& host, int port, bool lan, bool rejoin)
 	: mClient(new team::Client()), mHost(host), mPort(port), mLan(lan), mAutoRejoin(rejoin ? 75 * 30 : 0)
 {
@@ -710,7 +676,6 @@ TeamOnlineState::TeamOnlineState(const std::string& host, int port, bool lan, bo
 	// ball need less prediction, so they jump less
 	mInputDelay = std::max(0, std::min(3, config.getInteger("network_input_delay", 1)));
 	mClient->setInputDelay(mInputDelay);
-	mEditor.previewMode = mCreateMode;
 }
 
 TeamOnlineState::~TeamOnlineState() = default;
@@ -897,26 +862,6 @@ void TeamOnlineState::playSounds()
 	}
 }
 
-void TeamOnlineState::blobView()
-{
-	IMGUI& imgui = getIMGUI();
-	imgui.doText(GEN_ID, Vector2(400, 12), "CHOOSE YOUR BLOB", TF_ALIGN_CENTER);
-	UserConfig c;
-	c.loadFile("config.xml");
-	const Color color = c.loadPlayerIdentity((PlayerSide)c.getInteger("network_side"), true).getStaticColor();
-	mPicker.draw(imgui, 220, 56, 360, mPower, "YOU", color);
-	imgui.doText(GEN_ID, Vector2(400, 506), powerKeyText((PlayerSide)c.getInteger("network_side")), TF_SMALL_FONT | TF_ALIGN_CENTER);
-	imgui.doText(GEN_ID, Vector2(400, 528), "KEYS: OPTIONS, INPUT", TF_SMALL_FONT | TF_ALIGN_CENTER);
-	if (imgui.doButton(GEN_ID, Vector2(400, 556), TextManager::LBL_OK, TF_ALIGN_CENTER))
-	{
-		c.setInteger("power_left", mPower);
-		c.saveFile("config.xml");
-		mClient->setPower(mPower);
-		mBlobView = false;
-		imgui.resetSelection();
-	}
-}
-
 void TeamOnlineState::step_impl()
 {
 	IMGUI& imgui = getIMGUI();
@@ -964,37 +909,32 @@ void TeamOnlineState::step_impl()
 		return;
 	}
 
-	if (mBlobView)
-	{
-		blobView();
-		if (back)
-			mBlobView = false;
-		return;
-	}
 	if (const team::RoomInfo* r = mClient->myRoomInfo())
 	{
-		mCreating = false;
+		if (mDashView)
+		{
+			// the host's dash details: sent when the view closes
+			if (mEditor.drawDash(getIMGUI(), back))
+			{
+				mDashView = false;
+				getIMGUI().resetSelection();
+				team::Settings set = r->settings;
+				set.dashMode[0] = (uint8_t)mEditor.dashMode(0);
+				set.dashMode[1] = (uint8_t)mEditor.dashMode(1);
+				set.dashBoost = mEditor.dashBoost;
+				set.dashDelay = (uint8_t)mEditor.dashDelay;
+				if (mClient->isRoomHost())
+					mClient->setRoomSettings(r->mode, set);
+				mEditor.save();
+			}
+			return;
+		}
 		room(*r);
 		if (back)
 			mClient->leave();
 		return;
 	}
-	if (mCreating)
-	{
-		if (mDashView)
-		{
-			if (mEditor.drawDash(getIMGUI(), back))
-			{
-				mDashView = false;
-				getIMGUI().resetSelection();
-			}
-			return;
-		}
-		createPanel();
-		if (back)
-			mCreating = false;
-		return;
-	}
+	mDashView = false;
 	if (mTakeRoom)
 	{
 		takePanel();
@@ -1063,35 +1003,23 @@ void TeamOnlineState::takePanel()
 		mTakeRoom = 0;
 }
 
+void TeamOnlineState::openRoom(team::Mode mode, const team::Settings& set)
+{
+	mClient->create(mode, set);
+}
+
 void TeamOnlineState::lobby()
 {
 	IMGUI& imgui = getIMGUI();
-	imgui.doText(GEN_ID, Vector2(40, 16), mLan ? "LAN GAMES" : "ONLINE GAMES");
+	imgui.doText(GEN_ID, Vector2(20, 12), mLan ? "LAN GAMES" : "ONLINE GAMES");
 
 	const auto& rooms = mClient->rooms();
-	std::vector<std::string> entries;
-	for (const auto& r : rooms)
-	{
-		std::string who;
-		for (std::size_t i = 0; i < r.name.size(); ++i)
-			if (r.kind[i] == team::SEAT_PLAYER)
-				who += (who.empty() ? "" : ", ") + r.name[i];
-		std::string e = rulesLine(r.mode, r.settings);
-		const int bots = botSeats(r);
-		e += r.running ? std::string("   PLAYING") + (bots ? ", " + std::to_string(bots) + (bots == 1 ? " BOT" : " BOTS") : "")
-			: "   " + std::to_string(r.freeSeats()) + " FREE";
-		e += "   " + who;
-		entries.push_back(e);
-	}
-	if (entries.empty())
-		imgui.doText(GEN_ID, Vector2(400, 200), "no rooms yet - create one", TF_SMALL_FONT | TF_ALIGN_CENTER);
-	// a game that this player lost the connection to: selected once, its button says REJOIN
+	// a game that this player lost the connection to: straight back into the old seat
 	if (mAutoRejoin > 0)
 		--mAutoRejoin;
 	for (size_t i = 0; i < rooms.size(); ++i)
 		if (mAutoRejoin > 0 && oldSeat(rooms[i], mClient->myName()) >= 0)
 		{
-			// back after a lost connection: straight into the old seat
 			mAutoRejoin = 0;
 			mClient->take(rooms[i].id, oldSeat(rooms[i], mClient->myName()));
 			return;
@@ -1102,26 +1030,83 @@ void TeamOnlineState::lobby()
 			mRejoinSeen = rooms[i].id;
 			mSelected = (unsigned)i;
 		}
-	if (mSelected >= entries.size())
-		mSelected = entries.empty() ? 0 : entries.size() - 1;
-	bool enter = false;
-	if (!entries.empty())
-		enter = imgui.doSelectbox(GEN_ID, Vector2(25, 60), Vector2(775, 370), entries, mSelected, TF_SMALL_FONT) == SBA_DBL_CLICK;
-	if (imgui.doButton(GEN_ID, Vector2(40, 384), std::string("YOUR BLOB: ") + team::powerName(mPower)))
+	if (mSelected >= rooms.size())
+		mSelected = rooms.empty() ? 0 : (unsigned)rooms.size() - 1;
+
+	// the rooms: one row each, what kind of match, its rules, its seats as blobs in their colours
+	const int perPage = 6;
+	const int pages = std::max(1, ((int)rooms.size() + perPage - 1) / perPage);
+	mRoomPage = std::min(mRoomPage, pages - 1);
+	if (rooms.empty())
 	{
-		mBlobView = true;
-		imgui.resetSelection();
-		return;
+		uiPanel(imgui, 16, 52, 768, 60, Color(90, 100, 120));
+		imgui.doText(GEN_ID, Vector2(400, 66), "NO ROOMS YET", TF_ALIGN_CENTER);
+		imgui.doText(GEN_ID, Vector2(400, 92), "OPEN ONE WITH NEW ROOM", TF_SMALL_FONT | TF_ALIGN_CENTER);
+	}
+	for (int k = 0; k < perPage; ++k)
+	{
+		const size_t i = (size_t)(mRoomPage * perPage + k);
+		if (i >= rooms.size())
+			break;
+		const team::RoomInfo& r = rooms[i];
+		const float y = 52 + k * 64;
+		const bool sel = i == mSelected;
+		uiPanel(imgui, 16, y, 768, 58, sel ? Color(255, 214, 90) : Color(90, 100, 120), sel ? 0.9f : 0.7f);
+		if (imgui.doButton(GEN_ID, Vector2(30, y + 8), team::modeName(r.mode)))
+			mSelected = (unsigned)i;
+		std::string rules = "COURT " + std::to_string((int)r.settings.width) + "   TOUCHES " +
+			(r.settings.maxTouches ? std::to_string(r.settings.maxTouches) : std::string("NO LIMIT")) +
+			"   TO " + std::to_string(r.settings.scoreToWin) + dashLine(r.settings);
+		imgui.doText(GEN_ID, Vector2(30, y + 38), rules, TF_SMALL_FONT);
+		// the seats: a coloured square for a player, a dim one for a bot, an outline for a free seat
+		auto sides = team::seatSides(r.mode);
+		float sx = 560;
+		for (int sd = 0; sd < 2; ++sd)
+		{
+			int nth = 0;
+			for (size_t q = 0; q < r.kind.size() && q < sides.size(); ++q)
+			{
+				if (sides[q] != sd) continue;
+				const Color team = TEAM_COLOR[sd][std::min(nth++, 1)];
+				const Color col = r.kind[q] == team::SEAT_PLAYER && q < r.color.size() && r.color[q] ? Color(r.color[q]) : team;
+				if (r.kind[q] == team::SEAT_FREE)
+				{
+					imgui.doOverlay(GEN_ID, Vector2(sx, y + 12), Vector2(sx + 18, y + 30), Color(200, 200, 200), 0.6);
+					imgui.doOverlay(GEN_ID, Vector2(sx + 2, y + 14), Vector2(sx + 16, y + 28), Color(16, 20, 30), 1.0);
+				}
+				else
+					imgui.doOverlay(GEN_ID, Vector2(sx, y + 12), Vector2(sx + 18, y + 30), col, r.kind[q] == team::SEAT_BOT ? 0.55 : 1.0);
+				sx += 22;
+			}
+			if (sd == 0)
+			{
+				imgui.doText(GEN_ID, Vector2(sx + 2, y + 15), "VS", TF_SMALL_FONT);
+				sx += 34;
+			}
+		}
+		const std::string state = r.running ? (botSeats(r) ? "PLAYING, A BOT'S PLACE FREE" : "PLAYING")
+			: r.freeSeats() ? std::to_string(r.freeSeats()) + " FREE" : "FULL";
+		imgui.doText(GEN_ID, Vector2(770, y + 38), state, TF_SMALL_FONT | TF_ALIGN_RIGHT);
+	}
+	if (pages > 1)
+	{
+		if (imgui.doImageButton(GEN_ID, Vector2(370, 450), Vector2(24, 24), "gfx/pfeil_links.bmp", true))
+			mRoomPage = (mRoomPage + pages - 1) % pages;
+		imgui.doText(GEN_ID, Vector2(400, 440), std::to_string(mRoomPage + 1) + "/" + std::to_string(pages), TF_SMALL_FONT | TF_ALIGN_CENTER);
+		if (imgui.doImageButton(GEN_ID, Vector2(430, 450), Vector2(24, 24), "gfx/pfeil_rechts.bmp", true))
+			mRoomPage = (mRoomPage + 1) % pages;
 	}
 
-	bool canJoin = !rooms.empty() && !rooms[mSelected].running && rooms[mSelected].freeSeats() > 0;
-	// a running game with bots: PLAY takes a bot's place (REJOIN: the own old one)
-	const bool canTake = !rooms.empty() && rooms[mSelected].running && botSeats(rooms[mSelected]) > 0;
+	// what to do with the selected room; a new one; the classic lobby; back
+	const bool any = !rooms.empty();
+	const bool canJoin = any && !rooms[mSelected].running && rooms[mSelected].freeSeats() > 0;
+	const bool canTake = any && rooms[mSelected].running && botSeats(rooms[mSelected]) > 0;
+	const bool canWatch = any && rooms[mSelected].running;
 	if (canTake)
 	{
 		const team::RoomInfo& r = rooms[mSelected];
 		const int mine = oldSeat(r, mClient->myName());
-		if (imgui.doButton(GEN_ID, Vector2(40, 430), mine >= 0 ? "REJOIN" : "PLAY"))
+		if (imgui.doButton(GEN_ID, Vector2(40, 486), mine >= 0 ? "REJOIN" : "PLAY"))
 		{
 			if (mine >= 0)
 				mClient->take(r.id, mine);
@@ -1133,135 +1118,254 @@ void TeamOnlineState::lobby()
 			return;
 		}
 	}
-	else if ((imgui.doButton(GEN_ID, Vector2(40, 430), "JOIN", canJoin ? TF_NORMAL : TF_NORMAL) || enter) && canJoin)
+	else if (canJoin && imgui.doButton(GEN_ID, Vector2(40, 486), "JOIN"))
 		mClient->join(rooms[mSelected].id);
-	bool canWatch = !rooms.empty() && rooms[mSelected].running;
-	if (canWatch && imgui.doButton(GEN_ID, Vector2(520, 430), "WATCH"))
+	if (canWatch && imgui.doButton(GEN_ID, Vector2(220, 486), "WATCH"))
 		mClient->watch(rooms[mSelected].id);
-	if (imgui.doButton(GEN_ID, Vector2(200, 430), "NEW ROOM"))
+	if (imgui.doButton(GEN_ID, Vector2(760, 486), "NEW ROOM", TF_ALIGN_RIGHT))
 	{
-		mCreating = true;
-		mEditor.load();
-		mEditor.previewMode = mCreateMode;
-	}
-	// the classic 1 vs 1 lobby of this server: standard rules, for players of
-	// older versions (they do not see the rooms)
-	// input delay, for the next game: 0 to 3 frames
-	if (imgui.doButton(GEN_ID, Vector2(40, 480), "INPUT DELAY: " + std::to_string(mInputDelay) + (mInputDelay == 1 ? " FRAME" : " FRAMES")))
-	{
-		mInputDelay = (mInputDelay + 1) % 4;
-		mClient->setInputDelay(mInputDelay);
+		// a room with the own last rules, opened at once: they are set in the room
 		UserConfig c;
 		c.loadFile("config.xml");
-		c.setInteger("network_input_delay", mInputDelay);
-		c.saveFile("config.xml");
-	}
-	imgui.doText(GEN_ID, Vector2(560, 486), mInputDelay == 0 ? "most direct" : "others jump less", TF_SMALL_FONT);
-	if (imgui.doButton(GEN_ID, Vector2(40, 530), "CLASSIC 1 VS 1"))
-	{
-		openClassicLobby();
-		return;
-	}
-	if (imgui.doButton(GEN_ID, Vector2(480, 530), TextManager::LBL_CANCEL))
-		backToServerList();
-}
-
-void TeamOnlineState::createPanel()
-{
-	IMGUI& imgui = getIMGUI();
-	imgui.doText(GEN_ID, Vector2(40, 16), "NEW ROOM");
-	team::Mode modes[3] = { team::Mode::ONE_VS_ONE, team::Mode::TWO_VS_ONE, team::Mode::TWO_VS_TWO };
-	for (int i = 0; i < 3; ++i)
-	{
-		if (imgui.doButton(GEN_ID, Vector2(300 + i * 160, 16), team::modeName(modes[i]),
-				mCreateMode == (int)modes[i] ? TF_HIGHLIGHT : TF_NORMAL))
-			mCreateMode = (int)modes[i];
-	}
-	mEditor.previewMode = mCreateMode;
-	mEditor.draw(imgui, 64, true);
-	// which sides dash; the cog: the DASH view
-	if (imgui.doButton(GEN_ID, Vector2(40, 430), std::string("DASH: ") + mEditor.sidesText()))
-		mEditor.dashSides = (mEditor.dashSides + 1) % 4;
-	if (imgui.doImageButton(GEN_ID, Vector2(340, 442), Vector2(28, 28), "gfx/zahnrad.bmp", true))
-	{
-		mDashView = true;
-		imgui.resetSelection();
-		return;
-	}
-
-	if (imgui.doButton(GEN_ID, Vector2(40, 490), "CREATE"))
-	{
+		mEditor.load();
 		team::Settings s;
 		s.width = mEditor.width;
 		s.maxTouches = mEditor.touches;
+		s.scoreToWin = std::max(1, std::min(50, c.getInteger("online_points", 15)));
 		s.dashMode[0] = (uint8_t)mEditor.dashMode(0);
 		s.dashMode[1] = (uint8_t)mEditor.dashMode(1);
 		s.dashBoost = mEditor.dashBoost;
 		s.dashDelay = (uint8_t)mEditor.dashDelay;
-		mEditor.save();
-		mClient->create((team::Mode)mCreateMode, s);
-		mCreating = false;
+		openRoom((team::Mode)std::max(1, std::min(3, c.getInteger("online_mode", 2))), s);
 	}
-	if (imgui.doButton(GEN_ID, Vector2(480, 490), TextManager::LBL_CANCEL))
-		mCreating = false;
+	// the classic 1 vs 1 lobby of this server: standard rules, for players of older versions
+	if (imgui.doButton(GEN_ID, Vector2(40, 540), "CLASSIC 1 VS 1"))
+	{
+		openClassicLobby();
+		return;
+	}
+	if (imgui.doButton(GEN_ID, Vector2(760, 540), TextManager::LBL_CANCEL, TF_ALIGN_RIGHT))
+		backToServerList();
+}
+
+void TeamOnlineState::seatLabel(const team::RoomInfo& r, int seat, float cx, float y, float w, int infoLines)
+{
+	// name, who it is, its power (the own one with arrows) and what that does
+	IMGUI& imgui = getIMGUI();
+	const bool mine = seat == mClient->myRoomSeat();
+	if (r.kind[seat] == team::SEAT_FREE)
+	{
+		imgui.doText(GEN_ID, Vector2(cx, y + 6), "FREE SEAT", TF_SMALL_FONT | TF_ALIGN_CENTER);
+		if (imgui.doButton(GEN_ID, Vector2(cx, y + 26), "JOIN", TF_ALIGN_CENTER))
+			mClient->moveSeat(seat);
+		if (imgui.doButton(GEN_ID, Vector2(cx, y + 58), "ADD BOT", TF_ALIGN_CENTER))
+			mClient->addBot(seat);
+		return;
+	}
+	const bool player = r.kind[seat] == team::SEAT_PLAYER;
+	const std::string& name = r.name[seat];
+	if ((int)name.size() * FONT_WIDTH_NORMAL <= w)
+		imgui.doText(GEN_ID, Vector2(cx, y), name, TF_ALIGN_CENTER);
+	else
+		imgui.doText(GEN_ID, Vector2(cx, y + 6), name.substr(0, (size_t)(w / FONT_WIDTH_SMALL)), TF_SMALL_FONT | TF_ALIGN_CENTER);
+	std::string tag = !player ? "BOT" : mine ? "YOU" : "PLAYER";
+	if (seat == r.hostSeat)
+		tag += " - HOST";
+	imgui.doText(GEN_ID, Vector2(cx, y + 27), tag, TF_SMALL_FONT | TF_ALIGN_CENTER);
+	const int power = mine ? mPower : seat < (int)r.power.size() ? r.power[seat] : 0;
+	const float nw = std::strlen(team::powerName(power)) * FONT_WIDTH_NORMAL;
+	if (mine)
+	{
+		const float aw = nw + 64;
+		const int d = uiStepper(imgui, cx - aw / 2, y + 44, aw, team::powerName(power));
+		if (d)
+		{
+			mPower = (mPower + team::POWER_COUNT + d) % team::POWER_COUNT;
+			mClient->setPower(mPower);
+			UserConfig c;
+			c.loadFile("config.xml");
+			c.setInteger("power_left", mPower);
+			c.saveFile("config.xml");
+		}
+	}
+	else
+		imgui.doText(GEN_ID, Vector2(cx, y + 44), team::powerName(power), TF_ALIGN_CENTER);
+	imgui.doOverlay(GEN_ID, Vector2(cx - nw / 2, y + 70), Vector2(cx + nw / 2, y + 72), powerColor(power), 1.0);
+	auto lines = wrapText(team::powerInfo(power, 0), (int)(w / FONT_WIDTH_SMALL));
+	for (size_t k = 0; k < lines.size() && (int)k < infoLines; ++k)
+		imgui.doText(GEN_ID, Vector2(cx, y + 78 + 13 * k), lines[k], TF_SMALL_FONT | TF_ALIGN_CENTER);
 }
 
 void TeamOnlineState::room(const team::RoomInfo& r)
 {
 	IMGUI& imgui = getIMGUI();
-	imgui.doText(GEN_ID, Vector2(40, 16), "ROOM " + std::to_string(r.id));
-	imgui.doText(GEN_ID, Vector2(40, 52), rulesLine(r.mode, r.settings), TF_SMALL_FONT);
+	const bool host = mClient->isRoomHost();
 
+	// the teams as a group: per side the first seat in front, near the middle and facing its opponent,
+	// the second one further back and further out; everyone breathing while they wait
 	auto sides = team::seatSides(r.mode);
-	imgui.doText(GEN_ID, Vector2(40, 100), "LEFT");
-	imgui.doText(GEN_ID, Vector2(420, 100), "RIGHT");
-	int row[2] = {0, 0};
-	for (std::size_t i = 0; i < r.kind.size() && i < sides.size(); ++i)
+	const int n = (int)std::min(r.kind.size(), sides.size());
+	const float FRONT_Y = 422, BACK_Y = 352;          // where the feet are
+	const float FRONT_X = 110, BACK_X = 265;          // from the middle
+	const float BACK_SCALE = 0.8f;
+	float seatX[4] = {0, 0, 0, 0};
+	bool back[4] = {false, false, false, false};
+	int nth[2] = {0, 0};
+	for (int i = 0; i < n; ++i)
 	{
-		int sd = sides[i];
-		float x = sd == team::SIDE_LEFT ? 40 : 420;
-		float y = 150 + row[sd] * 70;
-		imgui.doOverlay(GEN_ID, Vector2(x, y - 6), Vector2(x + 340, y + 48), Color(20, 24, 32), 0.85);
-		imgui.doOverlay(GEN_ID, Vector2(x, y - 6), Vector2(x + 6, y + 48), TEAM_COLOR[sd][std::min(row[sd], 1)], 1.0);
-		row[sd]++;
-		if (r.kind[i] == team::SEAT_FREE)
+		back[i] = nth[sides[i]]++ > 0;
+		seatX[i] = 400 + (sides[i] == team::SIDE_LEFT ? -1 : 1) * (back[i] ? BACK_X : FRONT_X);
+	}
+	CourtView v;
+	v.width = 800;
+	v.stage = 0.97f;      // the menu's picture, all but dark: a stage, not the beach
+	v.ball = Vector2(-500, -500);
+	v.ballMarker = false;
+	v.fxChannel = 140;
+	const float t = SDL_GetTicks() / 1000.f;
+	// the back row first: the front one stands before it
+	for (int row = 1; row >= 0; --row)
+		for (int i = 0; i < n; ++i)
 		{
-			if (imgui.doButton(GEN_ID, Vector2(x + 20, y), "FREE"))
-				mClient->moveSeat((int)i);
-			if (imgui.doButton(GEN_ID, Vector2(x + 180, y), "ADD BOT"))
-				mClient->addBot((int)i);
+			if (back[i] != (row == 1))
+				continue;
+			const int b = v.blobs++;
+			const int sd = sides[i];
+			const Color teamCol = TEAM_COLOR[sd][back[i] ? 1 : 0];
+			const bool player = r.kind[i] == team::SEAT_PLAYER;
+			v.blobColor[b] = player && i < (int)r.color.size() && r.color[i] ? Color(r.color[i]) : teamCol;
+			v.blobScale[b] = back[i] ? BACK_SCALE : 1.f;
+			const Vector2 at(seatX[i], (back[i] ? BACK_Y : FRONT_Y) - 45);
+			if (r.kind[i] == team::SEAT_FREE)
+			{
+				// a free seat: a faint blob in the team's colour holds the place
+				v.blobPos[b] = Vector2(-2000, at.y);
+				v.blobColor[b] = teamCol;
+				v.ghosts.push_back({at, b, 0.f, 0.2f + 0.07f * std::sin(t * 2.2f + i)});
+				continue;
+			}
+			v.blobPower[b] = (uint8_t)(i == mClient->myRoomSeat() ? mPower : i < (int)r.power.size() ? r.power[i] : 0);
+			// idle: a slow breath, each blob in its own rhythm, and a slight sway
+			const float ph = t * (2.f * 3.14159f / (1.8f + 0.17f * i)) + i * 1.9f;
+			v.blobSquash[b] = 1.f + 0.04f * std::sin(ph);
+			v.blobPos[b] = Vector2(at.x + 1.8f * std::sin(ph * 0.5f + 0.8f), at.y);
 		}
-		else
+	imgui.doCourtPreview(GEN_ID, Vector2(0, 0), Vector2(800, 600), v);
+	imgui.doText(GEN_ID, Vector2(400, FRONT_Y - 66), "VS", TF_ALIGN_CENTER);
+
+	imgui.doText(GEN_ID, Vector2(20, 8), "ROOM " + std::to_string(r.id));
+	imgui.doText(GEN_ID, Vector2(780, 14), host ? "YOU ARE THE HOST" : "THE HOST SETS THE RULES", TF_SMALL_FONT | TF_ALIGN_RIGHT);
+
+	// the rules, in the sky: the host steps through them (each change goes to the server at once)
+	team::Mode mode = r.mode;
+	team::Settings set = r.settings;
+	bool changed = false;
+	auto rule = [&](float cx, float y, float w, const char* title, const std::string& value) {
+		imgui.doText(imgui.getNextId(), Vector2(cx, y), title, TF_SMALL_FONT | TF_ALIGN_CENTER);
+		if (host)
+			return uiStepper(imgui, cx - w / 2, y + 16, w, value);
+		imgui.doText(imgui.getNextId(), Vector2(cx, y + 16), value, TF_ALIGN_CENTER);
+		return 0;
+	};
+	const float y1 = 40, y2 = 92;
+	if (int d = rule(140, y1, 230, "MODE", team::modeName(mode)))
+	{
+		mode = (team::Mode)(((int)mode - 1 + 3 + d) % 3 + 1);
+		changed = true;
+	}
+	if (int d = rule(400, y1, 230, "COURT LENGTH", std::to_string((int)set.width)))
+	{
+		const int w = (int)set.width;
+		set.width = (float)std::max((int)MatchSettings::MIN_WIDTH, std::min((int)MatchSettings::MAX_WIDTH,
+			d > 0 ? (w / 100 + 1) * 100 : ((w + 99) / 100 - 1) * 100));
+		changed = true;
+	}
+	{
+		int pi = 0;
+		for (int k = 0; k < POINTS_N; ++k)
+			if (POINTS[k] <= set.scoreToWin) pi = k;
+		if (int d = rule(660, y1, 230, "POINTS TO WIN", std::to_string(set.scoreToWin)))
 		{
-			imgui.doText(GEN_ID, Vector2(x + 20, y), r.name[i]);
-			std::string what = r.kind[i] == team::SEAT_BOT ? "bot" : "player";
-			if (i < r.power.size())
-				what += std::string(" - ") + team::powerName(r.power[i]);
-			imgui.doText(GEN_ID, Vector2(x + 20, y + 30), what, TF_SMALL_FONT);
+			set.scoreToWin = POINTS[(pi + POINTS_N + d) % POINTS_N];
+			changed = true;
 		}
 	}
-	if (r.freeSeats() > 0)
+	if (int d = rule(270, y2, 230, "TOUCHES PER SIDE", set.maxTouches ? std::to_string(set.maxTouches) : std::string("NO LIMIT")))
 	{
-		imgui.doText(GEN_ID, Vector2(40, 330), "starts when every seat is taken", TF_SMALL_FONT);
-		if (imgui.doButton(GEN_ID, Vector2(40, 370), "FILL WITH BOTS"))
+		int tc = set.maxTouches == 0 ? MatchSettings::MAX_TOUCH_SETTING + 1 : set.maxTouches;
+		tc = (tc - 1 + d + MatchSettings::MAX_TOUCH_SETTING + 1) % (MatchSettings::MAX_TOUCH_SETTING + 1) + 1;
+		set.maxTouches = tc > MatchSettings::MAX_TOUCH_SETTING ? 0 : tc;
+		changed = true;
+	}
+	{
+		RulesEditor e;
+		e.setDashModes(set.dashMode[0], set.dashMode[1]);
+		if (int d = rule(530, y2, 230, "DASH", e.sidesText()))
 		{
+			e.dashSides = (e.dashSides + 4 + d) % 4;
+			set.dashMode[0] = (uint8_t)e.dashMode(0);
+			set.dashMode[1] = (uint8_t)e.dashMode(1);
+			changed = true;
+		}
+		if (host && imgui.doImageButton(GEN_ID, Vector2(530 + 46, y2 + 6), Vector2(20, 20), "gfx/zahnrad.bmp", true))
+		{
+			// the dash details: the editor's view, sent when it closes
+			mEditor.setDashModes(set.dashMode[0], set.dashMode[1]);
+			mEditor.dashBoost = set.dashBoost;
+			mEditor.dashDelay = set.dashDelay;
+			mDashView = true;
+			imgui.resetSelection();
+			return;
+		}
+	}
+	if (changed)
+	{
+		mClient->setRoomSettings(mode, set);
+		// the host's rules are its own for the next room too
+		RulesEditor e;
+		e.width = (int)set.width;
+		e.touches = set.maxTouches;
+		e.setDashModes(set.dashMode[0], set.dashMode[1]);
+		e.dashBoost = set.dashBoost;
+		e.dashDelay = set.dashDelay;
+		e.save();
+		UserConfig c;
+		c.loadFile("config.xml");
+		c.setInteger("online_mode", (int)mode);
+		c.setInteger("online_points", set.scoreToWin);
+		c.saveFile("config.xml");
+	}
+
+	// each seat's label: above the blobs at the back, under the ones in front
+	for (int i = 0; i < n; ++i)
+		if (back[i])
+		{
+			// above the head (a koloss is taller)
+			const int p = i == mClient->myRoomSeat() ? mPower : i < (int)r.power.size() ? r.power[i] : 0;
+			const float head = BACK_Y - 89 * BACK_SCALE * (r.kind[i] == team::SEAT_FREE ? 1.f : team::powerSize(p));
+			seatLabel(r, i, seatX[i], head - (r.kind[i] == team::SEAT_FREE ? 96 : 112), 240, 2);
+		}
+		else
+			seatLabel(r, i, seatX[i], FRONT_Y + 14, 200, 3);
+
+	// at the bottom: leave on one side; on the other how far the room is, and what to do next
+	if (imgui.doButton(GEN_ID, Vector2(20, 560), "LEAVE"))
+		mClient->leave();
+	const int free = r.freeSeats();
+	if (free > 0)
+	{
+		if (imgui.doButton(GEN_ID, Vector2(780, 566), "FILL WITH BOTS", TF_ALIGN_RIGHT | TF_SMALL_FONT))
 			for (std::size_t i = 0; i < r.kind.size(); ++i)
 				if (r.kind[i] == team::SEAT_FREE)
 					mClient->addBot((int)i);
-		}
+	}
+	else if (host)
+	{
+		if (imgui.doButton(GEN_ID, Vector2(780, 560), "START", TF_ALIGN_RIGHT))
+			mClient->begin();
 	}
 	else
-	{
-		imgui.doText(GEN_ID, Vector2(40, 330), "starting...", TF_SMALL_FONT);
-	}
-	if (imgui.doButton(GEN_ID, Vector2(40, 430), std::string("YOUR BLOB: ") + team::powerName(mPower)))
-	{
-		mBlobView = true;
-		imgui.resetSelection();
-		return;
-	}
-	if (imgui.doButton(GEN_ID, Vector2(480, 530), "LEAVE"))
-		mClient->leave();
+		imgui.doText(GEN_ID, Vector2(780, 566), "WAITING FOR THE HOST", TF_SMALL_FONT | TF_ALIGN_RIGHT);
 }
 
 void TeamOnlineState::game()
@@ -1331,16 +1435,12 @@ void TeamOnlineState::game()
 		// play again: the new-room screen with this match's mode and rules
 		if (imgui.doButton(GEN_ID, Vector2(500, 330), "PLAY AGAIN", TF_ALIGN_CENTER))
 		{
-			mCreateMode = (int)mClient->mode();
-			mEditor.width = (int)mClient->settings().width;
-			mEditor.touches = mClient->settings().maxTouches;
-			mEditor.setDashModes(mClient->settings().dashMode[0], mClient->settings().dashMode[1]);
-			mEditor.dashBoost = mClient->settings().dashBoost;
-			mEditor.dashDelay = mClient->settings().dashDelay;
-			mEditor.previewMode = mCreateMode;
+			// a new room with this match's mode and rules, at once
+			const team::Mode m = mClient->mode();
+			const team::Settings set = mClient->settings();
 			mClient->backToLobby();
 			mLastScore[0] = mLastScore[1] = 0;
-			mCreating = true;
+			openRoom(m, set);
 		}
 		imgui.doCursor();
 		return;

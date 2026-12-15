@@ -51,22 +51,6 @@ private:
 	int mShownWidth = -1, mShownTouches = -1;
 };
 
-/// one blob character (team/Power.h) with a live demo: a CPU plays with the power on a small court
-class BlobPicker
-{
-public:
-	/// channel: the renderer keeps the effects of each demo apart
-	explicit BlobPicker(int channel) : mChannel(channel) {}
-	/// x, y: top left; w: width (the demo is 3/4 as high). Returns true when the power changed.
-	bool draw(IMGUI& imgui, float x, float y, float w, int& power, const std::string& title, const Color& color);
-private:
-	std::unique_ptr<team::Match> mDemo;
-	team::Bot mBots[2] = {team::Bot(0), team::Bot(1)};
-	int mPower = -1;
-	int mChannel;
-	int mFrames = 0;
-};
-
 /// Options, GAME RULES: court length, touches, rule set and dash
 class RulesState : public State
 {
@@ -103,7 +87,6 @@ private:
 	int mCpuLevel = 2;
 	uint8_t mPower[2] = {0, 0};
 	Color mColor[2];
-	std::string mPowerKey[2];
 	std::unique_ptr<team::Match> mDemo;
 	team::Bot mBots[2] = {team::Bot(1), team::Bot(1)};
 	int mDemoKey = -1;
@@ -123,8 +106,9 @@ public:
 
 private:
 	void lobby();
-	void createPanel();
 	void room(const team::RoomInfo& r);
+	void seatLabel(const team::RoomInfo& r, int seat, float cx, float y, float w, int infoLines);
+	void openRoom(team::Mode mode, const team::Settings& set);
 	void game();
 	void playSounds();
 	team::Input localInput();
@@ -156,16 +140,13 @@ private:
 	                                  // (the server notices a lost connection only after some seconds)
 	bool mWasPlaying = false;         // a game was on: a lost connection offers RECONNECT
 	void takePanel();
-	bool mCreating = false;
-	bool mDashView = false;     // the DASH view of the new-room panel
+	bool mDashView = false;     // the host's DASH view of the room
+	int mRoomPage = 0;          // the page of the room list
 	int mInputDelay = 1;        // frames (config.xml network_input_delay, default 1)
 	bool mQuitAsked = false;
-	int mCreateMode = 2;
 	RulesEditor mEditor;
 	int mLastScore[2] = {0, 0};
 	// the own blob (team/Power.h; config.xml power_left)
 	int mPower = 0;
-	bool mBlobView = false;
-	BlobPicker mPicker{103};
-	void blobView();
+
 };

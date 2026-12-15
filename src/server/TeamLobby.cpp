@@ -124,11 +124,15 @@ RoomInfo TeamLobby::info(const Room& r) const
 	i.mode = r.mode;
 	i.settings = r.settings;
 	i.running = r.match != nullptr;
+	for (size_t k = 0; k < r.seats.size(); ++k)
+		if (r.hasHost && r.seats[k].kind == SEAT_PLAYER && r.seats[k].id == r.host)
+			i.hostSeat = (int)k;
 	for (auto& s : r.seats)
 	{
 		i.kind.push_back(s.kind);
 		i.name.push_back(s.name);
 		i.power.push_back(s.power);
+		i.color.push_back(s.kind == team::SEAT_PLAYER ? s.color : 0);
 	}
 	return i;
 }
@@ -154,13 +158,27 @@ void TeamLobby::sendRooms(const PlayerID* only)
 		if (!r || !r->match)     // players in a running game don't need the list
 			send(s, c.first);
 	}
+	// the players in rooms that have not started: their seat may have moved (a seat change, a new mode)
+	if (!only)
+		for (auto& c : mClients)
+			if (c.second.room && !c.second.watching)
+				if (Room* r = room(c.second.room))
+					if (!r->match)
+						sendInRoom(c.first, c.second.room);
 }
 
 void TeamLobby::sendInRoom(PlayerID id, unsigned short roomId)
 {
+	// with the player's own seat in it (names are not unique: a client cannot find itself by its name)
+	unsigned char seat = 255;
+	if (Room* r = roomId ? room(roomId) : nullptr)
+		for (size_t k = 0; k < r->seats.size(); ++k)
+			if (r->seats[k].kind == SEAT_PLAYER && r->seats[k].id == id)
+				seat = (unsigned char)k;
 	RakNet::BitStream s;
 	header(s, TM_INROOM);
 	s.Write(roomId);
+	s.Write(seat);
 	send(s, id);
 }
 
@@ -236,6 +254,8 @@ void TeamLobby::handle(const packet_ptr& packet)
 			seat.name = c.name;
 			seat.color = c.color;
 			seat.power = c.power;
+			r.host = who;
+			r.hasHost = true;
 			c.room = r.id;
 			std::cout << "team: " << c.name << " opened room " << r.id << " (" << modeName(r.mode) << ")\n";
 			sendInRoom(who, r.id);
@@ -265,7 +285,6 @@ void TeamLobby::handle(const packet_ptr& packet)
 			c.room = rid;
 			sendInRoom(who, rid);
 			sendRooms();
-			tryStart(*r);
 			break;
 		}
 		case TM_SEAT:
@@ -303,7 +322,65 @@ void TeamLobby::handle(const packet_ptr& packet)
 			seat->power = (unsigned char)(mBotCounter % POWER_COUNT);   // the bots take turns with the characters
 			seat->bot.reset(new Bot(1));
 			sendRooms();
+			break;
+		}
+		case TM_BEGIN:
+		{
+			// the host starts the room, once every seat is taken
+			Room* r = room(c.room);
+			if (!r || r->match || c.watching || !r->hasHost || r->host != who)
+				return;
 			tryStart(*r);
+			break;
+		}
+		case TM_SETTINGS:
+		{
+			// the host changes the rules before the start
+			unsigned char mode = 0, touches = 0, stw = 0, flags = 0;
+			unsigned short width = 0;
+			Room* r = room(c.room);
+			if (!s.Read(mode) || !s.Read(width) || !s.Read(touches) || !s.Read(stw) || !s.Read(flags))
+				return;
+			if (!r || r->match || c.watching || !r->hasHost || r->host != who || mode < 1 || mode > 3)
+				return;
+			r->settings.width = std::max(600, std::min<int>(1400, width));
+			r->settings.maxTouches = std::min<int>(touches, 50);
+			r->settings.scoreToWin = std::max(1, std::min<int>(stw ? stw : 15, 50));
+			r->settings.setFlags(flags);
+			if ((Mode)mode != r->mode)
+			{
+				// another mode, another number of seats per side: the players keep their side where they can,
+				// then bots fill what is left; a mode with fewer seats than players is refused
+				const std::vector<int> newSides = seatSides((Mode)mode);
+				if (humans(*r) <= (int)newSides.size())
+				{
+					const std::vector<int> oldSides = seatSides(r->mode);
+					std::vector<Seat> seats(newSides.size());
+					std::vector<bool> used(r->seats.size(), false);
+					for (int pass = 0; pass < 2; ++pass)
+						for (size_t k = 0; k < r->seats.size(); ++k)
+						{
+							Seat& old = r->seats[k];
+							const bool player = old.kind == SEAT_PLAYER;
+							if (used[k] || old.kind == SEAT_FREE || (pass == 0) != player)
+								continue;
+							// the same side first, then any free seat
+							int to = -1;
+							for (size_t n = 0; n < seats.size() && to < 0; ++n)
+								if (seats[n].kind == SEAT_FREE && newSides[n] == oldSides[k]) to = (int)n;
+							for (size_t n = 0; n < seats.size() && to < 0 && player; ++n)
+								if (seats[n].kind == SEAT_FREE) to = (int)n;
+							if (to >= 0)
+							{
+								seats[to] = std::move(old);
+								used[k] = true;
+							}
+						}
+					r->seats = std::move(seats);
+					r->mode = (Mode)mode;
+				}
+			}
+			sendRooms();
 			break;
 		}
 		case TM_POWER:
@@ -481,6 +558,18 @@ void TeamLobby::leave(PlayerID id, bool disconnected)
 				seat = Seat();
 			}
 		}
+	if (r->hasHost && r->host == id)
+	{
+		// the next player in the room is the host now
+		r->hasHost = false;
+		for (auto& seat : r->seats)
+			if (seat.kind == SEAT_PLAYER)
+			{
+				r->host = seat.id;
+				r->hasHost = true;
+				break;
+			}
+	}
 	if (!disconnected)
 		sendInRoom(id, 0);
 	if (humans(*r) == 0)

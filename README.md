@@ -39,8 +39,7 @@ This fork is not made by them and is not supported by them.
   has been over the net; none while it is on the other side), and FAST DASH HITS (on by default: a hit during a dash,
   or right after it, sends the ball 1.25 times as fast, the serve too). A dash hit also sends the
   ball halfway towards the dash direction.
-- Blob characters: for local matches on NEXT MATCH (the cog next to START); in the online lobby
-  and rooms (YOUR BLOB), each with a live demo. NORMAL: no power. SPRINGER: jumps 15 % higher
+- Blob characters: for local matches on NEXT MATCH, online on your own seat card in the room. NORMAL: no power. SPRINGER: jumps 15 % higher
   and once more in the air with the power key, runs 10 % slower. KOLOSS: a quarter bigger (blocks
   and reaches more), runs 10 % slower; its hits in the air are 10 % faster, and a real attack makes the
   ball heavy: a spike near the net that goes flat or down (at most about 30 degrees up), or from
@@ -51,7 +50,16 @@ This fork is not made by them and is not supported by them.
   sends the ball 1.35 times as fast; one try per ball, recharged at the serve. The speed and jump
   changes only apply during a rally. CPU players use the powers too. Each power has its own effects.
   Not in the classic 1 vs 1 lobby.
-- INPUT DELAY on a server's room list (0 to 3 frames, default 1): your own blob reacts that many
+- Online games: the room list shows each room's mode, rules and seats (players in their colours,
+  bots dim, free seats empty). NEW ROOM opens a room with your last rules at once; whoever opened it
+  is the host. The room is the one setup screen: the teams stand facing each other on a dark stage,
+  the first seat of each side in front near the middle, the second further back and further out,
+  each blob as it plays (colour, power and its effects), breathing while it waits, with its name and
+  power beside it. Free seats are faint blobs with JOIN and ADD BOT; you change your own power by your blob. The host
+  changes mode, court length, touches, points to win and dash right there (a new mode keeps the
+  players' seats where it can, bots go first) and starts once every seat is taken; FILL WITH BOTS
+  fills the rest. If the host leaves, the next player is the host.
+- INPUT DELAY in Options (0 to 3 frames, default 1, online team games): your own blob reacts that many
   frames (13 ms each) later, and the other players and the ball need that much less prediction,
   so they are drawn more accurately (80 ms ping, 2 vs 2: the ball 30 % closer to its true place
   with 1 frame, half as far off with 2).
