@@ -48,7 +48,7 @@ completely needs a server that queues inputs (a later step, which would mean shi
 
 ## Team modes: 1 vs 1, 2 vs 1 and 2 vs 2 with rollback (nightly, build 12)
 2D like beach volleyball: teammates stand on the same side, each team may touch the ball a limited number of
-times (3 by default), and in a team of two the same blob may not touch twice in a row (a lone blob keeps the
+times (3 by default), and in a team of two the same blob may not touch twice in a row (since protocol 15 a wall or net bounce in between clears `lastTouch`, so it may; a lone blob keeps the
 classic own touches). Ball on the ground = point for the other team, which serves; the serve rotates between
 the two blobs of a team. Teammates bump into each other; walking towards each other they swap places.
 - Nightly main menu: ONLINE GAME (one menu since build 21, before that a separate TEAM GAME), pick a server, then the room list. LAN GAME does the same (`TeamOnlineState(host, port, lan)`, back goes to the LAN list). 1 vs 1 is a room like the other modes, so the rules screen comes before every network game; CLASSIC 1 VS 1 in the room list opens the classic `LobbyState` (standard rules, shared with older versions, which do not see the rooms); a server that answers "no team games" opens it directly. The browser button "direct connect" is now "add server". NEW ROOM picks the mode, court length and

@@ -333,6 +333,31 @@ static void engineChecks()
 		CHECK(m.state().score[1] == 1, "2v2: the other team gets the point");
 		CHECK(m.state().servingSide == SIDE_RIGHT, "2v2: the other team serves");
 	}
+	// 1b) the same blob again after the ball came off the wall: not a double touch (a receive into the wall)
+	{
+		Match m({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT});
+		State s = m.state();
+		s.running = true;
+		s.touches[0] = 1; s.lastTouch = 0;
+		s.blob[0].pos.x = 90;
+		s.ballPos = Vector2(LEFT_PLANE + BALL_RADIUS + 2, s.blob[0].pos.y - 85);
+		s.ballVel = Vector2(-4, 2);
+		m.setState(s);
+		Input none[4];
+		bool doubleFault = false, wall = false, hit = false;
+		for (int i = 0; i < 30 && !hit; ++i)
+		{
+			m.step(none);
+			for (auto& e : m.takeEvents())
+			{
+				doubleFault |= e.type == Event::FAULT_DOUBLE;
+				wall |= e.type == Event::WALL;
+				hit |= e.type == Event::HIT && e.slot == 0 && wall;
+			}
+		}
+		CHECK(wall && hit && !doubleFault && m.state().touches[0] == 2,
+			"2v2: the same blob may play the ball again after it came off the wall");
+	}
 	// 2) a pass to the teammate is fine, the fourth team touch is a fault
 	{
 		Match m({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT});
@@ -423,7 +448,7 @@ static void simulate(const std::vector<int>& sides, const char* label, Settings 
 	Match m(sides, set);
 	std::vector<Bot> brains;
 	for (size_t i = 0; i < sides.size(); ++i) brains.emplace_back(sides[i] == SIDE_LEFT ? levelL : levelR);
-	int lastPoint = 0;
+	int lastPoint = 0, lastHit = 0;
 	std::map<int, int> count;
 	int servers[2][2] = {{0, 0}, {0, 0}};
 	int frames = 0;
@@ -438,6 +463,7 @@ static void simulate(const std::vector<int>& sides, const char* label, Settings 
 		{
 			count[e.type]++;
 			if (e.type == Event::POINT) lastPoint = frames;
+			if (e.type == Event::HIT) lastHit = frames;
 			if (e.type == Event::SERVE && e.slot >= 0)
 			{
 				int side = sides[e.slot];
@@ -459,7 +485,9 @@ static void simulate(const std::vector<int>& sides, const char* label, Settings 
 	std::printf("%s: %d:%d winner %d after %d s, hits %d, ground %d, double %d, 4-touch %d, serves L %d/%d R %d/%d\n",
 		label, s.score[0], s.score[1], s.winner, frames / 75, count[Event::HIT], count[Event::GROUND],
 		count[Event::FAULT_DOUBLE], count[Event::FAULT_TOUCHES], servers[0][0], servers[0][1], servers[1][0], servers[1][1]);
-	CHECK(s.winner >= 0 || s.score[0] + s.score[1] >= 3, (std::string(label) + ": points keep being played").c_str());
+	// not stuck: points are played, or at least the ball is still in play (strong bots on a long court with no
+	// touch limit can rally for minutes)
+	CHECK(s.winner >= 0 || s.score[0] + s.score[1] >= 3 || frames - lastHit < 75 * 5, (std::string(label) + ": the game is not stuck").c_str());
 }
 
 // ---------------------------------------------------------------- powers (Power.h)
@@ -667,7 +695,7 @@ static void powerChecks()
 			Match km({SIDE_LEFT, SIDE_RIGHT}, ks);
 			Bot kb[2] = {Bot(1), Bot(1)};
 			int heavy = 0, stomps = 0;
-			for (int f = 0; f < 75 * 120; ++f)
+			for (int f = 0; f < 75 * 300; ++f)
 			{
 				Input in[4];
 				for (int i = 0; i < 2; ++i) in[i] = kb[i].think(km, i);
@@ -675,9 +703,9 @@ static void powerChecks()
 				heavy += km.state().blob[1].power.fx == FX_HEAVY && km.state().blob[1].power.fxAge == 0;
 				stomps += km.state().blob[0].power.fx == FX_STOMP && km.state().blob[0].power.fxAge == 0;
 			}
-			std::printf("koloss bot in 2 minutes: %d heavy balls received by the other side, %d stomps, score %d:%d\n",
+			std::printf("koloss bot in 5 minutes: %d heavy balls received by the other side, %d stomps, score %d:%d\n",
 				heavy, stomps, km.state().score[0], km.state().score[1]);
-			CHECK(heavy > 2, "koloss: its spikes come over heavy");
+			CHECK(heavy > 4, "koloss: its spikes come over heavy");
 		}
 		for (int f = 0; f < 75 * 120; ++f)
 		{

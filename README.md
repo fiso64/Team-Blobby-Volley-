@@ -13,7 +13,7 @@ This fork is not made by them and is not supported by them.
 
 - Team games: 1 vs 1, 2 vs 1 and 2 vs 2 online on the team server (main menu, ONLINE GAME), with
   bots for any free seat. Teammates stand on the same side; each team has a limited number of touches
-  and in a team of two the same blob may not touch twice in a row. The serve rotates between
+  and in a team of two the same blob may not touch twice in a row, unless the ball came off a wall or the net in between. The serve rotates between
   the blobs of a team. A player who leaves a running game is replaced by a bot.
 - Rollback netcode for team games: the client runs a few frames ahead of the server and
   simulates again from every server state, so the own blob reacts at once. Classic 1 vs 1
