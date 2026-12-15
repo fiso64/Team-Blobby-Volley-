@@ -110,6 +110,7 @@ class RenderManagerSDL : public RenderManager
 	public:
 		void drawCourt(const CourtView& view, const SDL_Rect* dest = nullptr) override;
 		void blobIntro(int channel) override { mFx[channel].introAll = true; }
+	void whiteIn(float hold, float fade) override { mWhiteStart = SDL_GetTicks(); mWhiteHold = hold; mWhiteFade = fade; }
 		void drawBigText(const std::string& text, Vector2 center, float height, Color col, float alpha, Color glowCol, float glow) override;
 	private:
 		SDL_Texture* blobTexture(int set, int frame, const Color& color, bool shadow);
@@ -201,5 +202,7 @@ class RenderManagerSDL : public RenderManager
 #if !BLOBBY_FEATURE_HAS_BACKBUTTON
 		SDL_Texture* mBackFlag;
 #endif
+	Uint32 mWhiteStart = 0;
+	float mWhiteHold = 0, mWhiteFade = 0;
 };
 

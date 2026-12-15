@@ -208,6 +208,9 @@ class RenderManager : public ObjectCounter<RenderManager>
 		virtual void drawCourt(const CourtView& view, const SDL_Rect* dest = nullptr) {};
 		/// every blob of this effect channel makes its character's entrance (a match starts): see blobIntro below
 		virtual void blobIntro(int channel) {}
+		/// the screen white, over everything, for hold seconds, then fading to the picture in fade seconds
+		/// (the room's countdown burning out into the match)
+		virtual void whiteIn(float hold, float fade) {}
 
 		// Enables particle drawing
 		virtual void startDrawParticles() {};

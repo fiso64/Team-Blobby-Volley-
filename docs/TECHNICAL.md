@@ -273,11 +273,18 @@ that answers is stored in config.xml `saved_servers` (newest first, max 8) and q
   - Linux / macOS / Windows: download with the system curl (wget on Linux as fallback), unpack with tar / ditto / tar.exe, write a small script that waits for the game to quit, copies the new files over the install folder (macOS: replaces the .app) and starts the game again. Needs write access to the game folder.
   - Android: DownloadManager fetches the APK, then the system installer opens (permission REQUEST_INSTALL_PACKAGES). Updates must be signed with the same key as the installed app.
   - Testing: `BLOBBY_UPDATE_URL` points to another update file (its host is then allowed), `BLOBBY_UPDATE_AUTO=1` installs an offered update without a click, `BLOBBY_NO_UPDATE=1` skips the check. CI runs a full self-update on macOS and Windows.
-NEXT MATCH (`MatchSetupState`, the cog next to START or PLAY AGAIN) is the only screen before a local match. On top a
-live preview of the match as set up: two bots play it with the chosen blobs, court length, touches and dash (rebuilt
-when one changes). Under it the two players' cards, under their halves of the court: PLAYER 1, and the opponent as
-one list (PLAYER 2, CPU BEGINNER .. EXPERT); each with < BLOB >, what it does, its price and the power key. Under them
-four cells: court length (steps of 100), touches per side (1-10, no limit), rule set, dash (OFF/BOTH/LEFT/RIGHT, the
-cog: the DASH view). START and CANCEL both keep the choice; START in the main menu plays with it directly. Options,
-GAME RULES (`RulesState`) keeps the sliders for the exact length. The separate `BlobSelectState` is gone; `BlobPicker`
-with its live demo stays for the online lobby and rooms.
+NEXT MATCH (`MatchSetupState`, the cog next to START or PLAY AGAIN) is the only screen before a local match. It is
+the online room's stage (`MatchStage`, also behind `TeamOnlineState::room`): the screen says what is on it (`Setup`:
+seats, rules, buttons, the countdown) and acts on what `draw` returns (`Result`). PLAYER 1 against the opponent, one
+list on its tag (PLAYER 2, CPU - BEGINNER .. EXPERT), each with its character (a click on its name: the next one); in the sky court length (steps of 100),
+touches per side (1-10, no limit), rule set, dash (OFF/BOTH/LEFT/RIGHT, the cog: the DASH view). START counts 3, 2, 1,
+BLOB like a room (START again: at once); counting down, the lineup is filmed (`cam` in `MatchStage::draw`:
+zoom of the stage's rectangle, the labels, VS and numbers moved with it, the controls sliding away); zoom and the
+front pair's approach follow one ease-out over the three seconds (`slow`), the contact at BLOB; the back row steps up behind
+(forward, bigger, its label with it) and leaps on 1 (the same ease-out: hanging in the air at BLOB, its label hidden). After the contact
+`rush`: the camera into the clash, white over all; `Result::whiteOut` makes the state call
+`RenderManager::whiteIn`, which keeps the screen white over whatever comes next (the match) and fades it out. PREVIEW swaps the lineup for the match as set up, full screen: two bots
+play it with the chosen blobs, court length, touches and dash (rebuilt when one changes), the controls over it
+(`Setup::preview`); LINEUP goes back. A room has PREVIEW too: its match with a bot on every seat, on this client
+only (`DemoMatch`, shared by both). START and CANCEL both keep the choice; START in the main menu plays with it
+directly. Options, GAME RULES (`RulesState`) keeps the sliders for the exact length.

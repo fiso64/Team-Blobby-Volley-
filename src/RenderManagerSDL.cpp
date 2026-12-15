@@ -703,6 +703,16 @@ void RenderManagerSDL::drawParticle(const Vector2& pos, int player)
 
 void RenderManagerSDL::refresh()
 {
+	if (mWhiteFade > 0)
+	{
+		// whiteIn: over everything drawn this frame
+		const float u = (SDL_GetTicks() - mWhiteStart) / 1000.f - mWhiteHold;
+		const float a = u < 0 ? 1.f : 1 - u / mWhiteFade;
+		if (a > 0)
+			drawOverlay(a * a, Vector2(0, 0), Vector2(800, 600), Color(255, 255, 255));
+		else
+			mWhiteFade = 0;
+	}
 	SDL_SetRenderTarget(mRenderer, nullptr);
 
 	// We have a resizeable window

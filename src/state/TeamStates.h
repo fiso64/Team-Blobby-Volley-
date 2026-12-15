@@ -5,6 +5,7 @@ online (rooms, seats, bots, the game itself).
 #pragma once
 
 #include "Global.h"
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -69,6 +70,92 @@ private:
 /// nightly, before a local match (the cog next to START or PLAY AGAIN): the one screen for it. A live
 /// preview of the match as set up (two CPUs play it), the two players with their blobs under their halves
 /// of the court, the match rules under them
+/// The stage before a match, the same for the online room and NEXT MATCH: the teams facing each other (per side the
+/// first seat in front, the second further back), their entrances, idles and characters, the VS, the rules in the sky,
+/// the countdown. Whoever uses it says what is on it and acts on what it returns
+/// PREVIEW: a match as set up, played by bots (one per seat), started again when the setup changes or it ends
+class DemoMatch
+{
+public:
+	/// one step; the view of the match
+	CourtView step(const std::vector<int>& sides, team::Settings s, const std::vector<Color>& colors);
+	void reset() { mMatch.reset(); }
+private:
+	std::unique_ptr<team::Match> mMatch;
+	std::vector<team::Bot> mBots;
+	std::string mKey;
+	int mFrames = 0;
+};
+
+class MatchStage
+{
+public:
+	struct Seat
+	{
+		int side = 0;                 // team::SIDE_*
+		int kind = 0;                 // team::SEAT_FREE / SEAT_PLAYER / SEAT_BOT
+		std::string name, tag;        // the tag under the name: YOU, BOT, PLAYER 1...
+		bool tagStepper = false;      // the tag has arrows (NEXT MATCH: who the opponent is)
+		Color color;
+		bool teamColor = false;       // plays in its team's colour (a bot online): color is ignored
+		int power = 0;
+		bool powerStepper = false;    // its character can be changed here
+		bool mine = false;
+		bool canJoin = false, canAddBot = false;   // a free seat
+	};
+	struct Rule
+	{
+		std::string title, value;
+		bool editable = false;
+		bool cog = false;             // details behind a cog next to the title
+	};
+	struct Setup
+	{
+		std::string title, note;      // top left; small, top right
+		std::vector<Seat> seats;
+		std::vector<Rule> rules;
+		int session = 0;              // another one (another room): everyone makes an entrance again
+		int countdown = -1;           // 3, 2, 1, 0 (FIGHT); -1: none
+		bool startButton = false;     // START (during the countdown too: it skips it)
+		bool fillButton = false;      // FILL WITH BOTS
+		std::string waiting;          // where START would be, for those who cannot start
+		std::string leave = "LEAVE";
+		bool previewButton = false;   // PREVIEW / LINEUP: the match itself instead of the lineup
+		const CourtView* preview = nullptr;   // shown full screen instead of the lineup, the controls on top
+	};
+	struct Result
+	{
+		int powerSeat = -1, powerStep = 0;
+		int tagSeat = -1, tagStep = 0;
+		int joinSeat = -1, botSeat = -1;
+		int rule = -1, ruleStep = 0;
+		bool cog = false, start = false, fill = false, leave = false, togglePreview = false;
+		bool whiteOut = false;   // the countdown has burnt out to white: the match should come out of it (whiteIn)
+	};
+	Result draw(IMGUI& imgui, const Setup& s, const std::function<void(const std::string&, float)>& sound);
+
+private:
+	void label(IMGUI& imgui, const Setup& s, int seat, float cx, float y, float w, int infoLines, Result& out);
+	struct SeatShow
+	{
+		std::string who;          // kind and name: someone else here starts an entrance
+		bool bot = false;
+		float enter = -100;       // when its entrance starts (seconds, SDL ticks)
+		bool started = false, landed = false;
+		int power = -1;
+		float burst = -100;       // when it changed its character
+	};
+	SeatShow mShow[4];
+	int mSession = -1;
+	bool mShowFull = false;
+	float mSlamTime = -100;
+	int mShowCount = -1;
+	float mCountTime = -100;
+	float mCountStart = -100;   // when this countdown began
+	bool mWhiteSent = false;
+	std::vector<std::pair<float, CourtView::StageEvent>> mRecent;   // the last second's events, with their time
+};
+
 class MatchSetupState : public State
 {
 public:
@@ -76,10 +163,9 @@ public:
 	void step_impl() override;
 	const char* getStateName() const override { return "MatchSetupState"; }
 private:
-	/// < TEXT > in a box of width w: -1 / +1 for the arrows, +1 for a click on the text, else 0
-	int stepper(float x, float y, float w, const std::string& text);
-	void blobCard(float x, float y, float w, int side);
-	void panel(float x, float y, float w, float h, const Color& stripe);
+	void save();
+	void launch();
+	MatchStage mStage;
 	RulesEditor mEditor;
 	std::vector<std::string> mRuleSets;
 	int mRuleSet = 0;
@@ -88,10 +174,11 @@ private:
 	int mCpuLevel = 2;
 	uint8_t mPower[2] = {0, 0};
 	Color mColor[2];
-	std::unique_ptr<team::Match> mDemo;
-	team::Bot mBots[2] = {team::Bot(1), team::Bot(1)};
-	int mDemoKey = -1;
-	int mDemoFrames = 0;
+	std::string mName[2];
+	float mStartAt = -1;      // START: when the countdown began (seconds)
+	// PREVIEW: the match as set up, played by two CPUs
+	bool mPreview = false;
+	DemoMatch mDemo;
 };
 
 class TeamOnlineState : public State
@@ -108,25 +195,10 @@ public:
 private:
 	void lobby();
 	void room(const team::RoomInfo& r);
-	void seatLabel(const team::RoomInfo& r, int seat, float cx, float y, float w, int infoLines, bool locked);
-	// the room's show: who sits where since when, the room filling, the countdown
-	struct SeatShow
-	{
-		std::string who;          // kind and name: someone else here starts an entrance
-		bool bot = false;
-		float enter = -100;       // when its entrance starts (seconds, SDL ticks)
-		bool started = false, landed = false;
-		int power = -1;
-		float burst = -100;       // when it changed its power
-	};
-	SeatShow mShow[4];
-	unsigned short mShowRoom = 0;
+	MatchStage mStage;
+	bool mPreview = false;       // PREVIEW: the room's match, played by bots, instead of the lineup
+	DemoMatch mDemo;
 	bool mIntroPlayed = false;   // this match's entrances
-	std::vector<std::pair<float, CourtView::StageEvent>> mRecent;   // the last second's, with their time
-	bool mShowFull = false;
-	float mSlamTime = -100;
-	int mShowCount = -1;
-	float mCountTime = -100;
 	void openRoom(team::Mode mode, const team::Settings& set);
 	void game();
 	void playSounds();

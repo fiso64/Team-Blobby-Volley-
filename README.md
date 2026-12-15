@@ -39,7 +39,11 @@ This fork is not made by them and is not supported by them.
   has been over the net; none while it is on the other side), and FAST DASH HITS (on by default: a hit during a dash,
   or right after it, sends the ball 1.25 times as fast, the serve too). A dash hit also sends the
   ball halfway towards the dash direction.
-- Blob characters: for local matches on NEXT MATCH, online on your own seat card in the room. NORMAL: no power. SPRINGER: jumps 15 % higher
+- NEXT MATCH (the cog next to START) is the same stage as an online room: you against the opponent
+  (PLAYER 2 or a CPU of a strength, on its tag), the characters, the rules in the sky, the countdown.
+  PREVIEW shows the match as set up instead, played by two CPUs, with all the controls over it
+  (in an online room too: every seat played by a bot, only on your screen).
+- Blob characters: for local matches on NEXT MATCH, online on your own seat card in the room (the host: the bots' too); a click on its name picks the next one. NORMAL: no power. SPRINGER: jumps 15 % higher
   and once more in the air with the power key, runs 10 % slower. KOLOSS: a quarter bigger (blocks
   and reaches more), runs 10 % slower; its hits in the air are 10 % faster, and a real attack makes the
   ball heavy: a spike near the net that goes flat or down (at most about 30 degrees up), or from
@@ -60,12 +64,17 @@ This fork is not made by them and is not supported by them.
   match starts (local matches too), and its own sound: NORMAL pops in with a starburst, SPRINGER
   crouches and shoots up on a jet of air, KOLOSS rises and slams down (shockwave, rubble, the floor
   cracks), BLITZ is struck by lightning; the power's name stamps in. Under a Koloss the floor cracks
-  further with every heavy breath, Blitz crackles, Springer hops, and the two in front stare each
+  further with every heavy breath, Blitz crackles, Springer bounces on its toes like a boxer, and the two in front stare each
   other down. Each half of the stage
   glows in its team's colour; once the room is full the VS slams in and burns, lightning between the
   front blobs. The host changes mode, court length, touches, points to win and dash right there (a
   new mode keeps the players' seats where it can, bots go first) and starts once every seat is
-  taken: 3, 2, 1, FIGHT for everyone in the room, the blobs charging up (START again skips it). The
+  taken: 3, 2, 1, BLOB for everyone in the room, the blobs charging up (START again skips it). The lineup turns into a
+  scene: black bars slide in, the controls slide out, the camera moves in and the two in front close in
+  on each other like a fist, fast at first, then slower and slower until they all but touch, the back
+  ones stepping up right behind them; on 1 the back ones leap, slower and slower,
+  hanging in the air when BLOB hits: the contact. Then the camera rushes into the clash, the screen
+  burns out to white and the match comes out of it. The
   host also picks the bots' characters. FILL WITH BOTS fills the
   rest. If the host leaves, the next player is the host.
 - INPUT DELAY in Options (0 to 3 frames, default 1, online team games): your own blob reacts that many
