@@ -22,7 +22,10 @@ client -> server
   TM_JOIN    u16 room
   TM_SEAT    u8 seat                   move to a free seat of the own room
   TM_ADDBOT  u8 seat (255 = first free)
-  TM_BEGIN   -                         start the own room (its host, every seat taken; a room never starts by itself)
+  TM_BEGIN   -                         start the own room (its host, every seat taken; a room never starts by itself):
+                                        a countdown of 4 seconds (3, 2, 1, FIGHT) in the room list, then the match;
+                                        again during the countdown: the match at once
+  TM_BOTPOWER u8 seat, u8 power       a bot's blob in the own room (its host, before the start)
   TM_SETTINGS u8 mode, u16 width, u8 maxTouches, u8 scoreToWin, u8 flags   the own room's rules (its host, before
                                         the start; a new mode keeps the players' seats where it can, bots go first)
   TM_LEAVE   -
@@ -30,7 +33,7 @@ client -> server
 
 server -> client
   TM_ROOMS   u8 count, count x room                                     reliable
-             room = u16 id, u8 mode, u16 width, u8 maxTouches, u8 scoreToWin, u8 flags, u8 running, u8 hostSeat (255: none),
+             room = u16 id, u8 mode, u16 width, u8 maxTouches, u8 scoreToWin, u8 flags, u8 running, u8 hostSeat (255: none), u8 countdown (3 2 1 0, 255: none),
                     u8 seats, seats x (u8 kind 0 free 1 player 2 bot, str name, u8 power, u32 color (0: a bot))
   TM_INROOM  u16 room (0 = none), u8 own seat (255 = none)              reliable
   TM_START   u16 room, u8 mode, u16 width, u8 maxTouches, u8 scoreToWin, u8 flags,
@@ -74,6 +77,7 @@ enum SubType : unsigned char
 	TM_TAKE,        // take a bot's seat in a running room (room, seat): join a game, or come back to it
 	TM_BEGIN,       // start the own room's match (its host, once every seat is taken)
 	TM_SETTINGS,    // change the own room's mode and rules (its host, before the start)
+	TM_BOTPOWER,    // a bot's blob character in the own room (its host, before the start)
 	TM_ROOMS = 32,
 	TM_INROOM,
 	TM_START,
@@ -206,6 +210,7 @@ struct RoomInfo
 	std::vector<unsigned char> power;   // team::Power of each seat
 	std::vector<uint32_t> color;        // each seat's blob colour (0: a bot, which plays in its team's colour)
 	int hostSeat = -1;                  // the seat of the player who decides the rules and starts (-1: none)
+	int countdown = -1;                 // starting: 3, 2, 1, then 0 (FIGHT) for a second each; -1: not starting
 	int freeSeats() const { return (int)std::count(kind.begin(), kind.end(), (unsigned char)SEAT_FREE); }
 };
 
@@ -219,6 +224,7 @@ inline void writeRoom(RakNet::BitStream& s, const RoomInfo& r)
 	s.Write(r.settings.flags());
 	s.Write((unsigned char)r.running);
 	s.Write((unsigned char)(r.hostSeat < 0 ? 255 : r.hostSeat));
+	s.Write((unsigned char)(r.countdown < 0 ? 255 : r.countdown));
 	s.Write((unsigned char)r.kind.size());
 	for (size_t i = 0; i < r.kind.size(); ++i)
 	{
@@ -231,12 +237,13 @@ inline void writeRoom(RakNet::BitStream& s, const RoomInfo& r)
 
 inline bool readRoom(RakNet::BitStream& s, RoomInfo& r)
 {
-	unsigned char mode, touches, stw, flags, running, host, n;
+	unsigned char mode, touches, stw, flags, running, host, count, n;
 	unsigned short width;
 	if (!s.Read(r.id) || !s.Read(mode) || !s.Read(width) || !s.Read(touches) || !s.Read(stw) || !s.Read(flags) || !s.Read(running)
-		|| !s.Read(host) || !s.Read(n) || n > MAX_SLOTS)
+		|| !s.Read(host) || !s.Read(count) || !s.Read(n) || n > MAX_SLOTS)
 		return false;
 	r.hostSeat = host < n ? host : -1;
+	r.countdown = count == 255 ? -1 : count;
 	r.settings.setFlags(flags);
 	r.mode = (Mode)mode;
 	r.settings.width = width;

@@ -62,6 +62,24 @@ struct CourtView
 	// a stage (the room): no beach, no net, no court shadows; the menu's picture under its dark veil of this
 	// strength (0.65: as an IMGUI overlay), and a soft shadow under each blob's feet. 0 = the court
 	float stage = 0;
+	// the stage's show (only with stage > 0)
+	float blobTilt[4] = {0, 0, 0, 0};     // degrees clockwise, leaning around the feet
+	float blobReveal[4] = {1, 1, 1, 1};   // a bot booting up: 0 its outline flickers, then filled from the top, 1 there
+	float blobCharge[4] = {0, 0, 0, 0};   // charging up before the start: its aura, 0..1
+	float blobGround[4] = {0, 0, 0, 0};   // the floor under the blob (its position's y when it stands): its shadow stays there
+	// koloss: where it is in its heavy breath (0: it starts to sink, the floor gives; -1: not breathing yet)
+	float blobCrack[4] = {-1, -1, -1, -1};
+	Color stageLeft, stageRight;          // the light on each half
+	float seam = 0;                       // the clash of the two lights in the middle, 0..1
+	float bolts = 0;                      // lightning between the two front blobs (blobs boltFrom, boltTo), 0..1
+	int boltFrom = -1, boltTo = -1;
+	struct Plate { Vector2 center; float w, h; Color col; float alpha; };
+	std::vector<Plate> plates;            // slanted banners (behind names, behind START)
+	enum StageEventKind { SE_LAND, SE_BOOT, SE_BURST, SE_SLAM, SE_COUNT, SE_FIGHT };
+	struct StageEvent { StageEventKind kind; int blob; Vector2 pos; Color col; unsigned id; };   // id: 0 if left out
+	// what happened lately: dust, bursts, shakes, flashes. Each has its own id (rising) and is handled once: they
+	// are given again for a while, so that none is lost when a frame is not drawn
+	std::vector<StageEvent> events;
 	// effects that last some frames (particles, the smash trail, shaking) are kept per channel:
 	// 0 = the match on screen, others = previews
 	int fxChannel = 0;
@@ -168,6 +186,9 @@ class RenderManager : public ObjectCounter<RenderManager>
 		// This simply draws the given text with its top left corner at the
 		// given position and doesn't care about line feeds.
 		virtual void drawText(const std::string& text, Vector2 position, unsigned int flags = TF_NORMAL) {};
+		/// the font's letters, scaled to height, in one colour, centred on center, a glow of glowCol behind (glow 0..1)
+		virtual void drawBigText(const std::string& text, Vector2 center, float height, Color col, float alpha,
+			Color glowCol, float glow) {};
 
 		// This loads and draws an image by name
 		// The according Surface is automatically colorkeyed
@@ -185,6 +206,8 @@ class RenderManager : public ObjectCounter<RenderManager>
 
 		// Draws a court of any length; dest = where on the 800x600 screen (null = whole screen)
 		virtual void drawCourt(const CourtView& view, const SDL_Rect* dest = nullptr) {};
+		/// every blob of this effect channel makes its character's entrance (a match starts): see blobIntro below
+		virtual void blobIntro(int channel) {}
 
 		// Enables particle drawing
 		virtual void startDrawParticles() {};

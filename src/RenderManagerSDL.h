@@ -84,6 +84,7 @@ class RenderManagerSDL : public RenderManager
 
 		std::vector<SDL_Texture*> mFont;
 		std::vector<SDL_Texture*> mHighlightFont;
+		std::vector<SDL_Texture*> mWhiteFont;   // the letters in white with their shading: tinted for big text
 
 		SDL_Texture* mOverlayTexture = nullptr;
 
@@ -108,6 +109,8 @@ class RenderManagerSDL : public RenderManager
 		// court drawing for any length / more blobs
 	public:
 		void drawCourt(const CourtView& view, const SDL_Rect* dest = nullptr) override;
+		void blobIntro(int channel) override { mFx[channel].introAll = true; }
+		void drawBigText(const std::string& text, Vector2 center, float height, Color col, float alpha, Color glowCol, float glow) override;
 	private:
 		SDL_Texture* blobTexture(int set, int frame, const Color& color, bool shadow);
 		struct ColoredSet { SDL_Texture* tex[5] = {}; SDL_Texture* shadow[5] = {}; Color col[5]; Color shadowCol[5]; };
@@ -154,6 +157,25 @@ class RenderManagerSDL : public RenderManager
 			int impact = 0;          // frames of the impact frame (dark court, glowing silhouettes)
 			int impactBlob = -1;
 			int armFlash[4] = {0, 0, 0, 0};
+			float stageFlash[4] = {0, 0, 0, 0};
+			float lastCrack[4] = {2, 2, 2, 2};   // the stage: a koloss's last breath phase (a new breath: the floor gives)
+			// the stage: the cracks a koloss has made in the floor, growing with every heavy breath, staying
+			struct CrackSeg { Vector2 a, b; int gen; float width; };
+			struct CrackNet
+			{
+				std::vector<CrackSeg> segs;
+				Vector2 anchor;
+				float growth = 0, target = 0, alpha = 0;
+				bool live = false;
+			};
+			CrackNet net[4];
+			// each character's entrance (a match starts, a power is picked): its frame, -1: none
+			int introAge[4] = {-1, -1, -1, -1};
+			int introPower[4] = {0, 0, 0, 0};
+			bool introPending[4] = {false, false, false, false};
+			bool introAll = false;
+			unsigned lastEvent = 0;   // the stage: the last event handled   // the stage: a blob lit up by a burst, in stageFlashCol
+			Color stageFlashCol[4];
 			uint8_t lastFx[4] = {0, 0, 0, 0};
 			uint8_t lastAge[4] = {255, 255, 255, 255};
 			unsigned tick = 0;
@@ -162,6 +184,11 @@ class RenderManagerSDL : public RenderManager
 		SDL_Texture* mGlow = nullptr;   // soft white dot, drawn tinted (added or blended)
 		SDL_Texture* glow();
 		void spawnPowerFx(FxChannel& fx, const CourtView& v);
+		void spawnStageFx(FxChannel& fx, const CourtView& v);
+		void introStep(FxChannel& fx, const CourtView& v);
+		void drawStageBack(FxChannel& fx, const CourtView& v, int W, int H, int oy);
+		void drawStageFront(FxChannel& fx, const CourtView& v, int W, int H, int oy);
+		void drawPlate(const CourtView::Plate& p);
 		void drawGlow(const Vector2& at, float size, const Color& col, float alpha, bool additive);
 		void drawShock(const Vector2& at, float r, float w, bool flat, const Color& col, float alpha, bool additive);
 		void drawStreak(const Vector2& head, const Vector2& dir, float len, float w, const Color& col, float alpha, bool additive);

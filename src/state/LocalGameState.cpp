@@ -20,6 +20,8 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 
 /* header include */
 #include "Updater.h"
+#include "BlobbyApp.h"
+#include "RenderManager.h"
 #include "MatchSettings.h"
 #include "LocalGameState.h"
 #include "GameLogic.h"
@@ -84,6 +86,15 @@ void LocalGameState::init()
 	SpeedController::getMainInstance()->setGameSpeed( (float)config->getInteger("gamefps") );
 
 	playSound(SoundManager::WHISTLE, ROUND_START_SOUND_VOLUME);
+	if (Updater::nightly())
+	{
+		// both blobs make their character's entrance
+		getApp().getRenderManager().blobIntro(0);
+		const int p0 = MatchSettings::power(0), p1 = MatchSettings::power(1);
+		playSound("sounds/stage_power_" + std::to_string(std::max(0, std::min(3, p0))) + ".wav", 0.55f);
+		if (p1 != p0)
+			playSound("sounds/stage_power_" + std::to_string(std::max(0, std::min(3, p1))) + ".wav", 0.55f);
+	}
 
 	MatchSettings::loadForLocalGame(Updater::nightly());
 	mMatch.reset(new DuelMatch( false, config->getString("rules")));

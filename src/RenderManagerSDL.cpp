@@ -288,6 +288,36 @@ void RenderManagerSDL::init(int xResolution, int yResolution, bool fullscreen)
 		mFont.push_back(SDL_CreateTextureFromSurface(mRenderer, tempFont));
 		SDL_Surface* tempFont2 = highlightSurface(tempFont, 60);
 		mHighlightFont.push_back(SDL_CreateTextureFromSurface(mRenderer, tempFont2));
+		{
+			// white with the letter's own shading (its brightest channel), transparent around it: a colour mod
+			// tints it cleanly
+			SDL_Surface* w = SDL_ConvertSurfaceFormat(tempFont, SDL_PIXELFORMAT_ARGB8888, 0);
+			SDL_SetColorKey(w, SDL_FALSE, 0);
+			SDL_LockSurface(w);
+			for (int y = 0; y < w->h; ++y)
+			{
+				Uint32* row = (Uint32*)((Uint8*)w->pixels + y * w->pitch);
+				for (int x = 0; x < w->w; ++x)
+				{
+					Uint8 r, g, b, a;
+					SDL_GetRGBA(row[x], w->format, &r, &g, &b, &a);
+					const int m = std::max(r, std::max(g, b));
+					if (a == 0 || m < 12)
+						row[x] = SDL_MapRGBA(w->format, 0, 0, 0, 0);
+					else
+					{
+						const Uint8 l = (Uint8)(110 + m * 145 / 255);
+						row[x] = SDL_MapRGBA(w->format, l, l, l, 255);
+					}
+				}
+			}
+			SDL_UnlockSurface(w);
+			SDL_Texture* t = SDL_CreateTextureFromSurface(mRenderer, w);
+			SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+			SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
+			mWhiteFont.push_back(t);
+			SDL_FreeSurface(w);
+		}
 		SDL_FreeSurface(tempFont);
 		SDL_FreeSurface(tempFont2);
 	}
@@ -368,6 +398,9 @@ RenderManagerSDL::~RenderManagerSDL()
 		SDL_DestroyTexture(mFont[i]);
 		SDL_DestroyTexture(mHighlightFont[i]);
 	}
+	for (auto* t : mWhiteFont)
+		SDL_DestroyTexture(t);
+	mWhiteFont.clear();
 
 	for(const auto& image : mImageMap) {
 		SDL_DestroyTexture(image.second->sdlImage);
@@ -476,6 +509,49 @@ void RenderManagerSDL::showShadow(bool shadow)
 void RenderManagerSDL::drawText(const std::string& text, Vector2 position, unsigned int flags)
 {
 	drawTextImpl(text, position, flags);
+}
+
+void RenderManagerSDL::drawBigText(const std::string& text, Vector2 center, float height, Color col, float alpha,
+	Color glowCol, float glow)
+{
+	if (alpha <= 0.01f || mWhiteFont.empty())
+		return;
+	std::vector<int> idx;
+	for (auto it = text.cbegin(); it != text.cend();)
+		idx.push_back(getNextFontIndex(it));
+	const float cw = height * 0.95f;                  // the letters are square, set a little tighter
+	const float x0 = center.x - cw * idx.size() / 2.f, y0 = center.y - height / 2;
+	// the glow behind, one soft light per letter
+	if (glow > 0)
+		for (size_t k = 0; k < idx.size(); ++k)
+			drawGlow(Vector2(x0 + cw * (k + 0.5f), center.y), height * 2.6f, glowCol, std::min(1.f, glow * alpha), true);
+	auto pass = [&](float dx, float dy, Color c, float a, bool add) {
+		for (size_t k = 0; k < idx.size(); ++k)
+		{
+			if (idx[k] < 0 || idx[k] >= (int)mWhiteFont.size()) continue;
+			SDL_Texture* t = mWhiteFont[idx[k]];
+			SDL_SetTextureBlendMode(t, add ? SDL_BLENDMODE_ADD : SDL_BLENDMODE_BLEND);
+			SDL_SetTextureColorMod(t, c.r, c.g, c.b);
+			SDL_SetTextureAlphaMod(t, (Uint8)(std::max(0.f, std::min(1.f, a)) * 255));
+			SDL_FRect r = {x0 + cw * k + dx, y0 + dy, height, height};
+			SDL_RenderCopyF(mRenderer, t, nullptr, &r);
+		}
+	};
+	// a dark edge, then the letters, then a light top
+	const float e = std::max(1.5f, height / 22);
+	for (int k = 0; k < 8; ++k)
+	{
+		const float a = k * 0.785f;
+		pass(std::cos(a) * e, std::sin(a) * e, Color(10, 4, 0), alpha * 0.8f, false);
+	}
+	pass(0, 0, col, alpha, false);
+	pass(0, -height * 0.04f, Color(255, 255, 255), alpha * 0.35f, true);
+	for (auto* t : mWhiteFont)
+	{
+		SDL_SetTextureColorMod(t, 255, 255, 255);
+		SDL_SetTextureAlphaMod(t, 255);
+		SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+	}
 }
 
 void RenderManagerSDL::drawTextImpl(const std::string& text, Vector2 position, unsigned int flags)
@@ -844,46 +920,7 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 	// the standard court shows the original picture itself, exactly as the classic game does
 	SDL_Texture* wide = W > 800 && v.stage <= 0 ? wideBackground() : nullptr;
 	if (v.stage > 0)
-	{
-		// a stage: the menu's look exactly (the picture, the dark veil), the blobs standing on nothing but
-		// their own soft shadows
-		SDL_Rect all = {0, 0, W, H};
-		SDL_RenderCopy(mRenderer, mBackground, nullptr, &all);
-		SDL_SetRenderDrawBlendMode(mRenderer, SDL_BLENDMODE_BLEND);
-		SDL_SetRenderDrawColor(mRenderer, 0, 0, 0, (Uint8)(std::min(1.f, v.stage) * 255));
-		SDL_RenderFillRect(mRenderer, &all);
-		SDL_SetRenderDrawBlendMode(mRenderer, SDL_BLENDMODE_NONE);
-		if (SDL_Texture* g = glow())
-		{
-			// a soft stage light: a wide glow from above onto the middle, where the blobs stand
-			SDL_SetTextureBlendMode(g, SDL_BLENDMODE_ADD);
-			SDL_SetTextureColorMod(g, 70, 80, 110);
-			SDL_SetTextureAlphaMod(g, 255);
-			SDL_FRect beam = {W / 2.f - 520, 40, 1040, 640};
-			SDL_RenderCopyF(mRenderer, g, nullptr, &beam);
-			SDL_SetTextureColorMod(g, 90, 90, 100);
-			SDL_FRect floorLight = {W / 2.f - 420, 300, 840, 220};
-			SDL_RenderCopyF(mRenderer, g, nullptr, &floorLight);
-			SDL_SetTextureBlendMode(g, SDL_BLENDMODE_BLEND);
-			for (int i = 0; i < v.blobs; ++i)
-			{
-				const float k = v.blobScale[i] * team::powerSize(v.blobPower[i]);
-				const float fx = v.blobPos[i].x, fy = v.blobPos[i].y + oy + 45;
-				// a light pool in the blob's colour, then the dark contact shadow
-				SDL_SetTextureColorMod(g, v.blobColor[i].r, v.blobColor[i].g, v.blobColor[i].b);
-				SDL_SetTextureAlphaMod(g, 110);
-				SDL_FRect pool = {fx - 120 * k, fy - 30 * k, 240 * k, 60 * k};
-				SDL_RenderCopyF(mRenderer, g, nullptr, &pool);
-				SDL_SetTextureColorMod(g, 0, 0, 0);
-				SDL_SetTextureAlphaMod(g, 255);
-				SDL_FRect shade = {fx - 58 * k, fy - 12 * k, 116 * k, 24 * k};
-				SDL_RenderCopyF(mRenderer, g, nullptr, &shade);
-				SDL_RenderCopyF(mRenderer, g, nullptr, &shade);
-			}
-			SDL_SetTextureColorMod(g, 255, 255, 255);
-			SDL_SetTextureAlphaMod(g, 255);
-		}
-	}
+		drawStageBack(mFx[v.fxChannel], v, W, H, oy);
 	else if (wide)
 	{
 		// the wide picture has the original at its bottom middle: cut out the part for this court
@@ -964,6 +1001,9 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 		fx.prevBall = v.ball;
 	}
 	spawnPowerFx(fx, v);
+	if (v.stage > 0)
+		spawnStageFx(fx, v);
+	introStep(fx, v);
 	auto rnd = [](float lo, float hi) { return lo + (hi - lo) * (std::rand() % 1000) / 1000.f; };
 	auto lerpCol = [](const Color& a, const Color& b, float t) {
 		return Color(Uint8(a.r + (b.r - a.r) * t), Uint8(a.g + (b.g - a.g) * t), Uint8(a.b + (b.b - a.b) * t));
@@ -1063,7 +1103,7 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 	{
 		const int p = v.blobPower[i];
 		const team::PowerState& ps = v.blobPowerState[i];
-		const Vector2 pos = at(v.blobPos[i]);
+		Vector2 pos = at(v.blobPos[i]);
 		const float k = team::powerSize(p) * v.blobScale[i];
 		const Vector2 mid(pos.x, pos.y + 45 - 44.5f * k);   // middle of the drawn blob
 		const bool inAir = v.blobPos[i].y < GROUND_PLANE_HEIGHT - 4;
@@ -1094,6 +1134,59 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 			}
 			drawGlow(Vector2(pos.x, pos.y - 10), 150 * k, Color(255, 200, 140), 0.35f, true);
 			drawGlow(Vector2(pos.x, pos.y + 40), 140, Color(60, 30, 10), 0.35f, false);
+		}
+		// its character's entrance: each power moves in its own way
+		const int ia = i < 4 ? fx.introAge[i] : -1;
+		const int ip = i < 4 ? fx.introPower[i] : 0;
+		if (ia >= 0)
+		{
+			float lift = 0;
+			const float a = (float)ia;
+			switch (ip)
+			{
+				case team::POWER_SPRINGER:      // crouches, shoots up on a jet of air, springs back
+					if (a < 14) { const float f = a / 14; sy *= 1 - 0.35f * f; sx *= 1 + 0.25f * f; }
+					else if (a < 34) { const float q = (a - 14) / 20; lift = 70 * std::sin(3.14159f * q); sy *= 1.3f - 0.3f * q; sx *= 0.8f + 0.2f * q; }
+					else { const float w = a - 34, sq = 1 - 0.28f * std::exp(-w / 6) * std::cos(w * 0.6f); sy *= sq; sx /= std::sqrt(sq); }
+					break;
+				case team::POWER_KOLOSS:        // rises and swells, slams down, the floor gives
+					if (a < 18) { const float f = a / 18, s = 1 + 0.25f * f; lift = 40 * std::sin(f * 1.5708f); sx *= s; sy *= s; }
+					else if (a < 24) { const float f = (a - 18) / 6; lift = 40 * (1 - f); sx *= 1.25f * (1 - 0.08f * f); sy *= 1.25f * (1 + 0.1f * f); }
+					else
+					{
+						const float w = a - 24, s = 1 + 0.25f * std::exp(-w / 6), sq = 1 - 0.3f * std::exp(-w / 7) * std::cos(w * 0.5f);
+						sx *= s / std::sqrt(sq); sy *= s * sq;
+					}
+					break;
+				case team::POWER_BLITZ:         // struck by lightning: trembling with it
+				{
+					const float s = 1 + 0.08f * std::sin(a * 1.3f) * std::exp(-a / 20);
+					sy *= s; sx /= s;
+					break;
+				}
+				default:                        // pops in
+				{
+					const float s = a < 8 ? 0.5f + 0.7f * a / 8 : 1 + 0.2f * std::exp(-(a - 8) / 7) * std::cos((a - 8) * 0.55f);
+					sx *= s; sy *= s;
+				}
+			}
+			pos.y -= lift;
+			// what goes with it, behind the blob
+			const Vector2 m(pos.x, pos.y + 45 - 44.5f * k);
+			if (ip == team::POWER_NONE && a < 30)
+				drawGlow(m, 170 * k, Color(255, 250, 220), 0.7f * (1 - a / 30), true);
+			if (ip == team::POWER_SPRINGER && a >= 14 && a < 32)
+			{
+				const float q = (a - 14) / 18;
+				drawStreak(Vector2(pos.x, pos.y + 48), Vector2(0, 1), 90 * (1 - q), 26 * k, Color(120, 230, 255), 0.8f * (1 - q), true);
+				drawGlow(Vector2(pos.x, pos.y + 52), 110 * k, Color(0, 150, 255), 0.6f * (1 - q), true);
+			}
+			if (ip == team::POWER_KOLOSS && a >= 16 && a < 24)
+				for (int n = 0; n < 7; ++n)
+					drawStreak(Vector2(pos.x + (n - 3.f) * 13 * k, pos.y - 30 * k - std::abs(n - 3.f) * 8), Vector2(0, 1), 110, 8,
+						Color(255, 240, 220), 0.7f, true);
+			if (ip == team::POWER_BLITZ && a < 34)
+				drawGlow(m, 180 * k, Color(255, 230, 120), 0.5f * (1 - a / 34), true);
 		}
 		SDL_Texture* tex = blobTexture(i, int(v.blobAnim[i]) % 5, v.blobColor[i], false);
 		const float squash = v.blobSquash[i];
@@ -1145,17 +1238,64 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 			drawBlobCopy(tex, o, Color(255, 120, 0), 0.8f);
 		}
 
-		if (squash != 1.f)
+		if (v.stage > 0 && v.blobCharge[i] > 0)
 		{
-			// between pixels, filtered: a breath of a few pixels moves smoothly instead of in steps
+			// charging up: an aura in the blob's colour that grows and throbs
+			const float c = v.blobCharge[i];
+			const float throb = 0.75f + 0.25f * std::sin(fx.tick * (0.25f + 0.35f * c));
+			drawGlow(mid, (120 + 140 * c) * k * throb, v.blobColor[i], 0.35f + 0.55f * c, true);
+			drawGlow(mid, (70 + 60 * c) * k, Color(255, 255, 255), 0.25f * c, true);
+		}
+		if (squash != 1.f || v.stage > 0)
+		{
+			// between pixels, filtered: a breath of a few pixels moves smoothly instead of in steps; leaning
+			// around the feet
 			const float w = 75 * sx, h = 89 * sy;
 			const SDL_FRect f = {pos.x - w / 2, pos.y + 45 - h, w, h};
+			const SDL_FPoint feet = {w / 2, h};
+			const float rev = v.blobReveal[i];
 			SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
-			SDL_RenderCopyF(mRenderer, tex, nullptr, &f);
+			if (rev >= 1)
+				SDL_RenderCopyExF(mRenderer, tex, nullptr, &f, v.blobTilt[i], &feet, SDL_FLIP_NONE);
+			else
+			{
+				// booting up: a flickering see-through outline, then a scan line fills it from the top
+				const float flicker = (std::rand() % 100 < 70 ? 0.35f : 0.08f) * (rev > 0 ? 0.7f : 1.f);
+				SDL_SetTextureAlphaMod(tex, (Uint8)(flicker * 255));
+				SDL_SetTextureColorMod(tex, 140, 230, 255);
+				SDL_RenderCopyExF(mRenderer, tex, nullptr, &f, v.blobTilt[i], &feet, SDL_FLIP_NONE);
+				SDL_SetTextureAlphaMod(tex, 255);
+				SDL_SetTextureColorMod(tex, 255, 255, 255);
+				if (rev > 0)
+				{
+					const float scan = f.y + h * rev;
+					SDL_Rect clip = {(int)f.x - 4, (int)f.y - 4, (int)w + 8, (int)(scan - f.y) + 4};
+					SDL_RenderSetClipRect(mRenderer, &clip);
+					SDL_RenderCopyExF(mRenderer, tex, nullptr, &f, v.blobTilt[i], &feet, SDL_FLIP_NONE);
+					SDL_RenderSetClipRect(mRenderer, nullptr);
+					drawThickLine(Vector2(f.x - 10, scan), Vector2(f.x + w + 10, scan), 7, Color(60, 200, 255), 0.6f, true);
+					drawThickLine(Vector2(f.x - 6, scan), Vector2(f.x + w + 6, scan), 2.5f, Color(220, 250, 255), 1.f, true);
+				}
+			}
 			SDL_SetTextureScaleMode(tex, SDL_ScaleModeNearest);
 		}
 		else
 			SDL_RenderCopy(mRenderer, tex, nullptr, &b);
+		if (ia >= 0 && ip == team::POWER_BLITZ && ia < 32 && ia % 4 < 2)
+		{
+			// lightning from the sky onto its head
+			const Vector2 top(pos.x + rnd(-8, 8), pos.y + 45 - 85 * k);
+			drawBolt(Vector2(pos.x + rnd(-60, 60), 0), top, Color(255, 245, 170), 2);
+			drawGlow(top, 70 * k, Color(255, 255, 220), 0.9f, true);
+		}
+		if (fx.stageFlash[i] > 0.02f)
+		{
+			drawBlobCopy(tex, b, fx.stageFlashCol[i], fx.stageFlash[i]);
+			drawBlobCopy(tex, b, Color(255, 255, 255), fx.stageFlash[i] * 0.6f);
+			fx.stageFlash[i] *= 0.9f;
+		}
+		else
+			fx.stageFlash[i] = 0;
 		if (fx.armFlash[i] > 0)
 		{
 			drawBlobCopy(tex, b, Color(255, 255, 255), fx.armFlash[i] / 5.f);
@@ -1309,6 +1449,9 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 		}
 		++n;
 	}
+
+	if (v.stage > 0)
+		drawStageFront(fx, v, W, H, oy);
 
 	SDL_SetRenderTarget(mRenderer, screenTarget);
 	SDL_Rect full = {0, 0, 800, 600};
@@ -1822,4 +1965,524 @@ void RenderManagerSDL::spawnPowerFx(FxChannel& fx, const CourtView& v)
 		fx.parts.erase(fx.parts.begin(), fx.parts.begin() + (fx.parts.size() - 700));
 	if (fx.after.size() > 24)
 		fx.after.erase(fx.after.begin(), fx.after.begin() + (fx.after.size() - 24));
+}
+
+// ---------------------------------------------------------------- the room's stage
+
+namespace
+{
+	float stageRnd(float lo, float hi) { return lo + (hi - lo) * (std::rand() % 1000) / 1000.f; }
+	Color scaleCol(const Color& c, float k)
+	{
+		return Color((int)std::min(255.f, c.r * k), (int)std::min(255.f, c.g * k), (int)std::min(255.f, c.b * k));
+	}
+	Color brighter(const Color& c, float t)
+	{
+		return Color((int)(c.r + (255 - c.r) * t), (int)(c.g + (255 - c.g) * t), (int)(c.b + (255 - c.b) * t));
+	}
+}
+
+void RenderManagerSDL::drawPlate(const CourtView::Plate& p)
+{
+	// a slanted banner, solid in the middle, fading out at both ends, a bright edge on top
+	const float hw = p.w / 2, hh = p.h / 2, slant = p.h * 0.45f;
+	const SDL_Color mid = {p.col.r, p.col.g, p.col.b, (Uint8)(std::min(1.f, p.alpha) * 255)};
+	const SDL_Color none = {p.col.r, p.col.g, p.col.b, 0};
+	const float x[4] = {p.center.x - hw, p.center.x - hw * 0.55f, p.center.x + hw * 0.55f, p.center.x + hw};
+	SDL_Vertex vtx[8];
+	for (int k = 0; k < 4; ++k)
+	{
+		const SDL_Color c = (k == 0 || k == 3) ? none : mid;
+		vtx[k * 2] = {{x[k] + slant, p.center.y - hh}, c, {0, 0}};
+		vtx[k * 2 + 1] = {{x[k] - slant, p.center.y + hh}, c, {0, 0}};
+	}
+	const int ind[18] = {0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6, 6, 5, 7};
+	SDL_SetRenderDrawBlendMode(mRenderer, SDL_BLENDMODE_BLEND);
+	SDL_RenderGeometry(mRenderer, nullptr, vtx, 8, ind, 18);
+	drawThickLine(Vector2(x[1] + slant, p.center.y - hh), Vector2(x[2] + slant, p.center.y - hh), 2,
+		brighter(p.col, 0.5f), p.alpha, true);
+}
+
+void RenderManagerSDL::drawStageBack(FxChannel& fx, const CourtView& v, int W, int H, int oy)
+{
+	// the menu's picture under a dark veil: a stage, lit in the teams' colours
+	SDL_Rect all = {0, 0, W, H};
+	SDL_RenderCopy(mRenderer, mBackground, nullptr, &all);
+	SDL_SetRenderDrawBlendMode(mRenderer, SDL_BLENDMODE_BLEND);
+	SDL_SetRenderDrawColor(mRenderer, 0, 0, 0, (Uint8)(std::min(1.f, v.stage) * 255));
+	SDL_RenderFillRect(mRenderer, &all);
+	SDL_Texture* g = glow();
+	if (!g)
+		return;
+	auto light = [&](float cx, float cy, float w, float h, const Color& c, float a, bool add) {
+		SDL_SetTextureBlendMode(g, add ? SDL_BLENDMODE_ADD : SDL_BLENDMODE_BLEND);
+		SDL_SetTextureColorMod(g, c.r, c.g, c.b);
+		SDL_SetTextureAlphaMod(g, (Uint8)(std::max(0.f, std::min(1.f, a)) * 255));
+		SDL_FRect r = {cx - w / 2, cy - h / 2, w, h};
+		SDL_RenderCopyF(mRenderer, g, nullptr, &r);
+	};
+	const float t = fx.tick;
+	// each half in its team's light, breathing a little; the floor where they stand lit more
+	const float breathe = 0.9f + 0.1f * std::sin(t * 0.03f);
+	light(W * 0.22f, 330, 760, 720, scaleCol(v.stageLeft, 0.55f * breathe), 1, true);
+	light(W * 0.78f, 330, 760, 720, scaleCol(v.stageRight, 0.55f * breathe), 1, true);
+	light(W * 0.3f, 430, 560, 170, scaleCol(v.stageLeft, 0.5f), 1, true);
+	light(W * 0.7f, 430, 560, 170, scaleCol(v.stageRight, 0.5f), 1, true);
+	// where the two lights meet: a hot, flickering seam
+	if (v.seam > 0)
+	{
+		const float fl = 0.75f + 0.25f * stageRnd(0, 1);
+		light(W / 2.f, 340, 120, 560, Color(255, 200, 140), 0.35f * v.seam * fl, true);
+	}
+	// koloss: the cracks it has made in the floor (see spawnStageFx): dark, jagged, flattened onto the floor,
+	// thinner towards the tips, a faint light edge where the broken floor catches the light
+	for (int i = 0; i < v.blobs && i < 4; ++i)
+	{
+		auto& net = fx.net[i];
+		if (net.alpha <= 0.01f || net.segs.empty())
+			continue;
+		const Vector2 o(net.anchor.x, net.anchor.y + oy);
+		for (const auto& sg : net.segs)
+		{
+			const float f = std::min(1.f, net.growth - sg.gen);
+			if (f <= 0)
+				continue;
+			const Vector2 a = o + sg.a, b = o + sg.a + (sg.b - sg.a) * f;
+			drawThickLine(a, b, sg.width * 2.4f, Color(0, 0, 0), 0.22f * net.alpha, false);       // the sunken edge
+			drawThickLine(a + Vector2(0, 1.2f), b + Vector2(0, 1.2f), std::max(1.f, sg.width * 0.6f),
+				Color(255, 235, 220), 0.32f * net.alpha, true);                                    // the lit edge
+			drawThickLine(a, b, sg.width, Color(10, 6, 5), 0.95f * net.alpha, false);             // the crack
+		}
+	}
+	// under each blob: a pool of light in its colour and a dark contact shadow
+	for (int i = 0; i < v.blobs; ++i)
+	{
+		if (v.blobPos[i].x < -500)
+			continue;
+		const float k = v.blobScale[i] * team::powerSize(v.blobPower[i]);
+		const float fx0 = v.blobPos[i].x, ground = v.blobGround[i] + oy + 45;
+		// a blob in the air (a hop, a drop): its shadow smaller and lighter
+		const float up = std::max(0.f, ground - (v.blobPos[i].y + oy + 45));
+		const float s = std::max(0.35f, 1 - up / 260);
+		light(fx0, ground, 240 * k * s, 60 * k * s, v.blobColor[i], 0.45f * s, false);
+		light(fx0, ground, 116 * k * s, 24 * k * s, Color(0, 0, 0), s, false);
+		light(fx0, ground, 116 * k * s, 24 * k * s, Color(0, 0, 0), s, false);
+	}
+	SDL_SetTextureColorMod(g, 255, 255, 255);
+	SDL_SetTextureAlphaMod(g, 255);
+	SDL_SetTextureBlendMode(g, SDL_BLENDMODE_BLEND);
+	// slanted banners behind the names, over the floor
+	for (const auto& p : v.plates)
+		drawPlate(p);
+}
+
+void RenderManagerSDL::drawStageFront(FxChannel& fx, const CourtView& v, int W, int H, int oy)
+{
+	const float t = fx.tick;
+	// the seam's core: a thin line of light through the middle
+	if (v.seam > 0)
+	{
+		const float fl = 0.6f + 0.4f * stageRnd(0, 1);
+		drawThickLine(Vector2(W / 2.f + stageRnd(-1, 1), 150), Vector2(W / 2.f + stageRnd(-1, 1), 500), 6, Color(255, 160, 80), 0.3f * v.seam * fl, true);
+		drawThickLine(Vector2(W / 2.f, 170), Vector2(W / 2.f, 480), 1.8f, Color(255, 245, 230), 0.7f * v.seam * fl, true);
+	}
+	// lightning between the two front blobs
+	if (v.bolts > 0 && v.boltFrom >= 0 && v.boltTo >= 0 && v.boltFrom < v.blobs && v.boltTo < v.blobs)
+	{
+		const Vector2 a(v.blobPos[v.boltFrom].x + 32, v.blobPos[v.boltFrom].y + oy - 4);
+		const Vector2 b(v.blobPos[v.boltTo].x - 32, v.blobPos[v.boltTo].y + oy - 4);
+		const int n = v.bolts > 0.7f ? 2 : 1;
+		for (int k = 0; k < n; ++k)
+			if (std::rand() % 100 < 55 + 40 * v.bolts)
+			{
+				const Vector2 m((a.x + b.x) / 2 + stageRnd(-12, 12), (a.y + b.y) / 2 + stageRnd(-30, 30));
+				drawBolt(a + Vector2(0, stageRnd(-14, 14)), m, Color(190, 235, 255), 2);
+				drawBolt(b + Vector2(0, stageRnd(-14, 14)), m, Color(190, 235, 255), 2);
+			}
+		drawGlow(Vector2((a.x + b.x) / 2, (a.y + b.y) / 2), 160 * v.bolts, Color(120, 170, 255), 0.4f * v.bolts, true);
+	}
+	// blitz: little sparks jump over it now and then
+	for (int i = 0; i < v.blobs; ++i)
+		if (v.blobPower[i] == team::POWER_BLITZ && v.blobPos[i].x > -500 && v.blobReveal[i] >= 1 && std::rand() % 100 < 9)
+		{
+			const float k = v.blobScale[i];
+			const Vector2 c(v.blobPos[i].x, v.blobPos[i].y + oy);
+			const float a = stageRnd(0, 6.283f);
+			const Vector2 p0 = c + Vector2(std::cos(a) * 26 * k, std::sin(a) * 34 * k);
+			drawBolt(p0, p0 + Vector2(stageRnd(-30, 30), stageRnd(-30, 10)) * k, Color(255, 240, 140), 1);
+		}
+	// fog drifting over the floor, in front of the feet
+	SDL_Texture* g = glow();
+	if (g)
+	{
+		SDL_SetTextureBlendMode(g, SDL_BLENDMODE_BLEND);
+		SDL_SetTextureColorMod(g, 150, 160, 190);
+		for (int k = 0; k < 9; ++k)
+		{
+			const float speed = 0.25f + 0.08f * (k % 3);
+			const float span = W + 500.f;
+			const float x = std::fmod(k * 173.f + t * speed * (k % 2 ? 1 : -1) + span * 4, span) - 250;
+			const float y = 438 + oy + 16 * std::sin(k * 1.7f) + 6 * std::sin(t * 0.01f + k);
+			SDL_SetTextureAlphaMod(g, (Uint8)(38 + 14 * std::sin(t * 0.013f + k * 2.1f)));
+			SDL_FRect r = {x - 190, y - 34, 380, 68};
+			SDL_RenderCopyF(mRenderer, g, nullptr, &r);
+		}
+		SDL_SetTextureColorMod(g, 255, 255, 255);
+		SDL_SetTextureAlphaMod(g, 255);
+	}
+}
+
+void RenderManagerSDL::spawnStageFx(FxChannel& fx, const CourtView& v)
+{
+	const int W = (int)v.width, oyw = 0;
+	(void)oyw;
+	// embers: sparks rising slowly from the floor, in the colour of their half
+	if (std::rand() % 100 < 45)
+	{
+		Particle q; q.kind = P_DOT;
+		q.pos = Vector2(stageRnd(0, (float)W), stageRnd(430, 560));
+		q.vel = Vector2(stageRnd(-0.3f, 0.3f), stageRnd(-1.4f, -0.5f));
+		q.gravity = -0.004f; q.drag = 0.998f;
+		q.maxLife = stageRnd(140, 260); q.size = stageRnd(4, 9);
+		const Color side = q.pos.x < W / 2.f ? v.stageLeft : v.stageRight;
+		q.col = brighter(side, 0.55f); q.col2 = scaleCol(side, 0.4f); q.additive = true;
+		fx.parts.push_back(q);
+	}
+	// the seam spits sparks to both sides
+	if (v.seam > 0 && std::rand() % 100 < 30 * v.seam)
+	{
+		Particle q; q.kind = P_STREAK;
+		q.pos = Vector2(W / 2.f, stageRnd(180, 480));
+		q.vel = Vector2(stageRnd(2.5f, 6) * (std::rand() % 2 ? 1 : -1), stageRnd(-2, 1));
+		q.gravity = 0.12f; q.drag = 0.93f;
+		q.maxLife = stageRnd(8, 16); q.size = stageRnd(2.5f, 4.5f);
+		q.col = Color(255, 245, 200); q.col2 = Color(255, 120, 30); q.additive = true;
+		fx.parts.push_back(q);
+	}
+	// charging up: sparks rising around the blob
+	for (int i = 0; i < v.blobs; ++i)
+		if (v.blobCharge[i] > 0 && v.blobPos[i].x > -500 && stageRnd(0, 1) < 0.25f + 0.7f * v.blobCharge[i])
+		{
+			Particle q; q.kind = P_STREAK;
+			const float k = v.blobScale[i];
+			q.pos = Vector2(v.blobPos[i].x + stageRnd(-40, 40) * k, v.blobPos[i].y + 40 * k);
+			q.vel = Vector2(stageRnd(-0.5f, 0.5f), -stageRnd(3, 6 + 5 * v.blobCharge[i]));
+			q.drag = 0.97f; q.maxLife = stageRnd(14, 26); q.size = stageRnd(3, 5);
+			q.col = brighter(v.blobColor[i], 0.7f); q.col2 = v.blobColor[i]; q.additive = true;
+			fx.parts.push_back(q);
+		}
+	// koloss: every heavy breath the floor gives a little more: the crack network snaps one step further (new
+	// branches from the old tips), grit and dust at the new tips; it stays while the koloss stands there
+	for (int i = 0; i < v.blobs && i < 4; ++i)
+	{
+		auto& net = fx.net[i];
+		const bool koloss = v.blobPower[i] == team::POWER_KOLOSS && v.blobPos[i].x > -500 && v.blobReveal[i] >= 1;
+		const Vector2 feet(v.blobPos[i].x, v.blobGround[i] + 45);
+		const float k = v.blobScale[i];
+		if (net.live && (!koloss || std::abs(feet.x - net.anchor.x) > 40 || std::abs(feet.y - net.anchor.y) > 20))
+			net.live = false;                                  // not a koloss here any more: the cracks go
+		if (!net.live)
+		{
+			net.alpha = std::max(0.f, net.alpha - 0.03f);
+			if (net.alpha <= 0)
+				net.segs.clear();
+			if (!koloss || net.alpha > 0)
+			{
+				fx.lastCrack[i] = 2;
+				continue;
+			}
+			// a koloss stands here: a fresh floor under it
+			net = FxChannel::CrackNet();
+			net.live = true;
+			net.anchor = feet;
+			struct Tip { Vector2 p; float ang, w; int gen; };
+			std::vector<Tip> tips;
+			const int mains = 4 + std::rand() % 3;
+			for (int n = 0; n < mains; ++n)
+				tips.push_back({Vector2(stageRnd(-6, 6), 0) * k, n * 6.283f / mains + stageRnd(-0.4f, 0.4f), 4.4f * k, 0});
+			// grown ahead of time, one generation per step; the floor is seen from the side: depth squeezed
+			while (!tips.empty())
+			{
+				Tip tp = tips.back();
+				tips.pop_back();
+				if (tp.gen >= 5 || tp.w < 0.7f)
+					continue;
+				const float len = stageRnd(9, 20) * k;
+				const float ang = tp.ang + stageRnd(-0.45f, 0.45f);
+				const Vector2 end = tp.p + Vector2(std::cos(ang) * len, std::sin(ang) * len * 0.32f);
+				net.segs.push_back({tp.p, end, tp.gen, tp.w});
+				tips.push_back({end, ang, tp.w * 0.8f, tp.gen + 1});
+				if (std::rand() % 100 < 38)
+					tips.push_back({end, ang + (std::rand() % 2 ? 0.7f : -0.7f) + stageRnd(-0.2f, 0.2f), tp.w * 0.6f, tp.gen + 1});
+			}
+			fx.lastCrack[i] = 2;
+		}
+		net.alpha = std::min(1.f, net.alpha + 0.1f);
+		// a new heavy breath: one step further
+		const float c = v.blobCrack[i];
+		if (c >= 0 && c < fx.lastCrack[i] && fx.lastCrack[i] <= 1)
+		{
+			const bool more = net.target < 5;
+			if (more)
+				net.target += 1;
+			for (const auto& sg : net.segs)
+			{
+				if (sg.gen != (int)net.target - 1 || !more)
+					continue;
+				Particle q; q.kind = P_CHUNK;
+				q.pos = net.anchor + sg.b;
+				q.vel = Vector2(stageRnd(-1.5f, 1.5f), stageRnd(-3.5f, -1.2f));
+				q.gravity = 0.4f; q.drag = 0.98f; q.floor = q.pos.y + stageRnd(0, 3);
+				q.maxLife = stageRnd(20, 34); q.size = stageRnd(1.5f, 3);
+				q.col = Color(150, 130, 120); q.col2 = Color(60, 50, 45);
+				fx.parts.push_back(q);
+			}
+			for (int n = 0; n < (more ? 6 : 2); ++n)
+			{
+				Particle q; q.kind = P_SMOKE;
+				q.pos = feet + Vector2(stageRnd(-40, 40) * k, stageRnd(-3, 2));
+				q.vel = Vector2(stageRnd(-1, 1), stageRnd(-0.6f, -0.1f));
+				q.drag = 0.95f; q.maxLife = stageRnd(24, 40); q.size = stageRnd(12, 20) * k; q.grow = 0.5f;
+				q.col = Color(130, 115, 110); q.col2 = Color(50, 45, 45);
+				fx.parts.push_back(q);
+			}
+		}
+		fx.lastCrack[i] = c >= 0 ? c : 2;
+		// a crack runs fast: the step opens within a few frames
+		net.growth = std::min(net.target, net.growth + 0.2f);
+	}
+	unsigned newest = fx.lastEvent;
+	for (const auto& e : v.events)
+	{
+		if (e.id <= fx.lastEvent)
+			continue;          // handled already
+		newest = std::max(newest, e.id);
+		const bool hasBlob = e.blob >= 0 && e.blob < v.blobs && e.blob < 4;
+		const Vector2 feet = hasBlob ? Vector2(v.blobPos[e.blob].x, v.blobGround[e.blob] + 45) : e.pos;
+		const Vector2 mid = hasBlob ? Vector2(v.blobPos[e.blob].x, v.blobPos[e.blob].y) : e.pos;
+		const float k = hasBlob ? v.blobScale[e.blob] * team::powerSize(v.blobPower[e.blob]) : 1.f;
+		switch (e.kind)
+		{
+			case CourtView::SE_LAND:
+			{
+				// a thud: a ring of dust along the floor, dust clouds, a few bits flying, a shake
+				Ring r; r.pos = feet; r.maxAge = 22; r.radius = 120 * k; r.width = 16; r.flat = true;
+				r.col = Color(220, 215, 230);
+				fx.rings.push_back(r);
+				for (int n = 0; n < 16; ++n)
+				{
+					Particle q; q.kind = P_SMOKE;
+					const float dir = n % 2 ? 1.f : -1.f;
+					q.pos = feet + Vector2(dir * stageRnd(5, 30) * k, stageRnd(-6, 2));
+					q.vel = Vector2(dir * stageRnd(1.5f, 5.5f), stageRnd(-1.6f, -0.2f));
+					q.drag = 0.92f; q.maxLife = stageRnd(24, 40); q.size = stageRnd(18, 30) * k; q.grow = 1.0f;
+					q.col = Color(200, 195, 210); q.col2 = Color(90, 90, 110);
+					fx.parts.push_back(q);
+				}
+				for (int n = 0; n < 10; ++n)
+				{
+					Particle q; q.kind = P_CHUNK;
+					q.pos = feet + Vector2(stageRnd(-20, 20), -4);
+					q.vel = Vector2(stageRnd(-5, 5), stageRnd(-7, -3));
+					q.gravity = 0.5f; q.drag = 0.98f; q.floor = feet.y + stageRnd(0, 10);
+					q.maxLife = stageRnd(30, 50); q.size = stageRnd(2, 4);
+					q.col = Color(170, 170, 190); q.col2 = Color(80, 80, 100);
+					fx.parts.push_back(q);
+				}
+				fx.trauma = std::max(fx.trauma, 0.55f);
+				break;
+			}
+			case CourtView::SE_BOOT:
+				// booting: cyan sparks around the outline
+				for (int n = 0; n < 18; ++n)
+				{
+					Particle q; q.kind = P_STREAK;
+					const float a = stageRnd(0, 6.283f);
+					q.pos = mid + Vector2(std::cos(a) * 30 * k, std::sin(a) * 40 * k);
+					q.vel = Vector2(std::cos(a), std::sin(a)) * stageRnd(1.5f, 4);
+					q.drag = 0.9f; q.maxLife = stageRnd(10, 18); q.size = stageRnd(2, 4);
+					q.col = Color(200, 250, 255); q.col2 = Color(0, 140, 255); q.additive = true;
+					fx.parts.push_back(q);
+				}
+				break;
+			case CourtView::SE_BURST:
+			{
+				// a new power: lit up in its colour, then the character's own entrance (introStep)
+				(void)mid; (void)k;
+				if (hasBlob)
+				{
+					fx.stageFlash[e.blob] = 0.8f;
+					fx.stageFlashCol[e.blob] = e.col;
+					fx.introPending[e.blob] = true;
+				}
+				break;
+			}
+			case CourtView::SE_SLAM:
+			case CourtView::SE_COUNT:
+			case CourtView::SE_FIGHT:
+			{
+				// the VS slams in / a number of the countdown / FIGHT: rings from the middle, sparks, a shake and a flash
+				const bool fight = e.kind == CourtView::SE_FIGHT, slam = e.kind == CourtView::SE_SLAM;
+				Ring r; r.pos = e.pos; r.maxAge = fight ? 30 : 22; r.radius = fight ? 420 : slam ? 260 : 180;
+				r.width = fight ? 30 : 18; r.col = e.col; r.additive = true;
+				fx.rings.push_back(r);
+				if (fight || slam)
+				{
+					Ring r2 = r; r2.radius *= 0.6f; r2.maxAge = r.maxAge * 0.8f; r2.col = Color(255, 255, 255);
+					fx.rings.push_back(r2);
+				}
+				const int sparks = fight ? 90 : slam ? 50 : 24;
+				for (int n = 0; n < sparks; ++n)
+				{
+					Particle q; q.kind = P_STREAK;
+					const float a = stageRnd(0, 6.283f), sp = stageRnd(5, fight ? 18 : 12);
+					q.pos = e.pos;
+					q.vel = Vector2(std::cos(a) * sp, std::sin(a) * sp);
+					q.gravity = 0.08f; q.drag = 0.92f; q.maxLife = stageRnd(14, 30); q.size = stageRnd(3, 7);
+					q.col = Color(255, 250, 220); q.col2 = e.col; q.additive = true;
+					fx.parts.push_back(q);
+				}
+				fx.trauma = std::max(fx.trauma, fight ? 1.f : slam ? 0.9f : 0.45f);
+				fx.flash = std::max(fx.flash, fight ? 1.f : slam ? 0.8f : 0.3f);
+				// the blobs light up with it: brighter than the light around them
+				for (int i = 0; i < v.blobs && i < 4; ++i)
+					if (v.blobPos[i].x > -500)
+					{
+						fx.stageFlash[i] = std::max(fx.stageFlash[i], fight ? 1.f : slam ? 0.7f : 0.45f);
+						fx.stageFlashCol[i] = brighter(v.blobColor[i], 0.35f);
+					}
+				break;
+			}
+		}
+	}
+	fx.lastEvent = newest;
+}
+
+void RenderManagerSDL::introStep(FxChannel& fx, const CourtView& v)
+{
+	// start what was asked for (a blob not on screen yet waits), step the running ones, and set off the bursts at
+	// their moments
+	for (int i = 0; i < 4; ++i)
+	{
+		if (fx.introAll && i < v.blobs)
+			fx.introPending[i] = true;
+		if (fx.introPending[i] && i < v.blobs && v.blobPos[i].x > -500)
+		{
+			fx.introAge[i] = 0;
+			fx.introPower[i] = v.blobPower[i];
+			fx.introPending[i] = false;
+		}
+		else if (fx.introAge[i] >= 0 && ++fx.introAge[i] > 90)
+			fx.introAge[i] = -1;
+	}
+	fx.introAll = false;
+	for (int i = 0; i < v.blobs && i < 4; ++i)
+	{
+		const int a = fx.introAge[i];
+		if (a < 0)
+			continue;
+		const float k = v.blobScale[i] * team::powerSize(v.blobPower[i]);
+		const float ground = v.stage > 0 ? v.blobGround[i] : v.blobPos[i].y;
+		const Vector2 feet(v.blobPos[i].x, ground + 45);
+		const Vector2 mid(v.blobPos[i].x, ground + 45 - 44.5f * k);
+		auto streaks = [&](int count, Vector2 at, float lo, float hi, float a0, float a1, Color c1, Color c2, float gravity) {
+			for (int n = 0; n < count; ++n)
+			{
+				Particle q; q.kind = P_STREAK;
+				const float an = stageRnd(a0, a1), sp = stageRnd(lo, hi);
+				q.pos = at;
+				q.vel = Vector2(std::cos(an) * sp, std::sin(an) * sp);
+				q.gravity = gravity; q.drag = 0.9f; q.maxLife = stageRnd(12, 24); q.size = stageRnd(3, 6);
+				q.col = c1; q.col2 = c2; q.additive = true;
+				fx.parts.push_back(q);
+			}
+		};
+		auto ring = [&](Vector2 at, float radius, float width, Color c, bool flat, bool add, float age) {
+			Ring r; r.pos = at; r.radius = radius; r.width = width; r.col = c; r.flat = flat; r.additive = add; r.maxAge = age;
+			fx.rings.push_back(r);
+		};
+		auto smoke = [&](int count, Color c1, Color c2, float spread, float speed) {
+			for (int n = 0; n < count; ++n)
+			{
+				Particle q; q.kind = P_SMOKE;
+				const float dir = n % 2 ? 1.f : -1.f;
+				q.pos = feet + Vector2(dir * stageRnd(5, spread) * k, stageRnd(-6, 2));
+				q.vel = Vector2(dir * stageRnd(0.5f, speed), stageRnd(-1.4f, -0.2f));
+				q.drag = 0.92f; q.maxLife = stageRnd(24, 40); q.size = stageRnd(18, 30) * k; q.grow = 0.9f;
+				q.col = c1; q.col2 = c2;
+				fx.parts.push_back(q);
+			}
+		};
+		switch (fx.introPower[i])
+		{
+			case team::POWER_SPRINGER:
+				if (a == 14)
+				{
+					streaks(28, feet, 5, 12, 1.5708f - 0.9f, 1.5708f + 0.9f, Color(230, 250, 255), Color(0, 140, 255), 0);
+					ring(feet, 110 * k, 14, Color(140, 230, 255), true, true, 18);
+					ring(feet, 70 * k, 10, Color(255, 255, 255), true, true, 14);
+					smoke(8, Color(235, 245, 255), Color(150, 200, 255), 25, 3.5f);
+				}
+				if (a == 34)
+				{
+					ring(feet, 80 * k, 10, Color(200, 240, 255), true, true, 14);
+					smoke(5, Color(220, 230, 240), Color(120, 130, 150), 20, 2.5f);
+				}
+				break;
+			case team::POWER_KOLOSS:
+				if (a == 24)
+				{
+					ring(feet, 240 * k, 22, Color(255, 200, 150), true, true, 26);
+					ring(feet, 150 * k, 16, Color(40, 25, 15), true, false, 22);
+					for (int n = 0; n < 24; ++n)
+					{
+						Particle q; q.kind = P_CHUNK;
+						q.pos = feet + Vector2(stageRnd(-30, 30) * k, -4);
+						q.vel = Vector2(stageRnd(-6, 6), stageRnd(-9, -3));
+						q.gravity = 0.5f; q.drag = 0.98f; q.floor = feet.y + stageRnd(0, 8);
+						q.maxLife = stageRnd(35, 60); q.size = stageRnd(3, 6);
+						q.col = Color(140, 115, 95); q.col2 = Color(60, 45, 35);
+						fx.parts.push_back(q);
+					}
+					smoke(14, Color(170, 145, 125), Color(70, 60, 55), 40, 5.5f);
+					fx.trauma = std::max(fx.trauma, 0.9f);
+					if (v.stage > 0)
+						fx.net[i].target = std::min(5.f, fx.net[i].target + 2);   // the floor gives way
+					else
+						for (int c = 0; c < 8; ++c)
+						{
+							Crack cr;
+							const float dir = c % 2 ? 1.f : -1.f;
+							Vector2 p = feet + Vector2(dir * stageRnd(0, 14), stageRnd(-1, 4));
+							const float drift = stageRnd(-1.5f, 2.5f);
+							for (int m = 0; m < 6; ++m)
+							{
+								cr.p[m] = p;
+								p = p + Vector2(dir * stageRnd(9, 22), drift + stageRnd(-2.5f, 2.5f));
+							}
+							fx.cracks.push_back(cr);
+						}
+				}
+				break;
+			case team::POWER_BLITZ:
+				if (a % 4 == 0 && a < 32)
+					fx.armFlash[i] = 3;
+				if (a == 12)
+				{
+					ring(mid, 160 * k, 16, Color(255, 240, 120), false, true, 20);
+					streaks(30, mid, 4, 11, 0, 6.283f, Color(255, 255, 220), Color(255, 180, 0), 0.1f);
+					fx.flash = std::max(fx.flash, 0.5f);
+					fx.trauma = std::max(fx.trauma, 0.35f);
+				}
+				break;
+			default:
+				if (a == 0)
+				{
+					ring(mid, 90 * k, 12, Color(255, 255, 255), false, true, 16);
+					streaks(20, mid, 4, 9, 0, 6.283f, Color(255, 255, 255), Color(255, 210, 80), 0.05f);
+				}
+				if (a == 6)
+					ring(mid, 130 * k, 10, Color(255, 215, 90), false, true, 18);
+		}
+	}
 }

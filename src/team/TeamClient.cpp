@@ -158,6 +158,15 @@ void Client::setRoomSettings(Mode mode, const Settings& set)
 	send(s, true);
 }
 
+void Client::setBotPower(int seat, int power)
+{
+	RakNet::BitStream s;
+	header(s, TM_BOTPOWER);
+	s.Write((unsigned char)seat);
+	s.Write((unsigned char)clampPower(power));
+	send(s, true);
+}
+
 void Client::begin()
 {
 	RakNet::BitStream s;

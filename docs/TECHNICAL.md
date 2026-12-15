@@ -57,7 +57,21 @@ the two blobs of a team. Teammates bump into each other; walking towards each ot
   match does the same with that match's rules. The room draws its blobs in one full-screen `CourtView` with
   `stage` set (the menu picture under a dark veil, a soft light, a shadow and light pool under each blob instead of
   the beach, the net and the court shadows); `blobScale` makes the back row smaller, `blobSquash` is the idle breath
-  (drawn with `SDL_RenderCopyF` and linear filtering, so it moves smoothly), free seats are `ghosts`. The host (`Room::host`, the creator, passed to
+  (drawn with `SDL_RenderCopyF` and linear filtering, so it moves smoothly), free seats are `ghosts`. The show: `TeamOnlineState::mShow` notes per seat who sits
+  there since when and with which power, and turns changes into entrances (a drop, `blobReveal` for a bot booting),
+  bursts and `CourtView::events` (`SE_LAND`, `SE_BOOT`, `SE_BURST`, `SE_SLAM`, `SE_COUNT`, `SE_FIGHT`), which
+  `spawnStageFx` makes into rings, sparks, dust, shake and flash. Events carry rising ids and are given again for
+  a second (a step whose frame is not drawn loses its IMGUI queue), the renderer handles each id once
+  (`FxChannel::lastEvent`). Character entrances: `RenderManager::blobIntro(channel)` (a match starting: online
+  `game()`, `LocalGameState`) or `SE_BURST` start `FxChannel::introAge` per blob, shaped and set off in the blob
+  loop and `introStep`. Koloss floor cracks: `FxChannel::net`, a crack tree grown ahead of time, one generation
+  per heavy breath (`CourtView::blobCrack`), kept while the koloss stands there; `drawStageBack`/`drawStageFront` draw the split
+  team light, the seam, plates (`SDL_RenderGeometry`), koloss cracks, the bolts between the front blobs, blitz sparks,
+  embers and fog. Big text (`IMGUI::doBigText`) uses a white copy of the font made at load time, tinted. TM_BEGIN
+  starts a countdown on the server (`Room::countdown`, 4 s, called off when a seat comes free, `RoomInfo::countdown`
+  3 2 1 0 in the room list), then the match; TM_BEGIN again during it starts at once. `TM_BOTPOWER`: the host
+  picks a bot's character. The stage sounds (`data/sounds/stage_*.wav`, one per
+  character: `stage_power_N.wav`) are made by `tools/stagesounds.py`. The host (`Room::host`, the creator, passed to
   the next player in `leave()`) sends `TM_SETTINGS` for every change (a new mode moves the players to seats of their
   side, then any free seat, then the bots; refused if it has fewer seats than players) and `TM_BEGIN` to start; since
   protocol 16 a full room never starts by itself. `TM_INROOM` carries the own seat (names are not unique), and is

@@ -83,6 +83,9 @@ class IMGUI : public ObjectCounter<IMGUI>
 		bool doSlider(int id, const Vector2& position, float width, int& value, int minValue, int maxValue);
 		/// the real game picture of a court, scaled into the box pos1..pos2
 		void doCourtPreview(int id, const Vector2& pos1, const Vector2& pos2, const CourtView& view);
+		/// big glowing text centred on center (the room's VS, the countdown)
+		void doBigText(int id, const std::string& text, const Vector2& center, float height, const Color& col, float alpha = 1,
+			const Color& glowCol = Color(0, 0, 0), float glow = 0);
 		bool doEditbox(int id, const Vector2& position, unsigned length, std::string& text, unsigned& cpos, unsigned int flags = TF_NORMAL, bool force_active = false);
 		SelectBoxAction doSelectbox(int id, const Vector2& pos1, const Vector2& pos2, const std::vector<std::string>& entries, unsigned& selected, unsigned int flags = TF_NORMAL);
 		void doChatbox(int id, const Vector2& pos1, const Vector2& pos2, const std::vector<std::string>& entries, unsigned& selected, const std::vector<bool>& local, unsigned int flags = TF_NORMAL);

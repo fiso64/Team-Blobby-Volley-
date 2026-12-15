@@ -69,6 +69,7 @@ private:
 		std::vector<PlayerID> watchers;
 		bool done = false;
 		PlayerID host;          // decides the rules and starts; passes on when they leave
+		int countdown = 0;      // frames until the start (0: not starting)
 		bool hasHost = false;
 		int orphanFrames = 0;   // frames without any human player: the game waits for one to come back
 	};

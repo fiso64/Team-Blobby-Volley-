@@ -1177,6 +1177,17 @@ static int roomTest(const char* host, int port)
 	b.begin();
 	pump(40);
 	CHECK(a.status() == team::Client::Status::LOBBY, "room: only its host starts it");
+	// the bots' blobs: the host's choice, not the guest's
+	int bot = -1;
+	for (size_t k = 0; k < a.myRoomInfo()->kind.size(); ++k)
+		if (a.myRoomInfo()->kind[k] == team::SEAT_BOT) bot = (int)k;
+	const int was = a.myRoomInfo()->power[bot];
+	b.setBotPower(bot, (was + 1) % team::POWER_COUNT);
+	pump(40);
+	CHECK(a.myRoomInfo()->power[bot] == was, "room: a guest cannot change a bot's blob");
+	a.setBotPower(bot, (was + 2) % team::POWER_COUNT);
+	CHECK(waitFor([&] { return b.myRoomInfo() && b.myRoomInfo()->power[bot] == (was + 2) % team::POWER_COUNT; }),
+		"room: the host changes a bot's blob, everyone sees it");
 	// the guest's rules are refused, the host's reach everyone
 	Settings g = a.myRoomInfo()->settings; g.width = 700;
 	b.setRoomSettings(Mode::TWO_VS_TWO, g);
@@ -1195,7 +1206,9 @@ static int roomTest(const char* host, int port)
 	b.addBot();
 	waitFor([&] { return b.myRoomInfo() && b.myRoomInfo()->freeSeats() == 0; });
 	b.begin();
-	CHECK(waitFor([&] { return b.status() == team::Client::Status::PLAYING; }), "room: the new host starts it");
+	CHECK(waitFor([&] { return b.myRoomInfo() && b.myRoomInfo()->countdown == 3; }), "room: START counts down (3, 2, 1, FIGHT)");
+	b.begin();
+	CHECK(waitFor([&] { return b.status() == team::Client::Status::PLAYING; }, 60), "room: START again skips the countdown");
 	return failures;
 }
 

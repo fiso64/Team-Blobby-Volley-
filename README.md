@@ -55,10 +55,19 @@ This fork is not made by them and is not supported by them.
   is the host. The room is the one setup screen: the teams stand facing each other on a dark stage,
   the first seat of each side in front near the middle, the second further back and further out,
   each blob as it plays (colour, power and its effects), breathing while it waits, with its name and
-  power beside it. Free seats are faint blobs with JOIN and ADD BOT; you change your own power by your blob. The host
-  changes mode, court length, touches, points to win and dash right there (a new mode keeps the
-  players' seats where it can, bots go first) and starts once every seat is taken; FILL WITH BOTS
-  fills the rest. If the host leaves, the next player is the host.
+  power beside it. Free seats are faint blobs with JOIN and ADD BOT; you change your own power by your blob. Players drop in
+  with a thud, bots boot up. Each character has its own entrance, when it is picked and when a
+  match starts (local matches too), and its own sound: NORMAL pops in with a starburst, SPRINGER
+  crouches and shoots up on a jet of air, KOLOSS rises and slams down (shockwave, rubble, the floor
+  cracks), BLITZ is struck by lightning; the power's name stamps in. Under a Koloss the floor cracks
+  further with every heavy breath, Blitz crackles, Springer hops, and the two in front stare each
+  other down. Each half of the stage
+  glows in its team's colour; once the room is full the VS slams in and burns, lightning between the
+  front blobs. The host changes mode, court length, touches, points to win and dash right there (a
+  new mode keeps the players' seats where it can, bots go first) and starts once every seat is
+  taken: 3, 2, 1, FIGHT for everyone in the room, the blobs charging up (START again skips it). The
+  host also picks the bots' characters. FILL WITH BOTS fills the
+  rest. If the host leaves, the next player is the host.
 - INPUT DELAY in Options (0 to 3 frames, default 1, online team games): your own blob reacts that many
   frames (13 ms each) later, and the other players and the ball need that much less prediction,
   so they are drawn more accurately (80 ms ping, 2 vs 2: the ball 30 % closer to its true place

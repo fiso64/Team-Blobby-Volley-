@@ -12,6 +12,7 @@ online (rooms, seats, bots, the game itself).
 #include "team/TeamClient.h"
 #include "team/TeamBot.h"
 #include "Color.h"
+#include "RenderManager.h"
 
 class InputSource;
 class LocalInputSource;
@@ -107,7 +108,25 @@ public:
 private:
 	void lobby();
 	void room(const team::RoomInfo& r);
-	void seatLabel(const team::RoomInfo& r, int seat, float cx, float y, float w, int infoLines);
+	void seatLabel(const team::RoomInfo& r, int seat, float cx, float y, float w, int infoLines, bool locked);
+	// the room's show: who sits where since when, the room filling, the countdown
+	struct SeatShow
+	{
+		std::string who;          // kind and name: someone else here starts an entrance
+		bool bot = false;
+		float enter = -100;       // when its entrance starts (seconds, SDL ticks)
+		bool started = false, landed = false;
+		int power = -1;
+		float burst = -100;       // when it changed its power
+	};
+	SeatShow mShow[4];
+	unsigned short mShowRoom = 0;
+	bool mIntroPlayed = false;   // this match's entrances
+	std::vector<std::pair<float, CourtView::StageEvent>> mRecent;   // the last second's, with their time
+	bool mShowFull = false;
+	float mSlamTime = -100;
+	int mShowCount = -1;
+	float mCountTime = -100;
 	void openRoom(team::Mode mode, const team::Settings& set);
 	void game();
 	void playSounds();

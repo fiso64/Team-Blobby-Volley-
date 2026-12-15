@@ -75,8 +75,20 @@ void TeamLobby::loop()
 				leave(id, true);
 				mClients.erase(id);
 			}
+			bool countChanged = false;
 			for (auto& r : mRooms)
 			{
+				if (!r.match && !r.done && r.countdown > 0)
+				{
+					// starting: called off when a seat came free, else one second per number, then the match
+					const int before = (r.countdown - 1) / mFps;
+					if (std::any_of(r.seats.begin(), r.seats.end(), [](const Seat& s) { return s.kind == SEAT_FREE; }))
+						r.countdown = 0;
+					else if (--r.countdown == 0)
+						tryStart(r);
+					countChanged |= r.countdown == 0 || (r.countdown - 1) / mFps != before;
+					continue;
+				}
 				if (!r.match || r.done)
 					continue;
 				if (humans(r) > 0)
@@ -93,7 +105,7 @@ void TeamLobby::loop()
 			}
 			auto before = mRooms.size();
 			mRooms.remove_if([](const Room& r) { return r.done; });
-			if (mRooms.size() != before)
+			if (mRooms.size() != before || countChanged)
 				sendRooms();
 		}
 		next += dt;
@@ -124,6 +136,7 @@ RoomInfo TeamLobby::info(const Room& r) const
 	i.mode = r.mode;
 	i.settings = r.settings;
 	i.running = r.match != nullptr;
+	i.countdown = r.countdown > 0 ? (r.countdown - 1) / mFps : -1;
 	for (size_t k = 0; k < r.seats.size(); ++k)
 		if (r.hasHost && r.seats[k].kind == SEAT_PLAYER && r.seats[k].id == r.host)
 			i.hostSeat = (int)k;
@@ -330,7 +343,17 @@ void TeamLobby::handle(const packet_ptr& packet)
 			Room* r = room(c.room);
 			if (!r || r->match || c.watching || !r->hasHost || r->host != who)
 				return;
-			tryStart(*r);
+			if (std::any_of(r->seats.begin(), r->seats.end(), [](const Seat& st) { return st.kind == SEAT_FREE; }))
+				return;
+			if (r->countdown)
+			{
+				// START during the countdown: skip it
+				r->countdown = 0;
+				tryStart(*r);
+			}
+			else
+				r->countdown = 4 * mFps;
+			sendRooms();
 			break;
 		}
 		case TM_SETTINGS:
@@ -341,7 +364,7 @@ void TeamLobby::handle(const packet_ptr& packet)
 			Room* r = room(c.room);
 			if (!s.Read(mode) || !s.Read(width) || !s.Read(touches) || !s.Read(stw) || !s.Read(flags))
 				return;
-			if (!r || r->match || c.watching || !r->hasHost || r->host != who || mode < 1 || mode > 3)
+			if (!r || r->match || r->countdown || c.watching || !r->hasHost || r->host != who || mode < 1 || mode > 3)
 				return;
 			r->settings.width = std::max(600, std::min<int>(1400, width));
 			r->settings.maxTouches = std::min<int>(touches, 50);
@@ -380,6 +403,20 @@ void TeamLobby::handle(const packet_ptr& packet)
 					r->mode = (Mode)mode;
 				}
 			}
+			sendRooms();
+			break;
+		}
+		case TM_BOTPOWER:
+		{
+			// the host picks the bots' blobs before the start
+			unsigned char seat = 0, p = 0;
+			if (!s.Read(seat) || !s.Read(p))
+				return;
+			Room* r = room(c.room);
+			if (!r || r->match || r->countdown || c.watching || !r->hasHost || r->host != who || seat >= r->seats.size()
+				|| r->seats[seat].kind != SEAT_BOT)
+				return;
+			r->seats[seat].power = (unsigned char)clampPower(p);
 			sendRooms();
 			break;
 		}

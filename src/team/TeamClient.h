@@ -46,6 +46,8 @@ public:
 	bool isRoomHost() const { const RoomInfo* r = myRoomInfo(); return r && r->hostSeat >= 0 && r->hostSeat == mMyRoomSeat; }
 	/// the own room's mode and rules (host only, before the start)
 	void setRoomSettings(Mode mode, const Settings& set);
+	/// a bot's blob in the own room (host only, before the start)
+	void setBotPower(int seat, int power);
 	const RoomInfo* myRoomInfo() const;
 
 	void create(Mode mode, const Settings& s);
