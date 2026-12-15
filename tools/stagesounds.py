@@ -4,8 +4,8 @@
   stage_boom.wav    a deep hit: the VS slamming in, a blob landing, each number of the countdown
   stage_zap.wav     an electric crackle: a bot booting up
   stage_power_N.wav a blob changing to power N (team/Power.h), each with its own character:
-                    0 NORMAL a pop and a bright two-note chime, 1 SPRINGER a springy boing wobbling up,
-                    2 KOLOSS a heavy stone thud and a low growl, 3 BLITZ an electric charge-up and a crack
+                    0 NORMAL a pop and a bright two-note chime, 1 SPRINGER air: a breath in, a whoosh up, a puff landing,
+                    2 KOLOSS a growl rising, a stone thud at the stomp, 3 BLITZ an electric charge-up and a crack
   stage_crowd.wav   a crowd roaring: FIGHT!
 
 Run: python3 tools/stagesounds.py   (the same files every time: a fixed random seed)
@@ -100,26 +100,55 @@ def power_normal(rnd):
 
 
 def power_springer(rnd):
-    # a boing: a twangy tone whose pitch springs up and wobbles, with a little metal ring
-    n = int(RATE * 0.85)
+    # made of air, in time with the entrance (60 frames a second): a breath in as it crouches, a punch and a
+    # rising whoosh as it shoots up on its jet (0.23 s), a whistle falling away in the air, a soft thud and a
+    # puff as it lands (0.57 s)
+    LAUNCH, LAND = 14 / 60, 34 / 60
+    n = int(RATE * 0.95)
     out = []
+    bp, bp2, bp3 = Band(0.35), Band(0.12), Band(0.5)
+    lp = soft = 0.0
     ph = ph2 = 0.0
     for i in range(n):
         t = i / RATE
-        wob = math.sin(2 * math.pi * 11 * t) * math.exp(-t * 4.5)
-        f = 150 + 420 * (1 - math.exp(-t * 7)) + 120 * wob
-        ph += 2 * math.pi * f / RATE
-        ph2 += 2 * math.pi * f * 2.7 / RATE
-        env = math.exp(-t * 3.2) * min(1, t / 0.005)
-        x = (math.sin(ph) + 0.45 * math.sin(2 * ph + 0.3) + 0.2 * math.sin(ph2)) * env
-        out.append(math.tanh(x * 1.3))
+        noise = rnd.uniform(-1, 1)
+        x = 0.0
+        if t < LAUNCH:
+            # the breath in: soft, rising
+            u = t / LAUNCH
+            x += bp(noise, 500 + 900 * u) * 0.35 * u * u
+        else:
+            u = t - LAUNCH
+            # the punch of the jet
+            ph += 2 * math.pi * (140 * math.exp(-u * 25) + 55) / RATE
+            x += math.sin(ph) * math.exp(-u * 22) * 0.9
+            # the whoosh: rising fast, then falling away as it climbs
+            f = 700 + 3000 * min(1, u / 0.06) * math.exp(-max(0, u - 0.06) * 2.2)
+            env = min(1, u / 0.012) * math.exp(-u * 5)
+            x += bp(noise, f) * env * 1.2
+            # a thin whistle in it
+            ph2 += 2 * math.pi * (f * 1.15) / RATE
+            x += bp2(noise, f * 1.5) * env * 0.5 + math.sin(ph2) * env * 0.05
+        if t >= LAND:
+            u = t - LAND
+            lp += (noise - lp) * 0.08
+            thud = math.sin(2 * math.pi * (50 + 60 * math.exp(-u * 30)) * u) * math.exp(-u * 18)
+            puff = bp3(noise, 900 - 500 * min(1, u / 0.2)) * math.exp(-u * 10) * min(1, u / 0.01)
+            x += thud * 0.6 + puff * 0.5 + lp * math.exp(-u * 40) * 0.6
+        # soft, no hiss on top
+        soft += (math.tanh(x * 1.3) - soft) * 0.45
+        out.append(soft)
     return out
 
 
-def power_koloss(rnd):
-    # a heavy thud of stone, rubble rattling after it, under a low growl that swells and fades
+def power_koloss(rnd, extra):
+    # in time with the entrance (60 frames a second): a low growl swelling as it rises, a heavy whoosh coming
+    # down with it, then at the stomp (0.4 s) a heavy thud of stone and rubble rattling after it, the growl
+    # going on and fading. (The hit draws on rnd just as it always has, so the sounds made after it stay the
+    # same; what comes before the stomp uses its own noise, extra.)
+    STOMP, SLAM = 24 / 60, 18 / 60
     n = int(RATE * 1.3)
-    out = []
+    hit, gr = [], []
     lp = lp2 = 0.0
     ph = 0.0
     for i in range(n):
@@ -131,10 +160,31 @@ def power_koloss(rnd):
         crunch = lp * math.exp(-t * 18) * 3
         rattle = (rnd.uniform(-1, 1) if rnd.random() < 0.02 * math.exp(-t * 4) else 0.0)
         lp2 += (rattle - lp2) * 0.2
-        growl_env = math.sin(math.pi * min(1, t / 1.2)) ** 2 * 0.5
-        growl = (math.sin(2 * math.pi * 62 * t + 2 * math.sin(2 * math.pi * 9 * t))
-                 + 0.5 * math.sin(2 * math.pi * 124 * t)) * growl_env * (0.7 + 0.3 * rnd.random())
-        out.append(math.tanh((thud * 1.7 + crunch + lp2 * 2 + growl * 0.55) * 1.3))
+        hit.append(thud * 1.7 + crunch + lp2 * 2)
+        gr.append(0.7 + 0.3 * rnd.random())
+    lead = int(RATE * STOMP)
+    out = []
+    down = 0.0
+    for i in range(lead + n):
+        T = i / RATE
+        u = T - STOMP
+        if u < 0:
+            genv = 0.32 * (T / STOMP) ** 2
+            g = 0.85
+        else:
+            genv = max(0.32 * math.exp(-u * 2.5), math.sin(math.pi * min(1, u / 1.2)) ** 2 * 0.5)
+            g = gr[i - lead]
+        growl = (math.sin(2 * math.pi * 62 * T + 2 * math.sin(2 * math.pi * 9 * T))
+                 + 0.5 * math.sin(2 * math.pi * 124 * T)) * genv * g
+        x = growl * 0.55
+        if SLAM <= T < STOMP + 0.05:
+            # the whoosh down: dark air, growing until it hits
+            w = (T - SLAM) / (STOMP - SLAM)
+            down += (extra.uniform(-1, 1) - down) * (0.03 + 0.05 * min(1, w))
+            x += down * 3.5 * min(1, w) ** 2 * (1 if u < 0 else math.exp(-u * 60))
+        if u >= 0:
+            x += hit[i - lead]
+        out.append(math.tanh(x * 1.3))
     return out
 
 
@@ -206,7 +256,14 @@ def main():
     write("stage_boom.wav", boom(rnd))
     write("stage_zap.wav", zap(rnd))
     for k, make in enumerate((power_normal, power_springer, power_koloss, power_blitz)):
-        write("stage_power_%d.wav" % k, make(rnd))
+        # the springer's noise its own, so the others stay as they were
+        if make is power_springer:
+            sound = make(random.Random(77))
+        elif make is power_koloss:
+            sound = make(rnd, random.Random(78))
+        else:
+            sound = make(rnd)
+        write("stage_power_%d.wav" % k, sound)
     l, r = crowd(rnd)
     write("stage_crowd.wav", l, r)
 

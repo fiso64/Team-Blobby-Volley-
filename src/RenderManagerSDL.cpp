@@ -1198,6 +1198,13 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 						Color(255, 240, 220), 0.7f, true);
 			if (ip == team::POWER_BLITZ && a < 34)
 				drawGlow(m, 180 * k, Color(255, 230, 120), 0.5f * (1 - a / 34), true);
+			if (ip == team::POWER_BLITZ && a >= 25 && a < 45)
+			{
+				// the pop: the charge let go in a burst of light
+				const float q = (a - 25) / 20;
+				drawGlow(m, (220 + 160 * q) * k, Color(130, 190, 255), 0.95f * (1 - q) * (1 - q), true);
+				drawGlow(m, 120 * k, Color(255, 255, 255), 0.9f * std::max(0.f, 1 - q * 3), true);
+			}
 		}
 		SDL_Texture* tex = blobTexture(i, int(v.blobAnim[i]) % 5, v.blobColor[i], false);
 		const float squash = v.blobSquash[i];
@@ -2484,6 +2491,17 @@ void RenderManagerSDL::introStep(FxChannel& fx, const CourtView& v)
 					streaks(30, mid, 4, 11, 0, 6.283f, Color(255, 255, 220), Color(255, 180, 0), 0.1f);
 					fx.flash = std::max(fx.flash, 0.5f);
 					fx.trauma = std::max(fx.trauma, 0.35f);
+				}
+				if (a == 25)
+				{
+					// the pop at the end of its sound: the charge let go, a shower of sparks
+					streaks(48, mid, 7, 19, 0, 6.283f, Color(255, 255, 255), Color(120, 190, 255), 0.35f);
+					streaks(26, mid, 4, 10, 3.5f, 5.9f, Color(255, 250, 200), Color(255, 200, 40), 0.3f);
+					ring(mid, 230 * k, 18, Color(190, 225, 255), false, true, 16);
+					ring(mid, 130 * k, 10, Color(255, 255, 255), false, true, 10);
+					fx.flash = std::max(fx.flash, 0.55f);
+					fx.trauma = std::max(fx.trauma, 0.4f);
+					fx.armFlash[i] = 4;
 				}
 				break;
 			default:
