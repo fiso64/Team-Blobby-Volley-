@@ -111,7 +111,16 @@ void MainMenuState::step_impl()
 	imgui.doImage(GEN_ID, Vector2(400.0, 300.0), "background");
 	imgui.doOverlay(GEN_ID, Vector2(0.0, 0.0), Vector2(800.0, 600.0));
 	if (Updater::nightly())
+	{
+		// its entrance plays once, when the game starts (as the title's animation does)
+		static bool titleSound = false;
+		if (!titleSound)
+		{
+			titleSound = true;
+			playSound("sounds/title.wav", 0.8f);
+		}
 		imgui.doTitle(GEN_ID, Vector2(400, 168));
+	}
 	else
 		imgui.doImage(GEN_ID, Vector2(400.0, 175.0), "gfx/titel.bmp");
 	// bot: rejoin the lobby by itself, 3 s after entering the menu

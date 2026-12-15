@@ -286,7 +286,8 @@ and lightning. Behind it a band across the screen (fading out above and below) f
 (`tools/titlebg.py`: smoke, storm, magma, wind, gold, each seamless from left to right): each layer scrolls
 sideways (strips split where its picture wraps round), strongest in its part of the band by vertex alpha (the wind scrolls fast and gusty, with blasts and debris flying,
 its speed added up frame by frame so it never jumps, its mesh shuddering; lightning is its own layer, flashed
-in strikes); one after the other surges, reaching further.
+in strikes); one after the other surges, reaching further. Its entrance has a sound, `data/sounds/title.wav` (`tools/stagesounds.py`,
+timed to the slam and the words' arrivals, in stereo), played once by the main menu, when the title starts.
 NEXT MATCH (`MatchSetupState`, the cog next to START or PLAY AGAIN) is the only screen before a local match. It is
 the online room's stage (`MatchStage`, also behind `TeamOnlineState::room`): the screen says what is on it (`Setup`:
 seats, rules, buttons, the countdown) and acts on what `draw` returns (`Result`). PLAYER 1 against the opponent, one
