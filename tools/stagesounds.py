@@ -7,7 +7,7 @@
                     0 NORMAL a pop and a bright two-note chime, 1 SPRINGER air: a breath in, a whoosh up, a puff landing,
                     2 KOLOSS a growl rising, a stone thud at the stomp, 3 BLITZ an electric charge-up and a crack
   stage_crowd.wav   a crowd roaring: FIGHT!
-  title.wav         the main menu title's entrance: the 3 slamming down, the words shooting in
+  title.wav         the main menu title's entrance: the 3 slamming down
 
 Run: python3 tools/stagesounds.py   (the same files every time: a fixed random seed)
 """
@@ -253,13 +253,10 @@ def crowd(rnd):
 
 
 def title(rnd):
-    """the main menu title's entrance (its times as in RenderManagerSDL::drawTitle), in stereo: the 3 falling
-    as a burning roar rushing closer, slamming down at 0.35 s (a deep boom, a crack, flames bursting and
-    crackling after), the words shooting in, BLOBBY from the left arriving at 0.6 s, VOLLEY from the right at
-    0.78 s, each a whoosh braking hard with a hit; then a low rumble and the fire crackling, fading"""
+    """the main menu title's entrance (its times as in RenderManagerSDL::drawTitle): the 3 falling as a burning
+    roar rushing closer, slamming down at 0.35 s (a deep boom, a crack, flames bursting), then the low rumble
+    of the fire, fading. (The words shoot in silently: two whooshes so close together sounded doubled)"""
     SLAM = 0.35
-    WORDS = ((0.60, -1.0), (0.78, 1.0))     # arriving, from which side
-    RUN = 0.42
     n = int(RATE * 2.6)
     left = [0.0] * n
     right = [0.0] * n
@@ -270,62 +267,45 @@ def title(rnd):
         left[i] += x * math.cos(a)
         right[i] += x * math.sin(a)
 
-    roar, fall, crackle = Band(0.6), Band(0.3), Band(0.4)
-    lp = rum = 0.0
+    roar, fall = Band(0.6), Band(0.3)
+    lp = rum = crk = 0.0
     ph = 0.0
     for i in range(n):
         t = i / RATE
         noise = rnd.uniform(-1, 1)
         x = 0.0
-        if t < SLAM + 0.02:
-            # the 3 falling: a roar of fire swelling and rising as it rushes in
-            u = t / SLAM
+        if t < SLAM + 0.05:
+            # the 3 falling: a roar of fire swelling and rising as it rushes in, going into the slam
+            u = min(1.0, t / SLAM)
+            fade = 1 if t < SLAM else 1 - (t - SLAM) / 0.05
             lp += (noise - lp) * 0.12
-            x += (roar(noise, 250 + 900 * u * u) * 0.9 + lp * 0.5) * u ** 2.2 * 1.3
+            x += (roar(noise, 250 + 900 * u * u) * 0.9 + lp * 0.5) * u ** 2.2 * 1.3 * fade
         if t >= SLAM:
             u = t - SLAM
             # the slam: a falling sub boom, a crack, flames bursting
             ph += 2 * math.pi * (32 + 90 * math.exp(-u * 10)) / RATE
             x += math.sin(ph) * math.exp(-u * 3.2) * 1.6
-            x += noise * math.exp(-u * 55) * 1.4
+            crk += (noise - crk) * 0.35
+            x += crk * math.exp(-u * 55) * min(1, u / 0.002) * 1.4
             x += fall(noise, 600 + 1400 * math.exp(-u * 6)) * math.exp(-u * 4) * 1.1
-            # the fire after: crackles, and the low rumble of it
-            if rnd.random() < 0.004 * math.exp(-u * 0.8):
-                x += rnd.uniform(-1, 1) * 1.2
+            # the fire after: its low rumble
             rum += (noise - rum) * 0.01
-            x += crackle(noise, 1800) * 0.06 * math.exp(-u * 1.2) + rum * 2.2 * math.exp(-u * 1.4)
+            x += rum * 2.2 * math.exp(-u * 1.4)
         add(i, x, 0.15)    # the 3 is right of the middle
-    for arrive, side in WORDS:
-        bp, bp2 = Band(0.25), Band(0.5)
-        start = arrive - RUN
-        ph = 0.0
-        for i in range(int(start * RATE), n):
-            t = i / RATE
-            u = t - start
-            noise = rnd.uniform(-1, 1)
-            x = 0.0
-            pan = side
-            if t < arrive:
-                # the whoosh: rising as it comes, swept across from its side
-                q = max(0.0, u / RUN)
-                pan = side * (1 - q) * 0.9
-                x += bp(noise, 500 + 2500 * q ** 1.5) * q ** 1.8 * 1.2
-            else:
-                v = t - arrive
-                pan = side * 0.15
-                # braking hard: a thump, and the air cut off
-                ph += 2 * math.pi * (70 + 160 * math.exp(-v * 30)) / RATE
-                x += math.sin(ph) * math.exp(-v * 14) * 0.9
-                x += bp2(noise, 3000 * math.exp(-v * 8) + 400) * math.exp(-v * 22) * 0.9
-                if v > 0.4:
-                    break
-            add(i, x * 0.8, pan)
     # fade the very end out
     for i in range(n - int(RATE * 0.3), n):
         f = (n - i) / (RATE * 0.3)
         left[i] *= f
         right[i] *= f
-    return [math.tanh(v * 1.2) for v in left], [math.tanh(v * 1.2) for v in right]
+
+    def clean(ch):
+        # gently rounded, and a soft low pass: no harsh edges
+        out, y = [], 0.0
+        for v in ch:
+            y += (math.tanh(v * 0.8) - y) * 0.5
+            out.append(y)
+        return out
+    return clean(left), clean(right)
 
 
 def main():
