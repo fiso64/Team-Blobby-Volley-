@@ -1274,7 +1274,42 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 			const SDL_FPoint feet = {w / 2, h};
 			const float rev = v.blobReveal[i];
 			SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
-			if (rev >= 1)
+			if (rev >= 1 && v.blobChest[i] != 0)
+			{
+				// breathing in the chest: drawn in strips, each wider the higher it is (nothing at the feet), the
+				// top raised; leaning around the feet as above
+				const float chest = v.blobChest[i];
+				const float rad = v.blobTilt[i] * 3.14159f / 180;
+				const float cs = std::cos(rad), sn = std::sin(rad);
+				const Vector2 foot(pos.x, pos.y + 45);
+				const int ROWS = 12;
+				std::vector<SDL_Vertex> mv;
+				std::vector<int> mi;
+				for (int r = 0; r <= ROWS; ++r)
+				{
+					const float fr = (float)r / ROWS;          // 0 top .. 1 feet
+					const float up = 1 - fr;
+					const float swell = chest * std::pow(up, 1.4f) * (0.6f + 0.4f * std::sin(3.14159f * std::min(1.f, up * 1.3f)));
+					const float halfW = w / 2 * (1 + swell);
+					for (int side = 0; side < 2; ++side)
+					{
+						const float x = side ? halfW : -halfW;
+						const float ry = -h + h * fr - h * chest * 0.35f * up * up;   // from the feet; the top rises
+						SDL_Vertex q;
+						q.position = {foot.x + x * cs - ry * sn, foot.y + x * sn + ry * cs};
+						q.color = {255, 255, 255, 255};
+						q.tex_coord = {(float)side, fr};
+						mv.push_back(q);
+					}
+					if (r > 0)
+					{
+						const int a0 = (r - 1) * 2;
+						mi.insert(mi.end(), {a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2});
+					}
+				}
+				SDL_RenderGeometry(mRenderer, tex, mv.data(), (int)mv.size(), mi.data(), (int)mi.size());
+			}
+			else if (rev >= 1)
 				SDL_RenderCopyExF(mRenderer, tex, nullptr, &f, v.blobTilt[i], &feet, SDL_FLIP_NONE);
 			else
 			{

@@ -64,6 +64,7 @@ struct CourtView
 	float stage = 0;
 	// the stage's show (only with stage > 0)
 	float blobTilt[4] = {0, 0, 0, 0};     // degrees clockwise, leaning around the feet
+	float blobChest[4] = {0, 0, 0, 0};    // a breath in the upper body: its top wider and higher by this much (0.1: 10 %)
 	float blobReveal[4] = {1, 1, 1, 1};   // a bot booting up: 0 its outline flickers, then filled from the top, 1 there
 	float blobCharge[4] = {0, 0, 0, 0};   // charging up before the start: its aura, 0..1
 	float blobGround[4] = {0, 0, 0, 0};   // the floor under the blob (its position's y when it stands): its shadow stays there
