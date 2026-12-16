@@ -177,7 +177,10 @@ inline void powerStep(PowerState& s, int p, bool up, bool key, bool onGround, bo
 			s.airJump = true;
 		else if (up && !s.upHeld && s.airJump)
 		{
-			vel.y = BLOBBY_JUMP_ACCELERATION * powerJump(p) * AIR_JUMP;
+			// on the way up it adds to the jump (in energy: the air jump's own height on top of where this
+			// jump would peak, so never above an air jump from the top); on the way down a fresh one
+			const float air = BLOBBY_JUMP_ACCELERATION * powerJump(p) * AIR_JUMP;   // upwards: negative
+			vel.y = vel.y < 0 ? -std::sqrt(vel.y * vel.y + air * air) : air;
 			s.airJump = false;
 			s.effect(FX_AIRJUMP);
 		}

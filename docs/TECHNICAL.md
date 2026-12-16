@@ -226,7 +226,8 @@ corrections (`TEAMTEST_SMOOTH`, 6 matches of 4 minutes); every other value is wo
 a rally runs; `TEAMTEST_POINTS` sets the points to win, `TEAMTEST_DELAY` the input delay of every player.
 Blob characters (team protocol 12): `src/team/Power.h`, shared by the team engine (`team::Match`) and the classic
 engine (`PhysicWorld`, local nightly games). SPRINGER (`powerJump` 1.072, speed 1.1 since protocol 17, air jump `AIR_JUMP` 0.7 of a
-jump on a new press of jump in the air (protocol 17; the power key does nothing, the bots let go of jump for a
+jump on a new press of jump in the air (rising: added in energy, `vel = -sqrt(vel² + air²)`, so it peaks as high
+as an air jump from the top whenever it comes on the way up; falling: set to it) (protocol 17; the power key does nothing, the bots let go of jump for a
 frame and press it again, `botJump`); a hit in the air `onTheRun` towards the opponents is `SWIFT_HIT` 1.08 times
 as fast and shows `FX_SMASH`, drawn for a springer as a gust of wind), KOLOSS (`powerSize` 1.25, both collision spheres scaled with the feet on
 the ground, speed 0.9, net clamp by its radius; since protocol 13 its hits in the air are `HEAVY_HIT` 1.1 times as fast; since

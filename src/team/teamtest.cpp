@@ -515,6 +515,13 @@ static void powerChecks()
 	CHECK(spring > normal * 1.12f && spring < normal * 1.18f, "springer jumps about 15 % higher");
 	CHECK(peak(POWER_SPRINGER, 26) > spring + 70 && peak(POWER_SPRINGER, 26) < spring + 160, "springer: jump pressed again in the air jumps once more");
 	{
+		// pressed early on the way up it adds to the jump: as high as from the top, never higher
+		const float early = peak(POWER_SPRINGER, 3), mid = peak(POWER_SPRINGER, 12), top = peak(POWER_SPRINGER, 26);
+		std::printf("springer air jump at frame 3: %.0f, 12: %.0f, at the top: %.0f\n", early, mid, top);
+		CHECK(early > spring + 70 && mid > spring + 70, "springer: an air jump on the way up adds to the jump");
+		CHECK(early <= top + 3 && mid <= top + 3, "springer: never higher than an air jump from the top");
+	}
+	{
 		// the power key does nothing for a springer
 		Settings set; set.power[0] = POWER_SPRINGER;
 		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
