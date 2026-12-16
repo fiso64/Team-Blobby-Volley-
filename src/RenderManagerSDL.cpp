@@ -2301,6 +2301,25 @@ void RenderManagerSDL::spawnStageFx(FxChannel& fx, const CourtView& v)
 				fx.parts.push_back(q);
 			}
 		}
+		// now and then the breath out steams: puffs blown out of both sides of the upper body, rising, spreading
+		const float EXHALE = 0.6f;   // just after the chest is fullest
+		if (c >= EXHALE && fx.lastCrack[i] < EXHALE && stageRnd(0, 1) < 0.4f)
+		{
+			const float kk = k * team::powerSize(v.blobPower[i]);
+			for (int s = 0; s < 2; ++s)
+			{
+				const float dir = s ? 1.f : -1.f;
+				for (int n = 0; n < 9; ++n)
+				{
+					Particle q; q.kind = P_SMOKE;
+					q.pos = feet + Vector2(dir * stageRnd(22, 36) * kk, -stageRnd(40, 72) * kk);
+					q.vel = Vector2(dir * stageRnd(0.8f, 3.6f), -stageRnd(0.2f, 1.8f));
+					q.drag = 0.94f; q.maxLife = stageRnd(28, 52); q.size = stageRnd(7, 15) * kk; q.grow = 1.3f;
+					q.col = Color(240, 240, 245); q.col2 = Color(150, 155, 170);
+					fx.parts.push_back(q);
+				}
+			}
+		}
 		fx.lastCrack[i] = c >= 0 ? c : 2;
 		// a crack runs fast: the step opens within a few frames
 		net.growth = std::min(net.target, net.growth + 0.2f);

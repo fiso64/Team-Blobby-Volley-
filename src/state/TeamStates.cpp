@@ -1302,7 +1302,7 @@ MatchStage::Result MatchStage::draw(IMGUI& imgui, const Setup& st, const std::fu
 					{
 						// a heavy breath, in the chest: the top swells and rises, the feet stay
 						breath = 0.015f * std::sin(ph0 * 6.283f / 2.8f);
-						v.blobChest[b] = 0.13f * std::sin(ph0 * 6.283f / 2.8f) * settle;
+						v.blobChest[b] = 0.09f * std::sin(ph0 * 6.283f / 2.8f) * settle;
 						// the floor gives as it sinks into the breath (the low point is at 3/4 of the cycle)
 						const float cyc = ph0 / 2.8f - 0.68f;
 						v.blobCrack[b] = settle > 0.5f ? cyc - std::floor(cyc) : -1.f;
