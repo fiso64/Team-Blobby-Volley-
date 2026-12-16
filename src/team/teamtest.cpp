@@ -722,9 +722,10 @@ static void powerChecks()
 	}
 	{
 		PowerState a, b;
-		a.heavy = true; a.stomping = true; a.armed = 16; a.charged = false; a.stompFrom = 77;
+		a.heavy = true; a.stomping = true; a.armed = 16; a.charged = false; a.stompFrom = 77; a.recharge = 1000;
 		uint8_t buf[PowerState::PACKED]; a.pack(buf); b.unpack(buf);
-		CHECK(b.heavy && b.stomping && b.armed == 16 && !b.charged && b.stompFrom == 77, "koloss: heavy and stomp go through the network");
+		CHECK(b.heavy && b.stomping && b.armed == 16 && !b.charged && b.stompFrom == 77 && b.recharge == 1000,
+			"the power state goes through the network");
 	}
 	{
 		Settings set; set.power[0] = POWER_BLITZ;
@@ -735,6 +736,34 @@ static void powerChecks()
 		st = m.state(); st.running = false; m.setState(st);
 		Input none[4]; m.step(none);
 		CHECK(m.state().blob[0].power.charged, "blitz: recharged while the ball waits for the serve");
+		// in a long rally: back after the cooldown
+		st = m.state(); st.running = true; st.ballPos = Vector2(600, 200); m.setState(st);
+		for (int f = 0; f < SMASH_WINDOW + 3; ++f) { Input in[4]; in[0].power = f == 0; m.step(in); }
+		bool early = false;
+		for (int f = 0; f < SMASH_COOLDOWN - 10; ++f)
+		{
+			State hold = m.state(); hold.ballPos = Vector2(600, 200); hold.ballVel = Vector2(0, 0); m.setState(hold);
+			Input in[4]; m.step(in);
+			early = early || m.state().blob[0].power.charged;
+		}
+		for (int f = 0; f < 20; ++f)
+		{
+			State hold = m.state(); hold.ballPos = Vector2(600, 200); hold.ballVel = Vector2(0, 0); m.setState(hold);
+			Input in[4]; m.step(in);
+		}
+		CHECK(!early && m.state().blob[0].power.charged, "blitz: the smash is back 15 s later in the same rally");
+		// building charge: each touch takes 2.5 s off the wait; the touch that smashes does not
+		{
+			PowerState s; s.charged = false; s.recharge = SMASH_COOLDOWN;
+			powerHit(s, POWER_BLITZ, true, false, false);
+			CHECK(s.recharge == SMASH_COOLDOWN - TOUCH_CHARGE, "blitz: a touch takes 2.5 s off the wait");
+			for (int k = 0; k < 6; ++k) powerHit(s, POWER_BLITZ, true, false, false);
+			Vector2 vel; powerStep(s, POWER_BLITZ, false, false, true, true, vel, 0);
+			CHECK(s.charged, "blitz: six touches bring the smash back");
+			PowerState u; u.charged = false; u.recharge = 500;
+			powerHit(u, POWER_BLITZ, false, false, false);
+			CHECK(u.recharge == 500, "blitz: no charge from touches outside a rally");
+		}
 	}
 
 	// the CPU players use their powers

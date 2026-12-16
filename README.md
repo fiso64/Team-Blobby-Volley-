@@ -60,7 +60,8 @@ This fork is not made by them and is not supported by them.
   receive on, but a receive that touches the ball still goes up and forward. Other hits are normal, and a teammate's touch takes the weight off. The power key in the air stomps: it dives down, and its landing
   bounces a low ball next to it back up (once per rally); the higher the dive starts (say after a dash up),
   the further the stomp reaches. BLITZ: the power key just before a hit
-  sends the ball 1.35 times as fast; one try per ball, recharged at the serve. The speed and jump
+  sends the ball 1.35 times as fast; a try (used or wasted) is back after 15 seconds or at the next
+  serve, whichever comes first, and every touch of the ball takes 2.5 seconds off that wait. The speed and jump
   changes only apply during a rally. CPU players use the powers too. Each power has its own effects,
   and each character its own look, in any colour, everywhere: SPRINGER wears an athletic headband,
   KOLOSS is cracked at the bottom like stone, BLITZ has electricity flickering inside it.

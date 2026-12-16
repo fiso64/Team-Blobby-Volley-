@@ -19,8 +19,10 @@ the same in local games, team games and online.
             its own side bounces the ball up (once per rally, recharged for each
             serve). The higher the dive started, the further it reaches (stompReach).
   BLITZ     press the power key just before a hit: the ball leaves much
-            faster. Once per rally: a press arms it for SMASH_WINDOW frames, the
-            hit uses it, a press without a hit wastes it. Recharged for each serve.
+            faster. A press arms it for SMASH_WINDOW frames, the hit uses it, a press
+            without a hit wastes it. Recharged SMASH_COOLDOWN after (15 s), or for the
+            next serve, whichever comes first. Passive: building charge, each touch of the
+            ball takes TOUCH_CHARGE (2.5 s) off the wait.
 
 The power key is a key of its own (input options), apart from jump and dash;
 every character may dash when the rules let its side dash.
@@ -61,7 +63,7 @@ inline const char* powerInfo(int p, int line)
 		{"THE CLASSIC BLOB", "NO SPECIAL POWER"},
 		{"JUMPS HIGHER, RUNS FASTER", "JUMP AGAIN IN THE AIR"},
 		{"HEAVY HITS ON THE RUN", "POWER KEY: STOMP LIFTS BALL"},
-		{"POWER KEY JUST BEFORE A HIT", "THE BALL FLIES MUCH FASTER"},
+		{"POWER KEY JUST BEFORE A HIT", "THE BALL FLIES MUCH FASTER"},   // and touches recharge it (powerCost)
 	};
 	return text[clampPower(p)][line ? 1 : 0];
 }
@@ -71,7 +73,7 @@ inline const char* powerCost(int p)
 	switch (clampPower(p))
 	{
 		case POWER_KOLOSS: return "RUNS SLOWER";
-		case POWER_BLITZ: return "ONE SMASH PER RALLY";
+		case POWER_BLITZ: return "15 S, LESS WITH EACH TOUCH";
 		default: return "";
 	}
 }
@@ -87,6 +89,8 @@ inline float powerSize(int p) { return p == POWER_KOLOSS ? 1.25f : 1.f; }
 const float AIR_JUMP = 0.7f;        // the air jump starts at this share of a jump's speed
 const float SMASH_BOOST = 1.35f;    // ball speed of a smash (times the normal hit)
 const int SMASH_WINDOW = 16;        // frames a press of the power key stays armed
+const int SMASH_COOLDOWN = 15 * 75; // frames (15 s) until a used or wasted smash is back (or the next serve)
+const int TOUCH_CHARGE = 75 * 5 / 2; // frames (2.5 s) each touch of the ball takes off that wait
 const float HEAVY_HIT = 1.1f;       // ball speed of a koloss hit (times the normal hit)
 const float HEAVY_CARRY = 0.55f;    // share of a heavy ball's speed that a receive keeps ...
 const float HEAVY_OWN = 0.85f;      // ... added to this share of a normal hit
@@ -126,18 +130,21 @@ struct PowerState
 	bool heavy = false;      // KOLOSS: its hit made the ball heavy, until the next touch by another blob
 	bool stomping = false;   // KOLOSS: diving down
 	uint8_t stompFrom = 0;   // KOLOSS: how high over the ground the dive started, in 4 px
+	uint16_t recharge = 0;   // BLITZ: frames until the smash is back
 	uint8_t armed = 0;       // BLITZ: frames the smash stays armed (at most 63)
 	uint8_t fx = FX_NONE;    // the last effect ...
 	uint8_t fxAge = 255;     // ... and frames since it, up to 255
 
-	/// four bytes for the network
-	static const int PACKED = 4;
+	/// six bytes for the network
+	static const int PACKED = 6;
 	void pack(uint8_t out[PACKED]) const
 	{
 		out[0] = (uint8_t)((upHeld ? 1 : 0) | (keyHeld ? 2 : 0) | (airJump ? 4 : 0) | (charged ? 8 : 0) | ((fx & 7) << 4) | (inAir ? 128 : 0));
 		out[1] = (uint8_t)((armed & 63) | (heavy ? 64 : 0) | (stomping ? 128 : 0));
 		out[2] = fxAge;
 		out[3] = stompFrom;
+		out[4] = (uint8_t)(recharge & 255);
+		out[5] = (uint8_t)(recharge >> 8);
 	}
 	void unpack(const uint8_t in[PACKED])
 	{
@@ -152,6 +159,7 @@ struct PowerState
 		stomping = in[1] & 128;
 		fxAge = in[2];
 		stompFrom = in[3];
+		recharge = (uint16_t)(in[4] | (in[5] << 8));
 	}
 	void effect(PowerFx f) { fx = f; fxAge = 0; }
 };
@@ -204,14 +212,19 @@ inline void powerStep(PowerState& s, int p, bool up, bool key, bool onGround, bo
 		{
 			s.charged = true;
 			s.armed = 0;
+			s.recharge = 0;
 		}
 		else
 		{
 			if (s.armed > 0 && --s.armed == 0)
 			{
 				s.charged = false;   // pressed, but no hit in time: wasted
+				s.recharge = SMASH_COOLDOWN;
 				s.effect(FX_FIZZLE);
 			}
+			// back after the cooldown, even in the same rally
+			if (!s.charged && s.armed == 0 && s.recharge > 0 && --s.recharge == 0)
+				s.charged = true;
 			if (key && !s.keyHeld && s.charged && s.armed == 0)
 			{
 				s.armed = SMASH_WINDOW;
@@ -263,10 +276,18 @@ inline float powerHit(PowerState& s, int p, bool rally, bool air, bool running)
 		s.effect(FX_SMASH);   // for a springer: the swift hit
 		return SWIFT_HIT;
 	}
-	if (p != POWER_BLITZ || !rally || s.armed == 0)
+	if (p != POWER_BLITZ || !rally)
 		return 1.f;
+	if (s.armed == 0)
+	{
+		// building charge: a touch brings the smash closer (back the next frame if this ends the wait)
+		if (!s.charged && s.recharge > 0)
+			s.recharge = (uint16_t)std::max(1, s.recharge - TOUCH_CHARGE);
+		return 1.f;
+	}
 	s.armed = 0;
 	s.charged = false;
+	s.recharge = SMASH_COOLDOWN;
 	s.effect(FX_SMASH);
 	return SMASH_BOOST;
 }

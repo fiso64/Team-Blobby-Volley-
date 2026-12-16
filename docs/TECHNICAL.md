@@ -237,7 +237,8 @@ of the incoming ball speed; the power key in the air is the stomp, `STOMP_SPEED`
 lifts a ball within `STOMP_REACH` and `STOMP_LOW` on its side to `STOMP_LIFT`, once per rally, `powerStomp`;
 since protocol 17 both scale with `stompReach`, from the height the dive started (`PowerState::stompFrom`, 4 px
 steps): 1 from `STOMP_HEIGHT` 130 (about a jump's top), up to 2.2, the effect with it), BLITZ (a press arms it for `SMASH_WINDOW` 16 frames; a
-hit while armed is 1.35 times as fast; a missed window fizzles; recharged while no rally runs). Speed and jump
+hit while armed is 1.35 times as fast; a missed window fizzles; recharged while no rally runs, and since protocol 17 also `SMASH_COOLDOWN` 15 s after a
+use or a fizzle, `PowerState::recharge`; its passive: each touch in a rally takes `TOUCH_CHARGE` 2.5 s off, in `powerHit`). Speed and jump
 changes apply only while a rally runs, so the Lua bots line up for the serve as before. `PowerState` (4 bytes in
 the team state since protocol 17; in `PhysicState` for the classic engine) carries the visual event (`fx`, `fxAge`) for the effects
 in `RenderManagerSDL::drawCourt`. Each character's look: `blobTexture(set, frame, colour, shadow, power)` bakes it into the coloured
