@@ -1125,7 +1125,10 @@ MatchStage::Result MatchStage::draw(IMGUI& imgui, const Setup& st, const std::fu
 	{
 		mSlamTime = t;
 		events.push_back({CourtView::SE_SLAM, -1, VS_AT, Color(255, 120, 20)});
-		sound("stage_boom.wav", 0.9f);
+		// its boom marks the room filling up; in 1v1 the stage is full the moment the two have arrived, and
+		// their entrances are sound enough
+		if (n > 2)
+			sound("stage_boom.wav", 0.9f);
 	}
 	if (!full || t > lastEnter + 0.9f)
 		mShowFull = full;
