@@ -66,7 +66,8 @@ the two blobs of a team. Teammates bump into each other; walking towards each ot
   `game()`, `LocalGameState`) or `SE_BURST` start `FxChannel::introAge` per blob, shaped and set off in the blob
   loop and `introStep`. Koloss floor cracks: `FxChannel::net`, a crack tree grown ahead of time, one generation
   per heavy breath (`CourtView::blobCrack`), kept while the koloss stands there; `drawStageBack`/`drawStageFront` draw the split
-  team light, the seam, plates (`SDL_RenderGeometry`), koloss cracks, the bolts between the front blobs, blitz sparks,
+  team light, the seam, plates (`SDL_RenderGeometry`), koloss cracks, the clash between the front blobs (two streams in their
+  colours meeting in a white-hot point that shifts with a slow push, sparks of both), blitz sparks,
   embers and fog. Big text (`IMGUI::doBigText`) uses a white copy of the font made at load time, tinted. TM_BEGIN
   starts a countdown on the server (`Room::countdown`, 4 s, called off when a seat comes free, `RoomInfo::countdown`
   3 2 1 0 in the room list), then the match; TM_BEGIN again during it starts at once. `TM_BOTPOWER`: the host

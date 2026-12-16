@@ -907,10 +907,10 @@ void RenderManagerSDL::decorateBlob(SDL_Surface* s, int frame, int power, const 
 	}
 	if (power == team::POWER_SPRINGER)
 	{
-		// an athletic headband round the head: blue with two white lines. Round, not a flat strip: it curves
+		// an athletic headband round the head: white with two blue lines. Round, not a flat strip: it curves
 		// with the head (lower in the middle), is thickest in front and thins as it turns away, darker there; a
-		// light top edge, a shadow on the head under it, its ends standing a pixel off the outline, and the two
-		// tails of its knot flying off the back
+		// light top edge, a shadow on the head under it, standing off the outline at the sides. A plain loop, as
+		// bought: no knot
 		auto own = [&](int x, int y, int r, int g, int b) {
 			// a pixel outside the blob, for the band's edge and the tails
 			if (x < 0 || y < 0 || x >= W || y >= H || solid(x, y)) return;
@@ -918,7 +918,6 @@ void RenderManagerSDL::decorateBlob(SDL_Surface* s, int frame, int power, const 
 			c.r = (Uint8)std::max(1, std::min(255, r)); c.g = (Uint8)std::max(1, std::min(255, g)); c.b = (Uint8)std::max(1, std::min(255, b)); c.a = 255;
 		};
 		const float MID = top + 19.f, SAG = 5.f, HALF = 6.4f, BULGE = 3.f;
-		int knotY = -1, knotX = -1;
 		for (int y = std::max(0, top + 8); y < std::min(H, top + 36); ++y)
 		{
 			if (xl[y] < 0) continue;
@@ -942,7 +941,7 @@ void RenderManagerSDL::decorateBlob(SDL_Surface* s, int frame, int power, const 
 				const float across = d / half;                                // -1 top edge .. 1 bottom edge
 				float shade = lit * (0.4f + 0.6f * front) * (across < -0.55f ? 1.18f : across > 0.6f ? 0.78f : 1.f);
 				const bool stripe = std::fabs(std::fabs(across) - 0.48f) < 0.14f;
-				const int r = stripe ? 245 : 40, g = stripe ? 245 : 95, b = stripe ? 250 : 225;
+				const int r = stripe ? 35 : 244, g = stripe ? 90 : 244, b = stripe ? 225 : 242;
 				put(x, y, (int)(r * shade), (int)(g * shade), (int)(b * shade), cover);
 				if (cover >= 1 && (x == xl[y] || x == xr[y]))
 				{
@@ -954,22 +953,8 @@ void RenderManagerSDL::decorateBlob(SDL_Surface* s, int frame, int power, const 
 						const float side = 0.55f - 0.08f * k;   // turning away: darker
 						own(x + dir * k, y, (int)(r * side), (int)(g * side), (int)(b * side));
 					}
-					if (dir > 0 && std::fabs(across) < 0.15f) { knotX = x + out; knotY = y; }
 				}
 			}
-		}
-		if (knotX >= 0)
-		{
-			// the knot's tails, flying out behind on the right
-			for (int t = 0; t < 2; ++t)
-				for (int k = 1; k <= 6 - t; ++k)
-				{
-					const int x = knotX + k, y = knotY + (t ? k : k / 2) - 1;
-					const float fade = 0.9f - k * 0.07f;
-					own(x, y, (int)(40 * fade), (int)(95 * fade), (int)(225 * fade));
-					own(x, y + 1, (int)(235 * fade), (int)(235 * fade), (int)(245 * fade));
-					own(x, y + 2, (int)(30 * fade), (int)(70 * fade), (int)(180 * fade));
-				}
 		}
 	}
 	else if (power == team::POWER_KOLOSS)
@@ -2464,20 +2449,61 @@ void RenderManagerSDL::drawStageFront(FxChannel& fx, const CourtView& v, int W, 
 		drawThickLine(Vector2(W / 2.f + stageRnd(-1, 1), 150), Vector2(W / 2.f + stageRnd(-1, 1), 500), 6, Color(255, 160, 80), 0.3f * v.seam * fl, true);
 		drawThickLine(Vector2(W / 2.f, 170), Vector2(W / 2.f, 480), 1.8f, Color(255, 245, 230), 0.7f * v.seam * fl, true);
 	}
-	// lightning between the two front blobs
+	// the clash behind the VS: the two front blobs' energies, each in its own colour, rushing in from either side
+	// and meeting in a white-hot point that shifts as one side gains, spraying sparks of both
 	if (v.bolts > 0 && v.boltFrom >= 0 && v.boltTo >= 0 && v.boltFrom < v.blobs && v.boltTo < v.blobs)
 	{
-		const Vector2 a(v.blobPos[v.boltFrom].x + 32, v.blobPos[v.boltFrom].y + oy - 4);
-		const Vector2 b(v.blobPos[v.boltTo].x - 32, v.blobPos[v.boltTo].y + oy - 4);
-		const int n = v.bolts > 0.7f ? 2 : 1;
-		for (int k = 0; k < n; ++k)
-			if (std::rand() % 100 < 55 + 40 * v.bolts)
+		const float I = v.bolts;
+		const Vector2 a(v.blobPos[v.boltFrom].x + 30, v.blobPos[v.boltFrom].y + oy - 4);
+		const Vector2 b(v.blobPos[v.boltTo].x - 30, v.blobPos[v.boltTo].y + oy - 4);
+		// the push: slow swings, now and then a shove
+		const float push = 0.5f + 0.16f * std::sin(t * 0.031f) + 0.07f * std::sin(t * 0.113f + 1) + 0.04f * std::sin(t * 0.47f);
+		// the push only shifts the clash a little either way of the middle
+		const Vector2 m = (a + b) * 0.5f + Vector2((push - 0.5f) * 40, 6 * std::sin(t * 0.07f));
+		auto brighten = [](const Color& c) { return Color(std::min(255, c.r + 110), std::min(255, c.g + 110), std::min(255, c.b + 110)); };
+		// behind the VS only, linking nobody: tongues of each side's energy rushing in from its side, dying
+		// where they meet the other's
+		auto tongues = [&](const Color& col, float side) {
+			const int N = 7;
+			for (int k = 0; k < N; ++k)
 			{
-				const Vector2 m((a.x + b.x) / 2 + stageRnd(-12, 12), (a.y + b.y) / 2 + stageRnd(-30, 30));
-				drawBolt(a + Vector2(0, stageRnd(-14, 14)), m, Color(190, 235, 255), 2);
-				drawBolt(b + Vector2(0, stageRnd(-14, 14)), m, Color(190, 235, 255), 2);
+				const float ph = std::fmod(t * (0.028f + 0.004f * (k % 3)) + k * 0.37f, 1.f);
+				const float reach = 62 * (0.7f + 0.3f * I);   // within the VS: never back over the blobs
+				const float y = (k - (N - 1) / 2.f) * 9 + 5 * std::sin(t * 0.09f + k * 1.9f);
+				const Vector2 head(m.x + side * reach * (1 - ph) * 0.9f, m.y + y * (1 - 0.6f * ph));
+				const float fade = std::sin(3.14159f * ph);
+				const float len = 22 + 18 * (1 - ph);
+				const Vector2 dir(-side, -y * 0.004f);
+				drawStreak(head, dir, len * 1.2f, 16 * fade, col, 0.35f * I * fade, true);
+				drawStreak(head, dir, len, 7 * fade, brighten(col), 0.75f * I * fade, true);
+				drawStreak(head, dir, len * 0.6f, 2.5f * fade, Color(255, 255, 255), 0.8f * I * fade, true);
 			}
-		drawGlow(Vector2((a.x + b.x) / 2, (a.y + b.y) / 2), 160 * v.bolts, Color(120, 170, 255), 0.4f * v.bolts, true);
+		};
+		const Color ca = v.blobColor[v.boltFrom], cb = v.blobColor[v.boltTo];
+		tongues(ca, -1);
+		tongues(cb, 1);
+		// the clash itself
+		const float beat = 0.8f + 0.2f * std::sin(t * 0.9f) + 0.15f * stageRnd(0, 1);
+		drawGlow(m, 260 * I * beat, brighten(ca), 0.45f * I, true);
+		drawGlow(m, 260 * I * beat, brighten(cb), 0.45f * I, true);
+		drawGlow(m, 120 * I * beat, Color(255, 255, 255), 1.f * I, true);
+		for (int n = 0; n < 4; ++n)
+		{
+			// sparks thrown off it, up and down, in both colours
+			const float ang = (stageRnd(0, 1) < 0.5f ? -1.5708f : 1.5708f) + stageRnd(-0.9f, 0.9f);
+			const float sp = stageRnd(3, 8) * (0.6f + 0.4f * I);
+			Particle q; q.kind = P_STREAK;
+			q.pos = m;
+			q.vel = Vector2(std::cos(ang) * sp, std::sin(ang) * sp);
+			q.gravity = 0.15f; q.drag = 0.93f; q.maxLife = stageRnd(10, 20); q.size = stageRnd(3, 5);
+			q.col = Color(255, 255, 255); q.col2 = n % 2 ? cb : ca; q.additive = true;
+			fx.parts.push_back(q);
+		}
+		if (std::rand() % 100 < 4)
+		{
+			Ring r; r.pos = m; r.radius = 70; r.width = 8; r.maxAge = 12; r.col = Color(255, 250, 235); r.additive = true;
+			fx.rings.push_back(r);
+		}
 	}
 	// blitz: little sparks jump over it now and then
 	for (int i = 0; i < v.blobs; ++i)

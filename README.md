@@ -77,8 +77,8 @@ This fork is not made by them and is not supported by them.
   cracks), BLITZ is struck by lightning; the power's name stamps in. Under a Koloss the floor cracks
   further with every heavy breath, Blitz crackles, Springer bounces on its toes like a boxer, and the two in front crack their
   necks, each in its own time. Each half of the stage
-  glows in its team's colour; once the room is full the VS slams in and burns, lightning between the
-  front blobs. The host changes mode, court length, touches, points to win and dash right there (a
+  glows in its team's colour; once the room is full the VS slams in and burns, and the front blobs'
+  energies clash between them, each in its own colour, pushing at the other. The host changes mode, court length, touches, points to win and dash right there (a
   new mode keeps the players' seats where it can, bots go first) and starts once every seat is
   taken: 3, 2, 1, BLOB for everyone in the room, the blobs charging up (START again skips it). The lineup turns into a
   scene: black bars slide in, the controls slide out, the camera moves in and the two in front close in
