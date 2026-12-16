@@ -493,8 +493,8 @@ static void simulate(const std::vector<int>& sides, const char* label, Settings 
 // ---------------------------------------------------------------- powers (Power.h)
 static void powerChecks()
 {
-	// jump height of slot 0 (1 vs 1, left blob) with a character, holding jump; airJumpAt: the
-	// power key at this frame (-1: never)
+	// jump height of slot 0 (1 vs 1, left blob) with a character, holding jump; airJumpAt: jump let go the frame
+	// before and pressed again at this frame (-1: never)
 	auto peak = [](int power, int airJumpAt) {
 		Settings set; set.power[0] = (uint8_t)power;
 		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
@@ -503,8 +503,7 @@ static void powerChecks()
 		for (int f = 0; f < 120; ++f)
 		{
 			Input in[4];
-			in[0].up = true;
-			in[0].power = f == airJumpAt;
+			in[0].up = f != airJumpAt - 1;
 			m.step(in);
 			top = std::min(top, m.state().blob[0].pos.y);
 		}
@@ -514,7 +513,16 @@ static void powerChecks()
 	std::printf("jump heights: normal %.0f, springer %.0f, springer + air jump at the top %.0f, koloss %.0f\n", normal, spring,
 		peak(POWER_SPRINGER, 20), giant);
 	CHECK(spring > normal * 1.12f && spring < normal * 1.18f, "springer jumps about 15 % higher");
-	CHECK(peak(POWER_SPRINGER, 26) > spring + 70 && peak(POWER_SPRINGER, 26) < spring + 160, "springer: the power key in the air jumps once more");
+	CHECK(peak(POWER_SPRINGER, 26) > spring + 70 && peak(POWER_SPRINGER, 26) < spring + 160, "springer: jump pressed again in the air jumps once more");
+	{
+		// the power key does nothing for a springer
+		Settings set; set.power[0] = POWER_SPRINGER;
+		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+		State st0 = m.state(); st0.running = true; st0.ballPos = Vector2(600, 100); m.setState(st0);
+		float top = GROUND_PLANE_HEIGHT;
+		for (int f = 0; f < 120; ++f) { Input in[4]; in[0].up = true; in[0].power = f == 26; m.step(in); top = std::min(top, m.state().blob[0].pos.y); }
+		CHECK(GROUND_PLANE_HEIGHT - top < spring + 1, "springer: the power key does nothing");
+	}
 	CHECK(peak(POWER_NONE, 20) <= normal + 0.5f, "normal blob: no air jump");
 	CHECK(std::fabs(giant - normal) < 1.f, "koloss jumps as high as a normal blob");
 
@@ -527,7 +535,8 @@ static void powerChecks()
 		for (int f = 0; f < 10; ++f) { Input in[4]; in[0].right = true; m.step(in); }
 		return m.state().blob[0].pos.x - x0;
 	};
-	CHECK(run(POWER_SPRINGER) < run(POWER_NONE) && run(POWER_KOLOSS) < run(POWER_NONE), "springer and koloss run slower");
+	CHECK(run(POWER_SPRINGER) > run(POWER_NONE) * 1.05f, "springer runs faster");
+	CHECK(run(POWER_KOLOSS) < run(POWER_NONE), "koloss runs slower");
 
 	// koloss: bigger, the feet stay on the ground, kept off the net by its size
 	CHECK(std::fabs(lowerSphere(Vector2(0, GROUND_PLANE_HEIGHT), POWER_KOLOSS).y + lowerRadius(POWER_KOLOSS)
@@ -652,20 +661,26 @@ static void powerChecks()
 			CHECK(!m.state().blob[0].power.heavy && m.state().blob[1].power.fx != FX_HEAVY && m.state().ballVel.y < 0,
 				"koloss: a heavy ball touched by a teammate is a normal ball");
 		}
-		// which koloss hits are heavy: a left blob, half court 400, net at x 400
+		// which koloss hits are heavy: in the air, running towards the opponents (a left blob)
 		{
-			auto heavyFor = [](bool air, Vector2 out, float netDist) {
+			auto heavyFor = [](bool air, float velX) {
 				PowerState s; s.heavy = true;
-				powerHeavy(s, POWER_KOLOSS, true, air, out, 1.f, netDist, 400);
+				powerHeavy(s, POWER_KOLOSS, true, air, onTheRun(velX, 1.f));
 				return s.heavy;
 			};
-			CHECK(heavyFor(true, Vector2(12, 5), 80), "koloss: a spike down from the front zone is heavy");
-			CHECK(heavyFor(true, Vector2(12, -5), 80), "koloss: a flat spike from the front zone is heavy");
-			CHECK(!heavyFor(true, Vector2(6, -12), 80), "koloss: a high ball from the front zone is not heavy");
-			CHECK(heavyFor(true, Vector2(13, -2), 300), "koloss: a flat drive from the back is heavy");
-			CHECK(!heavyFor(true, Vector2(9, -9), 300), "koloss: a lob from the back is not heavy");
-			CHECK(!heavyFor(false, Vector2(12, 5), 80), "koloss: a hit from the ground is not heavy");
-			CHECK(!heavyFor(true, Vector2(-12, 5), 80), "koloss: a ball back to its own side is not heavy");
+			CHECK(heavyFor(true, BLOBBY_SPEED), "koloss: a hit in the air running forward is heavy");
+			CHECK(!heavyFor(true, 0), "koloss: a hit in the air standing is not heavy");
+			CHECK(!heavyFor(true, -BLOBBY_SPEED), "koloss: a hit in the air running back is not heavy");
+			CHECK(!heavyFor(false, BLOBBY_SPEED), "koloss: a hit from the ground is not heavy");
+		}
+		// springer: a hit in the air running forward leaves faster, with its effect
+		{
+			PowerState s;
+			const float swift = powerHit(s, POWER_SPRINGER, true, true, true);
+			CHECK(swift > 1.05f && s.fx == FX_SMASH, "springer: a hit in the air on the run is faster");
+			PowerState t;
+			CHECK(powerHit(t, POWER_SPRINGER, true, true, false) == 1.f && powerHit(t, POWER_SPRINGER, true, false, true) == 1.f
+				&& t.fx == FX_NONE, "springer: standing or from the ground a normal hit");
 		}
 	}
 	{
@@ -699,12 +714,17 @@ static void powerChecks()
 		std::printf("stomp: ball speed up after the landing %.1f (plain landing %.1f, second stomp %.1f)\n", lifted, plainLand, again);
 		CHECK(lifted <= STOMP_LIFT + 0.5f, "koloss: a stomp lifts a low ball next to it");
 		CHECK(plainLand > 0 && again > 0, "koloss: no lift from a plain landing or a second stomp in the rally");
+		// from higher it reaches further: a ball 300 to the side
+		PowerState low, high;
+		low.stompFrom = (uint8_t)(STOMP_HEIGHT / 4); high.stompFrom = 100;   // 400 px up
+		CHECK(STOMP_REACH * stompReach(low) < 200 && STOMP_REACH * stompReach(high) > 300,
+			"koloss: a stomp from higher reaches further");
 	}
 	{
 		PowerState a, b;
-		a.heavy = true; a.stomping = true; a.armed = 16; a.charged = false;
-		uint8_t buf[3]; a.pack(buf); b.unpack(buf);
-		CHECK(b.heavy && b.stomping && b.armed == 16 && !b.charged, "koloss: heavy and stomp go through the network");
+		a.heavy = true; a.stomping = true; a.armed = 16; a.charged = false; a.stompFrom = 77;
+		uint8_t buf[PowerState::PACKED]; a.pack(buf); b.unpack(buf);
+		CHECK(b.heavy && b.stomping && b.armed == 16 && !b.charged && b.stompFrom == 77, "koloss: heavy and stomp go through the network");
 	}
 	{
 		Settings set; set.power[0] = POWER_BLITZ;
@@ -758,16 +778,17 @@ static void powerChecks()
 		Settings set; set.power[0] = POWER_SPRINGER; set.power[1] = POWER_BLITZ;
 		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
 		State st = m.state(); st.running = true; m.setState(st);
-		for (int f = 0; f < 30; ++f) { Input in[4]; in[0].up = true; in[0].power = f == 12; in[1].power = f == 20; m.step(in); }
+		for (int f = 0; f < 30; ++f) { Input in[4]; in[0].up = f != 11; in[1].power = f == 20; m.step(in); }
 		RakNet::BitStream bs;
 		writeState(bs, m.state());
 		State back = m.state();
 		back.blob[0].power = PowerState(); back.blob[1].power = PowerState();
 		bool ok = readState(bs, back);
-		uint8_t a[3], b[3], c[3], d[3];
+		const int P = PowerState::PACKED;
+		uint8_t a[P], b[P], c[P], d[P];
 		m.state().blob[0].power.pack(a); back.blob[0].power.pack(b);
 		m.state().blob[1].power.pack(c); back.blob[1].power.pack(d);
-		CHECK(ok && std::memcmp(a, b, 3) == 0 && std::memcmp(c, d, 3) == 0 && !m.state().blob[0].power.airJump && m.state().blob[1].power.armed > 0,
+		CHECK(ok && std::memcmp(a, b, P) == 0 && std::memcmp(c, d, P) == 0 && !m.state().blob[0].power.airJump && m.state().blob[1].power.armed > 0,
 			"power state survives the network");
 	}
 }

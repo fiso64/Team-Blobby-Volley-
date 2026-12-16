@@ -58,7 +58,7 @@ str = u8 length + bytes (at most 32)
 namespace team
 {
 
-const unsigned char PROTOCOL = 16;   // 16: each seat's colour in the room list (the room shows the blobs); 15: a ball off a wall or the net may be played again by the same blob (no double touch), a heavy receive is never a dead ball (HEAVY_KEEP); 14: koloss heavy only from spikes (flat or down, Power.h powerHeavy), and only for opponents; 13: koloss heavy hits and stomp, take a bot's seat in a running room (TM_TAKE), seat colors in TM_SEATS; 12: blob characters with powers (Power.h); 3: serve toss, dash; 4: dash scales with the court, spectators, chat; 5: team chat; 6: dash in 1 vs 1 (room flag); 7: dash hits are faster; 8: dash per side in every mode, fast dash hits a room flag; 9: dash modes (sideways, all ways), delay, last direction, down input; 10: dash cooldown once per ball; 11: dash hits go towards the dash, the serve too
+const unsigned char PROTOCOL = 17;   // 17: rebalance: springer runs faster, air jump by jump again, swift hits; koloss heavy from any air hit on the run, the stomp reaches further from higher (PowerState 4 bytes); 16: each seat's colour in the room list (the room shows the blobs); 15: a ball off a wall or the net may be played again by the same blob (no double touch), a heavy receive is never a dead ball (HEAVY_KEEP); 14: koloss heavy only from spikes (flat or down, Power.h powerHeavy), and only for opponents; 13: koloss heavy hits and stomp, take a bot's seat in a running room (TM_TAKE), seat colors in TM_SEATS; 12: blob characters with powers (Power.h); 3: serve toss, dash; 4: dash scales with the court, spectators, chat; 5: team chat; 6: dash in 1 vs 1 (room flag); 7: dash hits are faster; 8: dash per side in every mode, fast dash hits a room flag; 9: dash modes (sideways, all ways), delay, last direction, down input; 10: dash cooldown once per ball; 11: dash hits go towards the dash, the serve too
 const int CHAT_MAX = 60;           // characters in a chat message
 const int INPUT_REDUNDANCY = 12;   // inputs repeated in every TM_INPUT, so lost packets don't matter
 
@@ -138,7 +138,7 @@ inline void writeState(RakNet::BitStream& s, const State& st)
 		uint8_t dash[4];
 		st.blob[i].dash.pack(dash);
 		for (uint8_t d : dash) s.Write(d);
-		uint8_t power[3];
+		uint8_t power[PowerState::PACKED];
 		st.blob[i].power.pack(power);
 		for (uint8_t d : power) s.Write(d);
 	}
@@ -176,7 +176,7 @@ inline bool readState(RakNet::BitStream& s, State& st)
 		for (uint8_t& d : dash)
 			if (!s.Read(d)) return false;
 		st.blob[i].dash.unpack(dash);
-		uint8_t power[3];
+		uint8_t power[PowerState::PACKED];
 		for (uint8_t& d : power)
 			if (!s.Read(d)) return false;
 		st.blob[i].power.unpack(power);

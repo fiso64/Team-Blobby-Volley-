@@ -4,18 +4,20 @@ team engine (team::Match) and the classic engine (PhysicWorld), so a power works
 the same in local games, team games and online.
 
   NORMAL    no power; dashes if the room or the settings allow it
-  SPRINGER  jumps higher and can jump once more in the air (the power key);
-            recharged on landing. Runs a bit slower.
+  SPRINGER  jumps higher, runs a bit faster, and can jump once more in the air (jump
+            pressed again in the air; recharged on landing). A hit in the air while
+            running towards the opponents leaves a bit faster (SWIFT_HIT). The power
+            key does nothing.
   KOLOSS    a quarter bigger: blocks and reaches more; runs a bit slower.
-            Heavy attacks: its hits in the air are a bit faster. A real attack
-            leaves the ball heavy: a spike from the front zone (near the net),
-            flat or down (HEAVY_FRONT_ANGLE), or from further back a hard drive
-            at an even flatter angle (HEAVY_BACK_ANGLE). A ball hit up is never heavy. The next touch by an opponent then keeps part of
-            the ball's speed (HEAVY_CARRY): a spike received from above goes out
-            low, a drive pushes the receive back. Any other hit is a normal ball,
-            and a teammate's touch takes the weight off without any effect.
+            Heavy attacks: its hits in the air are a bit faster, and a hit in the air
+            while it runs towards the opponents leaves the ball heavy. The next touch
+            by an opponent then keeps part of the ball's speed (HEAVY_CARRY): a spike
+            received from above goes out low, a drive pushes the receive back. Any
+            other hit is a normal ball, and a teammate's touch takes the weight off
+            without any effect.
             Stomp (power key in the air): dives down; landing next to a low ball on
-            its own side bounces the ball up (once per rally, recharged for each serve).
+            its own side bounces the ball up (once per rally, recharged for each
+            serve). The higher the dive started, the further it reaches (stompReach).
   BLITZ     press the power key just before a hit: the ball leaves much
             faster. Once per rally: a press arms it for SMASH_WINDOW frames, the
             hit uses it, a press without a hit wastes it. Recharged for each serve.
@@ -57,8 +59,8 @@ inline const char* powerInfo(int p, int line)
 {
 	static const char* text[POWER_COUNT][2] = {
 		{"THE CLASSIC BLOB", "NO SPECIAL POWER"},
-		{"JUMPS 15 % HIGHER", "POWER KEY: JUMP IN THE AIR"},
-		{"SPIKES HEAVY, HARD TO TAKE", "POWER KEY: STOMP LIFTS BALL"},
+		{"JUMPS HIGHER, RUNS FASTER", "JUMP AGAIN IN THE AIR"},
+		{"HEAVY HITS ON THE RUN", "POWER KEY: STOMP LIFTS BALL"},
 		{"POWER KEY JUST BEFORE A HIT", "THE BALL FLIES MUCH FASTER"},
 	};
 	return text[clampPower(p)][line ? 1 : 0];
@@ -68,7 +70,6 @@ inline const char* powerCost(int p)
 {
 	switch (clampPower(p))
 	{
-		case POWER_SPRINGER: return "RUNS SLOWER";
 		case POWER_KOLOSS: return "RUNS SLOWER";
 		case POWER_BLITZ: return "ONE SMASH PER RALLY";
 		default: return "";
@@ -78,7 +79,7 @@ inline const char* powerCost(int p)
 // running speed (times BLOBBY_SPEED) and jump start speed (times BLOBBY_JUMP_ACCELERATION:
 // 1.072 = 15 % higher). Only in a rally: while the ball waits for the serve
 // every blob moves like a normal one (the CPU scripts line up for the serve in normal steps)
-inline float powerSpeed(int p, bool rally = true) { return !rally ? 1.f : p == POWER_SPRINGER || p == POWER_KOLOSS ? 0.9f : 1.f; }
+inline float powerSpeed(int p, bool rally = true) { return !rally ? 1.f : p == POWER_SPRINGER ? 1.1f : p == POWER_KOLOSS ? 0.9f : 1.f; }
 inline float powerJump(int p, bool rally = true) { return !rally ? 1.f : p == POWER_SPRINGER ? 1.072f : 1.f; }
 // body size (collision spheres and picture)
 inline float powerSize(int p) { return p == POWER_KOLOSS ? 1.25f : 1.f; }
@@ -90,12 +91,11 @@ const float HEAVY_HIT = 1.1f;       // ball speed of a koloss hit (times the nor
 const float HEAVY_CARRY = 0.55f;    // share of a heavy ball's speed that a receive keeps ...
 const float HEAVY_OWN = 0.85f;      // ... added to this share of a normal hit
 const float HEAVY_KEEP = 0.55f;     // a heavy receive keeps at least this share of the normal hit's rise and forward speed
-const float HEAVY_FRONT = 0.4f;     // front zone: this share of the own half next to the net
-const float HEAVY_FRONT_ANGLE = 0.58f; // there an attack may rise at most this much per unit forward (about 30 degrees)
-const float HEAVY_BACK_ANGLE = 0.27f;  // behind it: a drive at most this much (about 15 degrees)
+const float SWIFT_HIT = 1.08f;      // ball speed of a springer hit in the air on the run (times the normal hit)
 const float STOMP_SPEED = 20.f;     // the stomp dives down at this speed
 const float STOMP_REACH = 190.f;    // a ball this far to the side ...
 const float STOMP_LOW = 280.f;      // ... and its middle this low over the ground bounces up from a stomp
+const float STOMP_HEIGHT = 130.f;   // from a dive started this high (about the top of a jump); higher: further
 const float STOMP_LIFT = -13.f;     // to this vertical speed
 
 /// the feet stay on the ground: a bigger blob's middle is higher by this
@@ -125,18 +125,21 @@ struct PowerState
 	bool inAir = false;      // KOLOSS: in the air in the last frame (its landing)
 	bool heavy = false;      // KOLOSS: its hit made the ball heavy, until the next touch by another blob
 	bool stomping = false;   // KOLOSS: diving down
+	uint8_t stompFrom = 0;   // KOLOSS: how high over the ground the dive started, in 4 px
 	uint8_t armed = 0;       // BLITZ: frames the smash stays armed (at most 63)
 	uint8_t fx = FX_NONE;    // the last effect ...
 	uint8_t fxAge = 255;     // ... and frames since it, up to 255
 
-	/// three bytes for the network
-	void pack(uint8_t out[3]) const
+	/// four bytes for the network
+	static const int PACKED = 4;
+	void pack(uint8_t out[PACKED]) const
 	{
 		out[0] = (uint8_t)((upHeld ? 1 : 0) | (keyHeld ? 2 : 0) | (airJump ? 4 : 0) | (charged ? 8 : 0) | ((fx & 7) << 4) | (inAir ? 128 : 0));
 		out[1] = (uint8_t)((armed & 63) | (heavy ? 64 : 0) | (stomping ? 128 : 0));
 		out[2] = fxAge;
+		out[3] = stompFrom;
 	}
-	void unpack(const uint8_t in[3])
+	void unpack(const uint8_t in[PACKED])
 	{
 		upHeld = in[0] & 1;
 		keyHeld = in[0] & 2;
@@ -148,21 +151,23 @@ struct PowerState
 		heavy = in[1] & 64;
 		stomping = in[1] & 128;
 		fxAge = in[2];
+		stompFrom = in[3];
 	}
 	void effect(PowerFx f) { fx = f; fxAge = 0; }
 };
 
-/// one frame, before the blob moves: the air jump (sets vel.y) and arming the smash.
-/// rally: the ball is in play (not hanging for the serve).
-inline void powerStep(PowerState& s, int p, bool up, bool key, bool onGround, bool rally, Vector2& vel)
+/// one frame, before the blob moves: the air jump (sets vel.y), the stomp and arming the smash.
+/// rally: the ball is in play (not hanging for the serve); height: the blob over the ground.
+inline void powerStep(PowerState& s, int p, bool up, bool key, bool onGround, bool rally, Vector2& vel, float height)
 {
 	if (s.fxAge < 255)
 		s.fxAge++;
 	if (p == POWER_SPRINGER)
 	{
+		// jump pressed again in the air
 		if (onGround)
 			s.airJump = true;
-		else if (key && !s.keyHeld && s.airJump)
+		else if (up && !s.upHeld && s.airJump)
 		{
 			vel.y = BLOBBY_JUMP_ACCELERATION * powerJump(p) * AIR_JUMP;
 			s.airJump = false;
@@ -189,6 +194,7 @@ inline void powerStep(PowerState& s, int p, bool up, bool key, bool onGround, bo
 			vel.y = std::max(vel.y, STOMP_SPEED);
 			s.airJump = false;
 			s.stomping = true;
+			s.stompFrom = (uint8_t)std::max(0.f, std::min(255.f, height / 4));
 		}
 		s.inAir = !onGround;
 	}
@@ -217,6 +223,13 @@ inline void powerStep(PowerState& s, int p, bool up, bool key, bool onGround, bo
 	s.keyHeld = key;
 }
 
+/// how far a stomp reaches (1: as from the top of a plain jump): more the higher the dive started, e.g. after a
+/// dash up
+inline float stompReach(const PowerState& s)
+{
+	return std::max(0.8f, std::min(2.2f, (s.stompFrom * 4.f + 170) / (STOMP_HEIGHT + 170)));
+}
+
 /// the frame a stomp lands (after powerStep): a low ball near the koloss on its side bounces up,
 /// once per rally. ballHere: the ball is on the koloss's side. Returns whether it did.
 inline bool powerStomp(PowerState& s, int p, const Vector2& pos, const Vector2& ball, Vector2& ballVel,
@@ -224,7 +237,8 @@ inline bool powerStomp(PowerState& s, int p, const Vector2& pos, const Vector2& 
 {
 	if (p != POWER_KOLOSS || s.fx != FX_STOMP || s.fxAge != 0 || !s.charged || !rally || !ballHere)
 		return false;
-	if (std::abs(ball.x - pos.x) > STOMP_REACH || ball.y < GROUND_PLANE_HEIGHT_MAX - STOMP_LOW)
+	const float reach = stompReach(s);
+	if (std::abs(ball.x - pos.x) > STOMP_REACH * reach || ball.y < GROUND_PLANE_HEIGHT_MAX - STOMP_LOW * (1 + 0.5f * (reach - 1)))
 		return false;
 	ballVel.y = std::min(ballVel.y, STOMP_LIFT);
 	ballVel.x *= 0.4f;
@@ -233,13 +247,21 @@ inline bool powerStomp(PowerState& s, int p, const Vector2& pos, const Vector2& 
 }
 
 /// a hit: the factor for the ball speed (SMASH_BOOST if an armed smash is used now, HEAVY_HIT for
-/// a koloss hit in the air; from the ground a koloss hits like any blob)
-inline float powerHit(PowerState& s, int p, bool rally, bool air)
+/// a koloss hit in the air, SWIFT_HIT for a springer hit in the air on the run; from the ground they hit like
+/// any blob). running: the blob runs towards the opponents (onTheRun)
+inline float powerHit(PowerState& s, int p, bool rally, bool air, bool running)
 {
 	if (p == POWER_KOLOSS)
 	{
-		s.heavy = false;    // powerHeavy decides once the ball's new direction is known
+		s.heavy = false;    // powerHeavy decides
 		return air && rally ? HEAVY_HIT : 1.f;
+	}
+	if (p == POWER_SPRINGER)
+	{
+		if (!air || !rally || !running)
+			return 1.f;
+		s.effect(FX_SMASH);   // for a springer: the swift hit
+		return SWIFT_HIT;
 	}
 	if (p != POWER_BLITZ || !rally || s.armed == 0)
 		return 1.f;
@@ -249,20 +271,15 @@ inline float powerHit(PowerState& s, int p, bool rally, bool air)
 	return SMASH_BOOST;
 }
 
-/// a koloss hit, after the ball's new speed is set: is it an attack that makes the ball heavy?
-/// out = the new ball speed (y grows downwards), toward = +1 if the opponents are at larger x,
-/// netDist = the blob's distance to the net, half = the width of one half of the court
-inline void powerHeavy(PowerState& s, int p, bool rally, bool air, const Vector2& out, float toward, float netDist, float half)
+/// running towards the opponents: blobVelX the blob's sideways speed, toward = +1 if the opponents are at larger x
+inline bool onTheRun(float blobVelX, float toward) { return blobVelX * toward > 0.5f; }
+
+/// a koloss hit: does it make the ball heavy? A hit in the air while it runs towards the opponents
+inline void powerHeavy(PowerState& s, int p, bool rally, bool air, bool running)
 {
 	if (p != POWER_KOLOSS)
 		return;
-	const float forward = out.x * toward;
-	if (!rally || !air || forward <= 0)
-		s.heavy = false;
-	else if (netDist < half * HEAVY_FRONT)
-		s.heavy = -out.y <= forward * HEAVY_FRONT_ANGLE;      // front zone: a spike, flat or down
-	else
-		s.heavy = -out.y <= forward * HEAVY_BACK_ANGLE;       // back: a flat, hard drive
+	s.heavy = rally && air && running;
 }
 
 /// a heavy ball received by an opponent: the new ball speed (hit = the receive as a normal hit, in = the ball's
@@ -289,7 +306,15 @@ inline int powerGlow(const PowerState& s, int p)
 	return s.armed > 0 ? 2 : s.charged ? 1 : 0;
 }
 
-/// CPU players: whether a bot presses its power key now. me: blob position and
+/// CPU players: a bot's jump key. A springer that wants its air jump (powerBot) lets go of jump for a frame and
+/// presses it again
+inline bool botJump(const PowerState& s, int p, bool up, bool wantPower)
+{
+	if (p != POWER_SPRINGER || !wantPower)
+		return up;
+	return !s.upHeld;
+}
+/// whether a bot presses its power key now (a springer: whether it wants its air jump, see botJump). me: blob position and
 /// velocity, ball: position and velocity, ballHere: the ball is on the bot's side,
 /// towardsNet: 1 for the left side, -1 for the right.
 inline bool powerBot(const PowerState& s, int p, const Vector2& me, const Vector2& meVel, bool onGround,
@@ -304,7 +329,7 @@ inline bool powerBot(const PowerState& s, int p, const Vector2& me, const Vector
 		const Vector2 next = ball + ballVel * 6.f;
 		const float dx = next.x - me.x;
 		if (next.y < top.y - 15 && next.y > top.y - 200 && dx * dx < 80 * 80)
-			return !s.keyHeld;
+			return true;   // a press of jump (botJump)
 	}
 	else if (p == POWER_KOLOSS && !onGround && s.airJump && s.charged && meVel.y > -4)
 	{

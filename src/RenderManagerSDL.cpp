@@ -1831,6 +1831,39 @@ void RenderManagerSDL::spawnPowerFx(FxChannel& fx, const CourtView& v)
 				break;
 			}
 			case team::FX_SMASH:
+				if (v.blobPower[i] == team::POWER_SPRINGER)
+				{
+					// a springer's swift hit: a gust of wind along the shot, streaks of air, a ring of it, a nudge
+					const Vector2 mid(pos.x, pos.y + 45 - 44.5f * k);
+					Vector2 dir = v.ball - mid;
+					const float dl = dir.length();
+					dir = dl > 0.01f ? dir / dl : Vector2(0, -1);
+					const float base = std::atan2(dir.y, dir.x);
+					for (int n = 0; n < 28; ++n)
+					{
+						Particle q; q.kind = P_STREAK;
+						const float a = base + rnd(-0.45f, 0.45f), sp = rnd(9, 20);
+						q.pos = v.ball - dir * rnd(0, 30);
+						q.vel = Vector2(std::cos(a) * sp, std::sin(a) * sp);
+						q.maxLife = rnd(10, 20); q.size = rnd(3, 6); q.drag = 0.9f;
+						q.col = Color(235, 250, 255); q.col2 = Color(60, 170, 255); q.additive = true;
+						fx.parts.push_back(q);
+					}
+					for (int n = 0; n < 8; ++n)
+					{
+						Particle q; q.kind = P_SMOKE;
+						q.pos = v.ball - dir * rnd(10, 40) + Vector2(rnd(-10, 10), rnd(-10, 10));
+						q.vel = dir * rnd(2, 6);
+						q.maxLife = rnd(14, 24); q.size = rnd(18, 28); q.grow = 1.2f; q.drag = 0.9f;
+						q.col = Color(235, 248, 255); q.col2 = Color(170, 215, 255);
+						fx.parts.push_back(q);
+					}
+					Ring r; r.pos = v.ball; r.maxAge = 14; r.radius = 70; r.width = 10; r.col = Color(160, 230, 255); r.additive = true;
+					fx.rings.push_back(r);
+					fx.kick = fx.kick + dir * 5.f;
+					fx.trauma = std::max(fx.trauma, 0.2f);
+					break;
+				}
 			{
 				// the smash: impact frame, flash, heavy shake and a push along the shot, shock waves,
 				// sparks thrown along the shot, speed lines, a fire trail
@@ -1953,8 +1986,10 @@ void RenderManagerSDL::spawnPowerFx(FxChannel& fx, const CourtView& v)
 			}
 			case team::FX_STOMP:
 			{
-				// the stomp lands: the ground cracks, sand flies, a shock wave runs along the ground
-				fx.trauma = std::max(fx.trauma, 0.55f);
+				// the stomp lands: the ground cracks, sand flies, a shock wave runs along the ground; all of it
+				// bigger the higher the dive started (as far as it reaches)
+				const float reach = team::stompReach(ps);
+				fx.trauma = std::max(fx.trauma, std::min(1.f, 0.55f * reach));
 				fx.kick = fx.kick + Vector2(0, 9);
 				fx.punch = std::max(fx.punch, 0.015f);
 				for (int n = 0; n < 22; ++n)
@@ -1975,7 +2010,7 @@ void RenderManagerSDL::spawnPowerFx(FxChannel& fx, const CourtView& v)
 					Particle q; q.kind = P_SMOKE;
 					const float dir = n % 2 ? 1.f : -1.f;
 					q.pos = feet + Vector2(dir * rnd(10, 50), rnd(-14, 2));
-					q.vel = Vector2(dir * rnd(2.5f, 9.f), rnd(-3.f, -0.3f));
+					q.vel = Vector2(dir * rnd(2.5f, 9.f) * reach, rnd(-3.f, -0.3f));
 					q.maxLife = rnd(30, 48); q.size = rnd(34, 56); q.grow = 1.3f; q.drag = 0.92f;
 					q.col = Color(190, 150, 95); q.col2 = Color(225, 205, 165);
 					fx.parts.push_back(q);
@@ -1990,9 +2025,9 @@ void RenderManagerSDL::spawnPowerFx(FxChannel& fx, const CourtView& v)
 					q.col = Color(200, 165, 110); q.col2 = Color(230, 215, 180);
 					fx.parts.push_back(q);
 				}
-				Ring r; r.pos = feet; r.maxAge = 26; r.radius = 190; r.width = 30; r.col = Color(120, 85, 40); r.flat = true;
+				Ring r; r.pos = feet; r.maxAge = 26; r.radius = 190 * reach; r.width = 30; r.col = Color(120, 85, 40); r.flat = true;
 				fx.rings.push_back(r);
-				Ring r2 = r; r2.maxAge = 18; r2.radius = 150; r2.width = 14; r2.col = Color(255, 245, 210); r2.additive = true;
+				Ring r2 = r; r2.maxAge = 18; r2.radius = 150 * reach; r2.width = 14; r2.col = Color(255, 245, 210); r2.additive = true;
 				fx.rings.push_back(r2);
 				for (int c = 0; c < 6; ++c)
 				{
@@ -2004,7 +2039,7 @@ void RenderManagerSDL::spawnPowerFx(FxChannel& fx, const CourtView& v)
 					for (int m = 0; m < 6; ++m)
 					{
 						cr.p[m] = p;
-						p = p + Vector2(dir * rnd(9, 20), drift + rnd(-2.5f, 2.5f));
+						p = p + Vector2(dir * rnd(9, 20) * reach, drift + rnd(-2.5f, 2.5f));
 					}
 					fx.cracks.push_back(cr);
 				}

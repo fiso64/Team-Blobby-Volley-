@@ -289,6 +289,10 @@ PlayerInputAbs ScriptedInputSource::getNextInput()
 		powerKey = team::powerBot(real.getBlobPower(mSide), power, me, real.getBlobVelocity(mSide), me.y >= GROUND_PLANE_HEIGHT,
 			ball, real.getBallVelocity(), (ball.x < MatchSettings::net()) == (mSide == LEFT_PLAYER),
 			real.logicState.isGameRunning, mSide == LEFT_PLAYER ? 1 : -1);
+		// a springer's air jump is a press of jump
+		wantjump = team::botJump(real.getBlobPower(mSide), power, wantjump, powerKey);
+		if (power == team::POWER_SPRINGER)
+			powerKey = false;
 	}
 	PlayerInputAbs raw_input{wantleft, wantright, wantjump};
 	raw_input.setPower(powerKey);

@@ -52,13 +52,14 @@ This fork is not made by them and is not supported by them.
   PREVIEW shows the match as set up instead, played by two CPUs, with all the controls over it
   (in an online room too: every seat played by a bot, only on your screen).
 - Blob characters: for local matches on NEXT MATCH, online on your own seat card in the room (the host: the bots' too); a click on its name picks the next one. NORMAL: no power. SPRINGER: jumps 15 % higher
-  and once more in the air with the power key, runs 10 % slower. KOLOSS: a quarter bigger (blocks
-  and reaches more), runs 10 % slower; its hits in the air are 10 % faster, and a real attack makes the
-  ball heavy: a spike near the net that goes flat or down (at most about 30 degrees up), or from
-  further back a hard flat drive (at most about 15 degrees up). The next opponent to touch a heavy
+  and once more in the air by pressing jump again, runs 10 % faster; a hit in the air while running
+  towards the other side is 8 % faster, with a gust of wind (its power key does nothing for now).
+  KOLOSS: a quarter bigger (blocks and reaches more), runs 10 % slower; its hits in the air are 10 %
+  faster, and a hit in the air while running towards the other side makes the ball heavy. The next opponent to touch a heavy
   ball keeps part of its speed, so a spike received from above goes out low and a drive pushes the
   receive on, but a receive that touches the ball still goes up and forward. Other hits are normal, and a teammate's touch takes the weight off. The power key in the air stomps: it dives down, and its landing
-  bounces a low ball next to it back up (once per rally). BLITZ: the power key just before a hit
+  bounces a low ball next to it back up (once per rally); the higher the dive starts (say after a dash up),
+  the further the stomp reaches. BLITZ: the power key just before a hit
   sends the ball 1.35 times as fast; one try per ball, recharged at the serve. The speed and jump
   changes only apply during a rally. CPU players use the powers too. Each power has its own effects.
   Not in the classic 1 vs 1 lobby.

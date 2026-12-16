@@ -146,8 +146,13 @@ Input Bot::think(const Match& m, int slot)
 	// the character's power (Power.h): air jump, smash
 	const int p = m.settings().power[slot];
 	if (p != POWER_NONE)
-		in.power = powerBot(me.power, p, me.pos, me.vel, me.pos.y >= GROUND_PLANE_HEIGHT, s.ballPos, s.ballVel,
+	{
+		const bool want = powerBot(me.power, p, me.pos, me.vel, me.pos.y >= GROUND_PLANE_HEIGHT, s.ballPos, s.ballVel,
 			onMySide(s.ballPos.x), s.running, left ? 1 : -1);
+		// a springer's air jump is a press of jump
+		in.up = botJump(me.power, p, in.up, want);
+		in.power = p != POWER_SPRINGER && want;
+	}
 	return in;
 }
 

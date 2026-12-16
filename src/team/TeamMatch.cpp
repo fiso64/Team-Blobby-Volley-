@@ -78,7 +78,7 @@ void Match::handleBlob(int i, const Input& in)
 	bool ground = b.pos.y >= GROUND_PLANE_HEIGHT;
 	float g = GRAVITATION;
 	// the character's power (Power.h): the air jump, arming the smash
-	powerStep(b.power, p, in.up, in.power, ground, mS.running, b.vel);
+	powerStep(b.power, p, in.up, in.power, ground, mS.running, b.vel, GROUND_PLANE_HEIGHT - b.pos.y);
 	// KOLOSS: a landing stomp bounces a low ball near it up
 	powerStomp(b.power, p, b.pos, mS.ballPos, mS.ballVel,
 		(mS.ballPos.x < mSet.width / 2) == (b.side == SIDE_LEFT), mS.running && mS.ballValid);
@@ -141,11 +141,12 @@ bool Match::hitBall(int i)
 	float speed = BALL_COLLISION_VELOCITY * (mSet.dashBoost && dashHit(b.dash) ? DASH_HIT_BOOST : 1.f);
 	// BLITZ: an armed smash, KOLOSS: a heavy hit (only for a valid ball in play)
 	const Vector2 incoming = mS.ballVel;
+	// KOLOSS and SPRINGER: what a hit in the air on the run towards the opponents does
+	const bool running = onTheRun(b.vel.x, b.side == SIDE_LEFT ? 1.f : -1.f);
 	if (mS.ballValid)
-		speed *= powerHit(b.power, p, mS.running, b.pos.y < GROUND_PLANE_HEIGHT);
+		speed *= powerHit(b.power, p, mS.running, b.pos.y < GROUND_PLANE_HEIGHT, running);
 	mS.ballVel = dashHitDirection(b.dash, (-Vector2(mS.ballPos, c)).normalise()).scale(speed);
-	powerHeavy(b.power, p, mS.ballValid && mS.running, b.pos.y < GROUND_PLANE_HEIGHT, mS.ballVel,
-		b.side == SIDE_LEFT ? 1.f : -1.f, std::fabs(b.pos.x - mSet.width / 2), mSet.width / 2);
+	powerHeavy(b.power, p, mS.ballValid && mS.running, b.pos.y < GROUND_PLANE_HEIGHT, running);
 	// a heavy ball from an opposing koloss: the receive keeps part of its speed;
 	// a teammate's touch only takes the weight off
 	for (int j = 0; j < mS.slots; ++j)
