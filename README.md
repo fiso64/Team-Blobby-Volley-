@@ -61,7 +61,9 @@ This fork is not made by them and is not supported by them.
   bounces a low ball next to it back up (once per rally); the higher the dive starts (say after a dash up),
   the further the stomp reaches. BLITZ: the power key just before a hit
   sends the ball 1.35 times as fast; one try per ball, recharged at the serve. The speed and jump
-  changes only apply during a rally. CPU players use the powers too. Each power has its own effects.
+  changes only apply during a rally. CPU players use the powers too. Each power has its own effects,
+  and each character its own look, in any colour, everywhere: SPRINGER wears an athletic headband,
+  KOLOSS is cracked at the bottom like stone, BLITZ has electricity flickering inside it.
   Not in the classic 1 vs 1 lobby.
 - Online games: the room list shows each room's mode, rules and seats (players in their colours,
   bots dim, free seats empty). NEW ROOM opens a room with your last rules at once; whoever opened it

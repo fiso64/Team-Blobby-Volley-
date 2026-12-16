@@ -843,21 +843,292 @@ void RenderManagerSDL::drawGame(const DuelMatchState& gameState)
 	SDL_RenderCopy(mRenderer, mRightBlob[rightFrame].mSDLsf, nullptr, &position);
 }
 
-SDL_Texture* RenderManagerSDL::blobTexture(int set, int frame, const Color& color, bool shadow)
+SDL_Texture* RenderManagerSDL::blobTexture(int set, int frame, const Color& color, bool shadow, int power)
 {
 	ColoredSet& cs = mCourtBlob[set];
 	SDL_Texture*& tex = shadow ? cs.shadow[frame] : cs.tex[frame];
 	Color& have = shadow ? cs.shadowCol[frame] : cs.col[frame];
-	if (!tex || have != color)
+	if (shadow)
+		power = 0;
+	if (!tex || have != color || (!shadow && cs.power[frame] != power))
 	{
 		if (tex)
 			SDL_DestroyTexture(tex);
 		SDL_Surface* s = colorSurface(shadow ? mStandardBlobShadow[frame] : mStandardBlob[frame], color);
+		if (power != team::POWER_NONE)
+			decorateBlob(s, frame, power, color);
 		tex = SDL_CreateTextureFromSurface(mRenderer, s);
 		SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
 		SDL_FreeSurface(s);
 		have = color;
+		if (!shadow)
+			cs.power[frame] = power;
 	}
+	return tex;
+}
+
+void RenderManagerSDL::decorateBlob(SDL_Surface* s, int frame, int power, const Color& color)
+{
+	// the character's look, painted onto the coloured blob (its own pixels, so it squashes and leans with it)
+	SDL_LockSurface(s);
+	SDL_Color* px = (SDL_Color*)s->pixels;
+	const SDL_Color* base = (const SDL_Color*)mStandardBlob[frame]->pixels;
+	const int W = s->w, H = s->h;
+	auto solid = [&](int x, int y) {
+		if (x < 0 || y < 0 || x >= W || y >= H) return false;
+		const SDL_Color& c = base[y * W + x];
+		return (c.r | c.g | c.b) != 0;
+	};
+	auto put = [&](int x, int y, int r, int g, int b, float a) {
+		if (!solid(x, y) || a <= 0) return;
+		SDL_Color& c = px[y * W + x];
+		a = std::min(1.f, a);
+		// never pure black: that is the colour key
+		c.r = (Uint8)std::max(1, std::min(255, (int)lround(c.r + (r - c.r) * a)));
+		c.g = (Uint8)std::max(1, std::min(255, (int)lround(c.g + (g - c.g) * a)));
+		c.b = (Uint8)std::max(1, std::min(255, (int)lround(c.b + (b - c.b) * a)));
+	};
+	// the blob's outline, row by row
+	int top = -1, bottom = -1;
+	std::vector<int> xl(H, -1), xr(H, -1);
+	for (int y = 0; y < H; ++y)
+		for (int x = 0; x < W; ++x)
+			if (solid(x, y))
+			{
+				if (xl[y] < 0) xl[y] = x;
+				xr[y] = x;
+				if (top < 0) top = y;
+				bottom = y;
+			}
+	if (top < 0)
+	{
+		SDL_UnlockSurface(s);
+		return;
+	}
+	if (power == team::POWER_SPRINGER)
+	{
+		// an athletic headband round the head: blue with two white lines. Round, not a flat strip: it curves
+		// with the head (lower in the middle), is thickest in front and thins as it turns away, darker there; a
+		// light top edge, a shadow on the head under it, its ends standing a pixel off the outline, and the two
+		// tails of its knot flying off the back
+		auto own = [&](int x, int y, int r, int g, int b) {
+			// a pixel outside the blob, for the band's edge and the tails
+			if (x < 0 || y < 0 || x >= W || y >= H || solid(x, y)) return;
+			SDL_Color& c = px[y * W + x];
+			c.r = (Uint8)std::max(1, std::min(255, r)); c.g = (Uint8)std::max(1, std::min(255, g)); c.b = (Uint8)std::max(1, std::min(255, b)); c.a = 255;
+		};
+		const float MID = top + 19.f, SAG = 5.f, HALF = 6.4f, BULGE = 3.f;
+		int knotY = -1, knotX = -1;
+		for (int y = std::max(0, top + 8); y < std::min(H, top + 36); ++y)
+		{
+			if (xl[y] < 0) continue;
+			const float cx = (xl[y] + xr[y]) / 2.f, hw = std::max(1.f, (xr[y] - xl[y]) / 2.f);
+			for (int x = xl[y]; x <= xr[y]; ++x)
+			{
+				const float u = (x - cx) / hw;
+				const float front = std::sqrt(std::max(0.f, 1 - u * u));      // 1 facing us, 0 at the sides
+				const float half = HALF * (0.7f + 0.3f * front);
+				const float d = y - (MID + SAG * front * front);
+				const float cover = std::max(0.f, std::min(1.f, half + 0.5f - std::fabs(d)));
+				const SDL_Color& o = base[y * W + x];
+				const float lit = std::max(0.35f, std::min(1.15f, o.r / 205.f));
+				if (cover <= 0)
+				{
+					// its shadow on the head just under it
+					if (d > 0 && d < half + 2.5f)
+						put(x, y, 0, 0, 0, 0.35f * (1 - (d - half - 0.5f) / 2.f));
+					continue;
+				}
+				const float across = d / half;                                // -1 top edge .. 1 bottom edge
+				float shade = lit * (0.4f + 0.6f * front) * (across < -0.55f ? 1.18f : across > 0.6f ? 0.78f : 1.f);
+				const bool stripe = std::fabs(std::fabs(across) - 0.48f) < 0.14f;
+				const int r = stripe ? 245 : 40, g = stripe ? 245 : 95, b = stripe ? 250 : 225;
+				put(x, y, (int)(r * shade), (int)(g * shade), (int)(b * shade), cover);
+				if (cover >= 1 && (x == xl[y] || x == xr[y]))
+				{
+					// thick: it stands off the head at the sides, rounded, so the outline bulges there
+					const int dir = x == xl[y] ? -1 : 1;
+					const int out = (int)lround(BULGE * std::sqrt(std::max(0.f, 1 - across * across)));
+					for (int k = 1; k <= out; ++k)
+					{
+						const float side = 0.55f - 0.08f * k;   // turning away: darker
+						own(x + dir * k, y, (int)(r * side), (int)(g * side), (int)(b * side));
+					}
+					if (dir > 0 && std::fabs(across) < 0.15f) { knotX = x + out; knotY = y; }
+				}
+			}
+		}
+		if (knotX >= 0)
+		{
+			// the knot's tails, flying out behind on the right
+			for (int t = 0; t < 2; ++t)
+				for (int k = 1; k <= 6 - t; ++k)
+				{
+					const int x = knotX + k, y = knotY + (t ? k : k / 2) - 1;
+					const float fade = 0.9f - k * 0.07f;
+					own(x, y, (int)(40 * fade), (int)(95 * fade), (int)(225 * fade));
+					own(x, y + 1, (int)(235 * fade), (int)(235 * fade), (int)(245 * fade));
+					own(x, y + 2, (int)(30 * fade), (int)(70 * fade), (int)(180 * fade));
+				}
+		}
+	}
+	else if (power == team::POWER_KOLOSS)
+	{
+		// cracked at the bottom like stone: dark fissures running up from its foot, branching, an ember deep in
+		// them, a lit edge above each
+		unsigned seed = 7;
+		auto rnd = [&seed](float lo, float hi) {
+			seed = seed * 1103515245u + 12345u;
+			return lo + (hi - lo) * ((seed >> 16) & 0x7fff) / 32767.f;
+		};
+		// across its bottom at its widest, each running up from the lowest point of the blob there
+		const float reachUp = (bottom - top) * 0.45f;
+		int wide = bottom;
+		for (int y = (int)(bottom - reachUp); y <= bottom; ++y)
+			if (xl[y] >= 0 && xr[y] - xl[y] > xr[wide] - xl[wide]) wide = y;
+		const float cx = (xl[wide] + xr[wide]) / 2.f, hw = (xr[wide] - xl[wide]) / 2.f;
+		auto lowest = [&](int x) {
+			for (int y = bottom; y > top; --y)
+				if (solid(x, y)) return y;
+			return bottom;
+		};
+		const Color dark(color.r / 5, color.g / 5, color.b / 5);
+		std::function<void(float, float, float, float, int)> crack = [&](float x, float y, float ang, float len, int depth) {
+			for (float done = 0; done < len; done += 1)
+			{
+				const float f = done / len;
+				const int ix = (int)lround(x), iy = (int)lround(y);
+				if (!solid(ix, iy) || iy < bottom - reachUp) break;
+				// glowing deeper down, thinner and darker towards its end
+				const float ember = 0.7f * (1 - f);
+				const int er = dark.r + (int)((200 - dark.r) * ember), eg = dark.g + (int)((70 - dark.g) * ember), eb = dark.b + (int)((15 - dark.b) * ember);
+				put(ix, iy, er, eg, eb, 1.f);
+				// wide at the foot, a hairline at its end
+				if (f < 0.7f) put(ix + 1, iy, dark.r, dark.g, dark.b, 0.95f);
+				if (f < 0.3f) put(ix - 1, iy, dark.r, dark.g, dark.b, 0.8f);
+				// the lit edge above it
+				put(ix - 1, iy - 1, std::min(255, color.r + 70), std::min(255, color.g + 70), std::min(255, color.b + 70), 0.4f);
+				// straight runs, sudden turns: stone
+				if (rnd(0, 1) < 0.2f) ang += rnd(-0.7f, 0.7f);
+				x += std::cos(ang);
+				y += std::sin(ang);
+				if (depth > 0 && done > 4 && rnd(0, 1) < 0.08f)
+				{
+					crack(x, y, ang + (rnd(0, 1) < 0.5f ? -0.8f : 0.8f), (len - done) * 0.55f, depth - 1);
+					depth = 0;
+				}
+			}
+		};
+		for (float at : {-0.78f, -0.42f, -0.06f, 0.3f, 0.66f})
+		{
+			const float x = cx + at * hw + rnd(-2, 2);
+			crack(x, (float)lowest((int)lround(x)), -1.5708f + at * 0.6f + rnd(-0.2f, 0.2f), rnd(16, 30), 1);
+		}
+	}
+	SDL_UnlockSurface(s);
+}
+
+SDL_Texture* RenderManagerSDL::blitzInside(int set, int frame, unsigned tick)
+{
+	// electricity inside the blob: a few jagged bolts in it, new every few frames, never out of its shape
+	const SDL_Surface* bs = mStandardBlob[frame];
+	const int W = bs->w, H = bs->h;
+	std::vector<uint8_t>& depth = mBlobDepth[frame];
+	if (depth.empty())
+	{
+		// how deep inside each pixel is (steps to the outside, up to 6)
+		const SDL_Color* base = (const SDL_Color*)bs->pixels;
+		depth.assign(W * H, 0);
+		for (int p = 0; p < W * H; ++p)
+			depth[p] = (base[p].r | base[p].g | base[p].b) ? 6 : 0;
+		for (int pass = 0; pass < 6; ++pass)
+			for (int y = 0; y < H; ++y)
+				for (int x = 0; x < W; ++x)
+				{
+					uint8_t& d = depth[y * W + x];
+					if (!d) continue;
+					int m = 6;
+					if (x > 0) m = std::min<int>(m, depth[y * W + x - 1]);
+					if (x < W - 1) m = std::min<int>(m, depth[y * W + x + 1]);
+					if (y > 0) m = std::min<int>(m, depth[(y - 1) * W + x]);
+					if (y < H - 1) m = std::min<int>(m, depth[(y + 1) * W + x]);
+					d = (uint8_t)std::min<int>(d, m + 1);
+				}
+	}
+	SDL_Texture*& tex = mBlitzTex[set];
+	if (!tex)
+	{
+		tex = SDL_CreateTexture(mRenderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, W, H);
+		SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_ADD);
+		SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
+	}
+	// not all the time: in bursts. Time in slots of 9 ticks; a slot crackles at random (about a third), a quiet
+	// one is dark. In a burst the bolts are new every 2 or 3 ticks
+	auto hash = [](unsigned a) { a ^= a >> 16; a *= 0x7feb352du; a ^= a >> 15; a *= 0x846ca68bu; a ^= a >> 16; return a; };
+	const unsigned slot = tick / 9;
+	const bool burst = hash(slot * 31u + set * 7919u) % 100 < 34;
+	const unsigned shot = tick / (2 + hash(slot) % 2);
+	unsigned seed = shot * 2654435761u + set * 97u + 1;
+	auto rnd = [&seed](float lo, float hi) {
+		seed = seed * 1103515245u + 12345u;
+		return lo + (hi - lo) * ((seed >> 16) & 0x7fff) / 32767.f;
+	};
+	std::vector<float> light(W * H, 0.f);
+	auto inside = [&](int x, int y) { return x >= 0 && y >= 0 && x < W && y < H ? depth[y * W + x] : 0; };
+	std::vector<float> core(W * H, 0.f);
+	auto dab = [&](float x, float y, float a) {
+		// the bolt itself, and a soft glow round it
+		const int ix = (int)lround(x), iy = (int)lround(y);
+		if (inside(ix, iy)) core[iy * W + ix] = std::max(core[iy * W + ix], a * 0.8f);
+		for (int dy = -3; dy <= 3; ++dy)
+			for (int dx = -3; dx <= 3; ++dx)
+				if (inside(ix + dx, iy + dy))
+				{
+					const float d2 = (float)(dx * dx + dy * dy);
+					light[(iy + dy) * W + ix + dx] = std::max(light[(iy + dy) * W + ix + dx], a * 0.6f * std::exp(-d2 / 5.f));
+				}
+	};
+	const float flick = burst ? rnd(0.5f, 1.f) : 0.f;
+	const int bolts = burst ? 1 + (int)rnd(0, 2.99f) : 0;
+	for (int b = 0; b < bolts; ++b)
+	{
+		// from a point deep inside, jagged, turning back where it would leave the blob
+		float x = 0, y = 0;
+		for (int tries = 0; tries < 40; ++tries)
+		{
+			x = rnd(4, W - 4); y = rnd(H * 0.15f, H * 0.9f);
+			if (inside((int)x, (int)y) >= 4) break;
+		}
+		float ang = rnd(0, 6.283f);
+		const int segs = 5 + (int)rnd(0, 5);
+		for (int sgi = 0; sgi < segs; ++sgi)
+		{
+			// a zigzag: each leg turning sharply against the last
+			ang += (sgi % 2 ? 1.f : -1.f) * rnd(0.6f, 1.3f);
+			const float len = rnd(5, 11);
+			for (float t = 0; t < len; t += 0.5f)
+			{
+				const float nx = x + std::cos(ang) * 0.5f, ny = y + std::sin(ang) * 0.5f;
+				if (inside((int)lround(nx), (int)lround(ny)) < 3) { ang += 2.2f; break; }
+				x = nx; y = ny;
+				dab(x, y, flick);
+			}
+		}
+	}
+	std::vector<Uint32> out(W * H, 0);
+	for (int p = 0; p < W * H; ++p)
+	{
+		const float l = std::max(light[p], core[p]);
+		if (l <= 0.01f) continue;
+		// seen through the blob: soft, half see-through, its light mixed with the blob's colour; fading out
+		// towards the edge
+		const float edge = std::min(1.f, depth[p] / 4.f);
+		const float a = std::min(1.f, l) * edge * 0.6f;
+		const float hot = core[p];
+		const int r = 255, g = (int)(215 + 40 * hot), b = (int)(110 + 120 * hot);
+		out[p] = ((Uint32)(a * 255) << 24) | ((Uint32)b << 16) | ((Uint32)g << 8) | (Uint32)r;
+	}
+	SDL_UpdateTexture(tex, nullptr, out.data(), W * 4);
 	return tex;
 }
 
@@ -995,7 +1266,7 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 	for (const auto& g : v.ghosts)
 	{
 		if (g.blob < 0 || g.blob >= v.blobs) continue;
-		SDL_Texture* t = blobTexture(g.blob, int(g.anim) % 5, v.blobColor[g.blob], false);
+		SDL_Texture* t = blobTexture(g.blob, int(g.anim) % 5, v.blobColor[g.blob], false, v.blobPower[g.blob]);
 		const float k = team::powerSize(v.blobPower[g.blob]) * v.blobScale[g.blob];
 		SDL_Rect b = powerBlobRect(at(g.pos), k, k);
 		SDL_SetTextureAlphaMod(t, (Uint8)std::max(0.f, std::min(255.f, g.alpha * 255.f)));
@@ -1066,7 +1337,7 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 	{
 		Afterimage& g = fx.after[n];
 		if (++g.age >= g.maxAge || g.blob >= v.blobs) { fx.after.erase(fx.after.begin() + n); continue; }
-		SDL_Texture* t = blobTexture(g.blob, int(g.anim) % 5, v.blobColor[g.blob], false);
+		SDL_Texture* t = blobTexture(g.blob, int(g.anim) % 5, v.blobColor[g.blob], false, v.blobPower[g.blob]);
 		drawBlobCopy(t, powerBlobRect(at(g.pos), g.sx, g.sy), g.col, 0.55f * (1 - g.age / g.maxAge));
 		++n;
 	}
@@ -1207,7 +1478,15 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 				drawGlow(m, 120 * k, Color(255, 255, 255), 0.9f * std::max(0.f, 1 - q * 3), true);
 			}
 		}
-		SDL_Texture* tex = blobTexture(i, int(v.blobAnim[i]) % 5, v.blobColor[i], false);
+		SDL_Texture* tex = blobTexture(i, int(v.blobAnim[i]) % 5, v.blobColor[i], false, p);
+		// BLITZ: the electricity inside it, drawn over the body the same way
+		SDL_Texture* inside = p == team::POWER_BLITZ ? blitzInside(i, int(v.blobAnim[i]) % 5, fx.tick) : nullptr;
+		if (inside)
+		{
+			// lit through the blob: its light half in the blob's own colour
+			const Color& bc = v.blobColor[i];
+			SDL_SetTextureColorMod(inside, (Uint8)(128 + bc.r / 2), (Uint8)(128 + bc.g / 2), (Uint8)(128 + bc.b / 2));
+		}
 		const float squash = v.blobSquash[i];
 		if (squash != 1.f)
 		{
@@ -1308,9 +1587,15 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 					}
 				}
 				SDL_RenderGeometry(mRenderer, tex, mv.data(), (int)mv.size(), mi.data(), (int)mi.size());
+				if (inside)
+					SDL_RenderGeometry(mRenderer, inside, mv.data(), (int)mv.size(), mi.data(), (int)mi.size());
 			}
 			else if (rev >= 1)
+			{
 				SDL_RenderCopyExF(mRenderer, tex, nullptr, &f, v.blobTilt[i], &feet, SDL_FLIP_NONE);
+				if (inside)
+					SDL_RenderCopyExF(mRenderer, inside, nullptr, &f, v.blobTilt[i], &feet, SDL_FLIP_NONE);
+			}
 			else
 			{
 				// booting up: a flickering see-through outline, then a scan line fills it from the top
@@ -1334,7 +1619,11 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 			SDL_SetTextureScaleMode(tex, SDL_ScaleModeNearest);
 		}
 		else
+		{
 			SDL_RenderCopy(mRenderer, tex, nullptr, &b);
+			if (inside)
+				SDL_RenderCopy(mRenderer, inside, nullptr, &b);
+		}
 		if (ia >= 0 && ip == team::POWER_BLITZ && ia < 32 && ia % 4 < 2)
 		{
 			// lightning from the sky onto its head

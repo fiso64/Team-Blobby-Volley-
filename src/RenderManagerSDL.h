@@ -115,8 +115,14 @@ class RenderManagerSDL : public RenderManager
 	void whiteIn(float hold, float fade) override { mWhiteStart = SDL_GetTicks(); mWhiteHold = hold; mWhiteFade = fade; }
 		void drawBigText(const std::string& text, Vector2 center, float height, Color col, float alpha, Color glowCol, float glow) override;
 	private:
-		SDL_Texture* blobTexture(int set, int frame, const Color& color, bool shadow);
-		struct ColoredSet { SDL_Texture* tex[5] = {}; SDL_Texture* shadow[5] = {}; Color col[5]; Color shadowCol[5]; };
+		// power: the character's look baked in (SPRINGER a headband, KOLOSS cracked at the bottom), the colour kept
+		SDL_Texture* blobTexture(int set, int frame, const Color& color, bool shadow, int power = 0);
+		void decorateBlob(SDL_Surface* s, int frame, int power, const Color& color);
+		// BLITZ: electricity flickering inside the blob (drawn over it like the body, added)
+		SDL_Texture* blitzInside(int set, int frame, unsigned tick);
+		SDL_Texture* mBlitzTex[4] = {};
+		std::vector<uint8_t> mBlobDepth[5];   // per frame: how deep inside the blob each pixel is (0 outside)
+		struct ColoredSet { SDL_Texture* tex[5] = {}; SDL_Texture* shadow[5] = {}; Color col[5]; Color shadowCol[5]; int power[5] = {}; };
 		ColoredSet mCourtBlob[4];
 		SDL_Texture* mWorld = nullptr;
 		// wide version of the background for long courts (backgrounds/<name>-wide.bmp), loaded when needed

@@ -239,7 +239,12 @@ steps): 1 from `STOMP_HEIGHT` 130 (about a jump's top), up to 2.2, the effect wi
 hit while armed is 1.35 times as fast; a missed window fizzles; recharged while no rally runs). Speed and jump
 changes apply only while a rally runs, so the Lua bots line up for the serve as before. `PowerState` (4 bytes in
 the team state since protocol 17; in `PhysicState` for the classic engine) carries the visual event (`fx`, `fxAge`) for the effects
-in `RenderManagerSDL::drawCourt`. Input bit 32 (`PlayerInput::power`, `PlayerInputAbs::F_POWER`) is the power key,
+in `RenderManagerSDL::drawCourt`. Each character's look: `blobTexture(set, frame, colour, shadow, power)` bakes it into the coloured
+blob (`decorateBlob`: SPRINGER's headband, KOLOSS's cracks, painted on the blob's own pixels so they squash, lean
+and breathe with it, the colour kept); BLITZ's electricity is `blitzInside`, a streaming texture of bolts inside
+the blob's shape (`mBlobDepth`), in random bursts (slots of 9 ticks, about a third of them crackling, new bolts
+every 2 or 3 ticks), half see-through and tinted by the blob's colour, drawn added over the body the same way as
+the body. Input bit 32 (`PlayerInput::power`, `PlayerInputAbs::F_POWER`) is the power key,
 an action of its own in `InputManager` (`power` in inputconfig.xml); the local input source only sets it in team
 games, so the classic server never sees it. `powerBot` decides the press for `team::Bot` and the Lua bots
 (`ScriptedInputSource`). Protocol: `TM_HELLO` has the power byte, `TM_POWER` changes it (also the seat's in a room
