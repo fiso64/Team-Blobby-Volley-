@@ -45,7 +45,8 @@ This fork is not made by them and is not supported by them.
   brake hard, the ball rolling in with its word; then it drifts slowly in space, the 3 beats like the
   VS with embers rising off it, a glint runs over the chrome and lightning crackles over the 3. Behind it a band of the
   characters' elements, fading out above and below: Blitz's storm, Springer's wind, Normal's gold and
-  Koloss's glowing magma seams, each in its own part and surging in turn.
+  Koloss's glowing magma seams, each in its own part and surging in turn. Behind the menu the two beaches take turns, the camera
+  panning slowly over each, one fading into the other.
 - NEXT MATCH (the cog next to START) is the same stage as an online room: you against the opponent
   (PLAYER 2 or a CPU of a strength, on its tag), the characters, the rules in the sky, the countdown.
   PREVIEW shows the match as set up instead, played by two CPUs, with all the controls over it

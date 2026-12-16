@@ -22,6 +22,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "MatchSettings.h"
 #include "RenderManagerSDL.h"
 #include "TitleGlyphs.h"
+#include <chrono>
 
 /* includes */
 #include "FileExceptions.h"
@@ -2540,6 +2541,79 @@ namespace
 	const float T_SLAM = 0.35f;                 // the 3 lands
 	const float T_WORD[2] = {0.6f, 0.78f};      // BLOBBY from the left, VOLLEY from the right, arriving
 	const float WORD_RUN = 0.42f;
+}
+
+void RenderManagerSDL::drawMenuBackground()
+{
+	// the two wide beaches, one after the other: a slow camera over each (a pan across the beach, drifting
+	// a little up and pushing in a little), the next one fading in over it. Never past the beach's sky
+	if (!mMenuBgTried)
+	{
+		mMenuBgTried = true;
+		mMenuBgStart = SDL_GetTicks();
+		mMenuBgSeed = (unsigned)std::chrono::steady_clock::now().time_since_epoch().count();   // other shots each time
+		// which beach first: either, each launch
+		const bool second = (mMenuBgSeed >> 7) % 2 == 1;
+		const char* names[2] = {"backgrounds/strand1-wide.bmp", "backgrounds/strand2-wide.bmp"};
+		for (int k = 0; k < 2; ++k)
+		{
+			try
+			{
+				SDL_Surface* s = loadSurface(names[second ? 1 - k : k]);
+				if (s->w == 1400 && s->h == 1050)
+					mMenuBg[k] = SDL_CreateTextureFromSurface(mRenderer, s);
+				SDL_FreeSurface(s);
+			}
+			catch (...)
+			{
+				mMenuBg[k] = nullptr;
+			}
+		}
+	}
+	if (!mMenuBg[0])
+	{
+		drawImage("background", Vector2(400, 300), Vector2(0, 0));
+		return;
+	}
+	const int pictures = mMenuBg[1] ? 2 : 1;
+	const float SHOT = 16.f, FADE = 3.f, STEP = SHOT - FADE;
+	const float T = (SDL_GetTicks() - mMenuBgStart) / 1000.f;
+	auto shot = [&](int k, float alpha) {
+		SDL_Texture* tex = mMenuBg[k % pictures];
+		const float u = std::max(0.f, std::min(1.f, (T - k * STEP) / SHOT));
+		// each shot its own way: from a random spot to another nearby, sideways the other way than the last
+		auto rnd = [this, k](int salt) {
+			unsigned h = (unsigned)k * 2654435761u + (unsigned)salt * 40503u + mMenuBgSeed;
+			h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+			return (h & 0xffff) / 65535.f;
+		};
+		const float dir = k % 2 ? -1.f : 1.f;
+		// the part of the 1400 x 1050 picture in view: 760 x 570, pushing in to 720 x 540; its top never
+		// above 280 (higher the sky turns into space)
+		const float w = 760 - 40 * u, h = w * 0.75f;
+		const float TOP = 280, X_LO = w / 2, X_HI = 1400 - w / 2, Y_LO = TOP + h / 2, Y_HI = 1050 - h / 2;
+		const float x0 = 380 + rnd(1) * 640, dx = dir * (150 + 110 * rnd(2));
+		const float y0 = 590 + rnd(3) * 170, dy = (rnd(4) - 0.5f) * 120;
+		const float cx = std::max(X_LO, std::min(X_HI, x0 + dx * (u - 0.5f)));
+		const float cy = std::max(Y_LO, std::min(Y_HI, y0 + dy * (u - 0.5f)));
+		const float u0 = (cx - w / 2) / 1400, u1 = (cx + w / 2) / 1400, v0 = (cy - h / 2) / 1050, v1 = (cy + h / 2) / 1050;
+		SDL_Vertex v[4] = {vtx(0, 0, Color(255, 255, 255), alpha), vtx(800, 0, Color(255, 255, 255), alpha),
+			vtx(800, 600, Color(255, 255, 255), alpha), vtx(0, 600, Color(255, 255, 255), alpha)};
+		v[0].tex_coord = {u0, v0}; v[1].tex_coord = {u1, v0}; v[2].tex_coord = {u1, v1}; v[3].tex_coord = {u0, v1};
+		const int idx[6] = {0, 1, 2, 0, 2, 3};
+		SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+		SDL_RenderGeometry(mRenderer, tex, v, 4, idx, 6);
+	};
+	const int k = (int)(T / STEP);
+	const float into = T - k * STEP;
+	if (k > 0 && into < FADE)
+	{
+		shot(k - 1, 1.f);
+		const float f = into / FADE;
+		shot(k, f * f * (3 - 2 * f));
+	}
+	else
+		shot(k, 1.f);
 }
 
 void RenderManagerSDL::drawTitle(Vector2 center)

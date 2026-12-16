@@ -287,7 +287,11 @@ and lightning. Behind it a band across the screen (fading out above and below) f
 sideways (strips split where its picture wraps round), strongest in its part of the band by vertex alpha (the wind scrolls fast and gusty, with blasts and debris flying,
 its speed added up frame by frame so it never jumps, its mesh shuddering; lightning is its own layer, flashed
 in strikes); one after the other surges, reaching further. Its entrance has a sound, `data/sounds/title.wav` (`tools/stagesounds.py`,
-timed to the 3's fall and slam), played once by the main menu, when the title starts.
+timed to the 3's fall and slam), played once by the main menu, when the title starts. Behind the main menu and the credits (nightly) `drawMenuBackground` moves
+over the two wide beaches (`backgrounds/strand*-wide.bmp`, either first): shots of 16 s, each from a random spot
+to another nearby (sideways the other way than the last, up or down a little; random each launch), the view
+760 x 570 of the 1400 x 1050 picture pushing in to 720 x 540, its top never above 280 (higher the sky turns into
+space); the next shot fades in over the last for 3 s.
 NEXT MATCH (`MatchSetupState`, the cog next to START or PLAY AGAIN) is the only screen before a local match. It is
 the online room's stage (`MatchStage`, also behind `TeamOnlineState::room`): the screen says what is on it (`Setup`:
 seats, rules, buttons, the countdown) and acts on what `draw` returns (`Result`). PLAYER 1 against the opponent, one

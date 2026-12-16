@@ -86,6 +86,7 @@ class IMGUI : public ObjectCounter<IMGUI>
 		/// big glowing text centred on center (the room's VS, the countdown)
 		/// the main menu's title, BLOBBY VOLLEY 3, in 3D and moving
 		void doTitle(int id, const Vector2& center);
+		void doMenuBackground(int id);   // the backdrop of the menus: the beaches, slowly moving
 		void doBigText(int id, const std::string& text, const Vector2& center, float height, const Color& col, float alpha = 1,
 			const Color& glowCol = Color(0, 0, 0), float glow = 0);
 		bool doEditbox(int id, const Vector2& position, unsigned length, std::string& text, unsigned& cpos, unsigned int flags = TF_NORMAL, bool force_active = false);

@@ -53,7 +53,8 @@ enum ObjectType
 	ACTIVESLIDER,
 	COURT,
 	BIGTEXT,
-	TITLE
+	TITLE,
+	MENU_BACKGROUND
 };
 
 struct QueueObject
@@ -200,6 +201,9 @@ void IMGUI::end(RenderManager& renderer)
 				renderer.drawOverlay(1.0f, Vector2(kx - 5, obj.pos1.y + 2), Vector2(kx + 5, obj.pos1.y + 24), active ? accent : Color(235, 235, 235));
 				break;
 			}
+			case MENU_BACKGROUND:
+				renderer.drawMenuBackground();
+				break;
 			case TITLE:
 				renderer.drawTitle(obj.pos1);
 				break;
@@ -608,6 +612,14 @@ bool IMGUI::doSlider(int id, const Vector2& position, float width, int& value, i
 	mLastWidget = id;
 	mQueue->push(obj);
 	return value != before;
+}
+
+void IMGUI::doMenuBackground(int id)
+{
+	QueueObject obj;
+	obj.id = id;
+	obj.type = MENU_BACKGROUND;
+	mQueue->push(obj);
 }
 
 void IMGUI::doTitle(int id, const Vector2& center)

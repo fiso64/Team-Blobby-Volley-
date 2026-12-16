@@ -189,6 +189,8 @@ class RenderManager : public ObjectCounter<RenderManager>
 		/// the font's letters, scaled to height, in one colour, centred on center, a glow of glowCol behind (glow 0..1)
 		/// the main menu's title (3D, animated) around center
 		virtual void drawTitle(Vector2 center) { drawImage("gfx/titel.bmp", center); }
+		// the menu's backdrop: here the background as it is; a renderer may move over the wide pictures
+		virtual void drawMenuBackground() { drawImage("background", Vector2(400, 300)); }
 		virtual void drawBigText(const std::string& text, Vector2 center, float height, Color col, float alpha,
 			Color glowCol, float glow) {};
 

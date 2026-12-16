@@ -111,6 +111,7 @@ class RenderManagerSDL : public RenderManager
 		void drawCourt(const CourtView& view, const SDL_Rect* dest = nullptr) override;
 		void blobIntro(int channel) override { mFx[channel].introAll = true; }
 	void drawTitle(Vector2 center) override;
+	void drawMenuBackground() override;
 	void whiteIn(float hold, float fade) override { mWhiteStart = SDL_GetTicks(); mWhiteHold = hold; mWhiteFade = fade; }
 		void drawBigText(const std::string& text, Vector2 center, float height, Color col, float alpha, Color glowCol, float glow) override;
 	private:
@@ -211,6 +212,9 @@ class RenderManagerSDL : public RenderManager
 	struct TitleEmber { Vector2 pos, v; float age, life, size; int kind; };   // kind: 0 fire, 1 blue, 2 red
 	std::vector<TitleEmber> mEmbers;
 	SDL_Texture* mTitleBg = nullptr;   // the band of elements behind the title
+	SDL_Texture* mMenuBg[2] = {nullptr, nullptr};   // the two wide beaches, for the menu
+	bool mMenuBgTried = false;
+	unsigned mMenuBgStart = 0, mMenuBgSeed = 0;
 	float mWindA = 0, mWindB = 0;      // how far its wind has flowed
 	float mBlastAt = -10, mBlastNext = 3, mDebrisAcc = 0;
 	std::vector<TitleEmber> mDebris;   // kind 0 sand, 1 a leaf, 2 a twig
