@@ -1358,16 +1358,37 @@ MatchStage::Result MatchStage::draw(IMGUI& imgui, const Setup& st, const std::fu
 				squash *= 1 + breath * settle;
 				lift *= settle;
 				dx += 1.8f * std::sin(ph0 * 1.7f) * settle;
-				// the stare-down: now and then the two in front lean towards each other and puff up
+				// before the fight: now and then the two in front crack their necks, each in its own time (random
+				// gaps of 9 to 20 s): over to one side and back, or over to one side, then the other, then back up
 				const int other = front[1 - sd];
 				if (!back[i] && other >= 0 && kindOf(other) != team::SEAT_FREE)
 				{
-					const float c = std::fmod(t, 6.5f);
-					const float lean = c < 1.5f ? std::pow(std::sin(3.14159f * c / 1.5f), 2.f) : 0.f;
-					const float dir = sd == team::SIDE_LEFT ? 1.f : -1.f;
-					tilt += dir * 9 * lean * settle;
-					dx += dir * 9 * lean * settle;
-					squash *= 1 + 0.07f * lean * settle;
+					auto hash = [](unsigned a) {
+						a ^= a >> 16; a *= 0x7feb352du; a ^= a >> 15; a *= 0x846ca68bu; a ^= a >> 16;
+						return a;
+					};
+					auto rnd = [&](unsigned salt) { return (hash(salt) % 10000) / 10000.f; };
+					const unsigned me = (unsigned)i * 977u + (unsigned)sd * 31u + 5u;
+					float start = -100, at = 2 + 6 * rnd(me);
+					unsigned n = 0;
+					while (at <= t)
+					{
+						start = at;
+						++n;
+						at += 9 + 11 * rnd(me + n * 7919u);
+					}
+					const float c = t - start;
+					auto ease = [](float a, float b, float x) {
+						const float f = std::max(0.f, std::min(1.f, (x - a) / (b - a)));
+						return f * f * (3 - 2 * f);
+					};
+					const unsigned variant = hash(me * 31u + n * 104729u);
+					const float first = variant & 1 ? -1.f : 1.f;
+					const float A = 6;
+					const float neck = variant % 3 == 0
+						? first * A * (ease(0.f, 0.35f, c) - ease(0.85f, 1.25f, c))                                 // one side
+						: first * A * (ease(0.f, 0.35f, c) - 2 * ease(0.8f, 1.25f, c) + ease(1.75f, 2.15f, c));   // both
+					tilt += neck * settle;
 				}
 				// charging up before the start: crouched, trembling, the front pair edging towards each other;
 				// at FIGHT they lunge

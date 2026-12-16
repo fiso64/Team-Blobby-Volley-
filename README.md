@@ -72,8 +72,8 @@ This fork is not made by them and is not supported by them.
   match starts (local matches too), and its own sound: NORMAL pops in with a starburst, SPRINGER
   crouches and shoots up on a jet of air, KOLOSS rises and slams down (shockwave, rubble, the floor
   cracks), BLITZ is struck by lightning; the power's name stamps in. Under a Koloss the floor cracks
-  further with every heavy breath, Blitz crackles, Springer bounces on its toes like a boxer, and the two in front stare each
-  other down. Each half of the stage
+  further with every heavy breath, Blitz crackles, Springer bounces on its toes like a boxer, and the two in front crack their
+  necks, each in its own time. Each half of the stage
   glows in its team's colour; once the room is full the VS slams in and burns, lightning between the
   front blobs. The host changes mode, court length, touches, points to win and dash right there (a
   new mode keeps the players' seats where it can, bots go first) and starts once every seat is
