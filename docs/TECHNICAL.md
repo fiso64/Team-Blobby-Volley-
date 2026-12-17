@@ -253,7 +253,7 @@ sets `PowerState::heavy` only for an attack (protocol 14, again since 22 after 1
 `onTheRun`): from the front zone (`HEAVY_FRONT` 0.4 of the half next to the net) a ball rising at most
 `HEAVY_FRONT_ANGLE` (about 30 degrees), further back at most `HEAVY_BACK_ANGLE` (about 15 degrees); the stomp's
 lift and the koloss's own next touch are normal balls; the team bot spikes as a koloss from `KOLOSS_SPIKE_BEHIND` behind the ball at
-`KOLOSS_SPIKE_Y`. The next touch by an opponent is `heavyReceive` (a teammate's touch only clears it; protocol 19 to 21 kept it heavy) (since protocol 15 the result keeps at least `HEAVY_KEEP` 0.55 of the normal receive's rise and forward speed and never falls steeper than it, so a touched heavy ball is never dead); 0.85 of its normal hit plus `HEAVY_CARRY` 0.55
+`KOLOSS_SPIKE_Y`. The next touch by an opponent is `heavyReceive` (a teammate's touch keeps it heavy, protocol 19 to 21 and again since 23; 22 and before 19 it only cleared it) (since protocol 15 the result keeps at least `HEAVY_KEEP` 0.55 of the normal receive's rise and forward speed and never falls steeper than it, so a touched heavy ball is never dead); 0.85 of its normal hit plus `HEAVY_CARRY` 0.55
 of the incoming ball speed; the power key in the air is the stomp, `STOMP_SPEED` down, and its landing (`FX_STOMP`)
 lifts a ball within `STOMP_REACH` and `STOMP_LOW` on its side to `STOMP_LIFT`, once per rally, `powerStomp`;
 since protocol 17 both scale with `stompReach`, since protocol 20 from the impact speed (`PowerState::stompSpeed`, the

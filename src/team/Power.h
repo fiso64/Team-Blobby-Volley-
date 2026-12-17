@@ -15,8 +15,8 @@ the same in local games, team games and online.
             angle (HEAVY_BACK_ANGLE); a ball hit up is never heavy. The next touch
             by an opponent then keeps part of the ball's speed (HEAVY_CARRY): a spike
             received from above goes out low, a drive pushes the receive back. Any
-            other hit is a normal ball, and a teammate's touch takes the weight off
-            without any effect.
+            other hit is a normal ball, and a teammate's touch keeps the ball heavy
+            for the opponents (stacked with its own power hit), without any effect on it.
             Stomp (power key in the air): dives down; landing next to a low ball on
             its own side bounces the ball up (once per rally, recharged for each
             serve). The faster it hits the ground, the further it reaches (stompReach).

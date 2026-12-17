@@ -1000,7 +1000,7 @@ static void powerChecks()
 			CHECK(side.x >= 5.4f && side.y <= 8.f, "koloss: a heavy ball off the side of the head still goes forward, no steeper than a normal one");
 			CHECK(spike.y <= -7.f, "koloss: a received heavy spike still goes up");
 		}
-		// 2 on 2: a teammate's touch takes the weight off without any effect
+		// 2 on 2: a teammate's touch keeps the ball heavy (no effect on the teammate), for the opponents
 		{
 			Settings set; set.power[0] = POWER_KOLOSS;
 			Match m({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, set);
@@ -1015,8 +1015,8 @@ static void powerChecks()
 				Input in[4];
 				m.step(in);
 			}
-			CHECK(!m.state().blob[0].power.heavy && m.state().blob[1].power.fx != FX_HEAVY && m.state().ballVel.y < 0,
-				"koloss: a heavy ball touched by a teammate is a normal ball");
+			CHECK(m.state().blob[0].power.heavy && m.state().blob[1].power.fx != FX_HEAVY && m.state().ballVel.y < 0,
+				"koloss: a heavy ball touched by a teammate stays heavy");
 		}
 		// a team's power hits stay with the ball and stack: the speed of the next touch (blob 1, the left
 		// back blob) with the ball carrying boost from boostSlot's hit; smash: blob 1 is a blitz with its smash armed
