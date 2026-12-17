@@ -172,8 +172,10 @@ void DuelMatch::step()
 	// if the round is finished, we
 	// reset BallDown, reset the World
 	// to let the player serve
-	// and trigger the EVENT_RESET
-	if (!mLogic->isBallValid() && canStartRound(mLogic->getServingPlayer()))
+	// and trigger the EVENT_RESET; not once the match is won (a soft winning point, low and flat, would else be
+	// served again in the very step it was scored: the finale's touchdown then froze the ball over the winner)
+	if (!mLogic->isBallValid() && mLogic->getWinningPlayer() == NO_PLAYER &&
+		canStartRound(mLogic->getServingPlayer()))
 	{
 		resetBall( mLogic->getServingPlayer() );
 		mLogic->onServe();
