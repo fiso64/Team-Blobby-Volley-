@@ -67,7 +67,8 @@ This fork is not made by them and is not supported by them.
   bounces a low ball next to it back up (once per rally), heavy, and the koloss's own touches keep a heavy ball heavy too; the faster it hits the ground (from higher, or out of a down dash),
   the further the stomp reaches. BLITZ: the power key just before a hit
   sends the ball 1.4 times as fast; a try (used or wasted) is back after 15 seconds or at the next
-  serve, whichever comes first, and every touch of the ball takes 2.5 seconds off that wait. The speed and jump
+  serve, whichever comes first, and every touch of the ball takes 2.5 seconds off that wait. It works for the serve too:
+  press it just before hitting the hanging ball (too early before the serve costs nothing, try again). The speed and jump
   changes only apply during a rally. CPU players use the powers too. Each power has its own effects,
   and each character its own look, in any colour, everywhere: SPRINGER wears an athletic headband,
   KOLOSS is cracked at the bottom like stone, BLITZ has electricity flickering inside it.

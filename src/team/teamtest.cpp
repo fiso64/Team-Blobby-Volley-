@@ -790,7 +790,46 @@ static void powerChecks()
 	std::printf("hit speed: %.1f, smash %.1f\n", plain, smash);
 	CHECK(plain > 0 && smash > plain * 1.3f, "blitz: power key just before the hit smashes the ball");
 	CHECK(hitSpeed(POWER_NONE, 2, true) < plain * 1.05f, "normal blob: the power key does nothing");
-	CHECK(hitSpeed(POWER_BLITZ, 2, false) < plain * 1.05f, "blitz: no smash on the serve");
+	// the serve: the blitz jumps into the hanging ball, the power key pressed pressAt frames before the contact
+	// (-1: not at all); returns the ball's speed off the serve and whether the smash is still there after it
+	{
+		auto serve = [](int before) {
+			Settings set; set.power[0] = POWER_BLITZ;
+			Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+			State st = m.state();
+			st.running = false;
+			st.servingSide = SIDE_LEFT; st.server[0] = 0;
+			st.ballPos = Vector2(st.blob[0].pos.x + 10, st.blob[0].pos.y - 160);
+			st.ballVel = Vector2(0, 0);
+			m.setState(st);
+			// the contact comes at a fixed frame of the jump: find it, then press that many frames before
+			int contact = -1;
+			{
+				Match t = m;
+				for (int f = 0; f < 60 && contact < 0; ++f)
+				{
+					Input in[4]; in[0].up = f >= 3;
+					t.step(in);
+					if (t.state().running) contact = f;
+				}
+			}
+			for (int f = 0; f < 60; ++f)
+			{
+				Input in[4]; in[0].up = f >= 3;
+				in[0].power = before >= 0 && f == contact - before;
+				m.step(in);
+				if (m.state().running)
+					return std::make_pair(m.state().ballVel.length(), m.state().blob[0].power.charged);
+			}
+			return std::make_pair(0.f, false);
+		};
+		const auto plainServe = serve(-1), smashServe = serve(3), missed = serve(SMASH_WINDOW + 8);
+		std::printf("serve: plain %.1f, smash armed before it %.1f, armed too early %.1f (smash still there: %d)\n",
+			plainServe.first, smashServe.first, missed.first, missed.second);
+		CHECK(plainServe.first > 0 && smashServe.first > plainServe.first * 1.3f, "blitz: a smash armed before the serve smashes the serve");
+		CHECK(std::fabs(missed.first - plainServe.first) < 0.5f && missed.second,
+			"blitz: armed too early before the serve, no smash and none lost");
+	}
 	// blitz and a dash hit together: the two speed-ups multiply (and the dash turns the ball its way)
 	{
 		auto combo = [](bool armed, bool dashed) {

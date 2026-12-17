@@ -22,7 +22,8 @@ the same in local games, team games and online.
             faster. A press arms it for SMASH_WINDOW frames, the hit uses it, a press
             without a hit wastes it. Recharged SMASH_COOLDOWN after (15 s), or for the
             next serve, whichever comes first. Passive: building charge, each touch of the
-            ball takes TOUCH_CHARGE (2.5 s) off the wait.
+            ball takes TOUCH_CHARGE (2.5 s) off the wait. It may be armed for the serve
+            too (a miss before the serve costs nothing).
 
 The power key is a key of its own (input options), apart from jump and dash;
 every character may dash when the rules let its side dash.
@@ -221,9 +222,17 @@ inline void powerStep(PowerState& s, int p, bool up, bool key, bool onGround, bo
 	{
 		if (!rally)
 		{
+			// the ball waits for the serve: the smash is there, and may be armed for the serve itself (a miss
+			// costs nothing, it is back for the serve anyway)
 			s.charged = true;
-			s.armed = 0;
 			s.recharge = 0;
+			if (s.armed > 0 && --s.armed == 0)
+				s.effect(FX_FIZZLE);
+			if (key && !s.keyHeld && s.armed == 0)
+			{
+				s.armed = SMASH_WINDOW;
+				s.effect(FX_ARM);
+			}
 		}
 		else
 		{
@@ -291,10 +300,13 @@ inline float powerHit(PowerState& s, int p, bool rally, bool air, bool running)
 		s.effect(FX_SMASH);   // for a springer: the swift hit
 		return SWIFT_HIT;
 	}
-	if (p != POWER_BLITZ || !rally)
+	if (p != POWER_BLITZ)
 		return 1.f;
+	// the serve too, with the smash armed before it
 	if (s.armed == 0)
 	{
+		if (!rally)
+			return 1.f;
 		// building charge: a touch brings the smash closer (back the next frame if this ends the wait)
 		if (!s.charged && s.recharge > 0)
 			s.recharge = (uint16_t)std::max(1, s.recharge - TOUCH_CHARGE);
