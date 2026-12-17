@@ -97,7 +97,6 @@ class RenderManagerSDL : public RenderManager
 		Color mBlobColor[MAX_PLAYERS];
 		std::vector<Vector2> mDashTrail[MAX_PLAYERS];   // dash trail of the classic game
 		std::vector<CourtView::StageEvent> mCourtEvents;   // the classic court's (setCourtEvents)
-		unsigned mCourtFxUntil = 0;   // till then the classic court is drawn as the team games' (its effects playing)
 
 		// Rendertarget to make windowmode resizeable
 		SDL_Texture* mRenderTarget = nullptr;

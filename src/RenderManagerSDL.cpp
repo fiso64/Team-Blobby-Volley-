@@ -740,118 +740,58 @@ void RenderManagerSDL::refresh()
 void RenderManagerSDL::setCourtEvents(const std::vector<CourtView::StageEvent>& events)
 {
 	mCourtEvents = events;
-	if (!events.empty())
-		mCourtFxUntil = SDL_GetTicks() + 1600;   // the effects' time (their rings, sand and sparks)
 }
 
 void RenderManagerSDL::drawGame(const DuelMatchState& gameState)
 {
-	// a long court, or the dash (its trail), the characters, a point's hit playing: the court drawing of the team
-	// games
-	if (MatchSettings::courtWidth() != MatchSettings::DEFAULT_WIDTH || MatchSettings::anyDash() || MatchSettings::anyPower()
-		|| SDL_GetTicks() < mCourtFxUntil)
+	// the classic match, drawn as the team games' court (one renderer: every effect there, any width, the dash's
+	// trail, the characters, a point's hit)
+	CourtView v;
+	v.events = mCourtEvents;
+	v.width = MatchSettings::courtWidth();
+	v.ball = gameState.getBallPosition();
+	v.ballRot = gameState.getBallRotation();
+	v.blobs = 2;
+	for (int i = 0; i < 2; ++i)
 	{
-		CourtView v;
-		v.events = mCourtEvents;
-		v.width = MatchSettings::courtWidth();
-		v.ball = gameState.getBallPosition();
-		v.ballRot = gameState.getBallRotation();
-		v.blobs = 2;
-		for (int i = 0; i < 2; ++i)
+		v.blobPos[i] = gameState.getBlobPosition((PlayerSide)i);
+		v.blobAnim[i] = gameState.getBlobState((PlayerSide)i);
+		v.blobColor[i] = mBlobColor[i];
+		v.blobPower[i] = (uint8_t)MatchSettings::power(i);
+		v.blobPowerState[i] = gameState.getBlobPower((PlayerSide)i);
+		v.blobVel[i] = gameState.getBlobVelocity((PlayerSide)i);
+		v.hitstop = gameState.worldState.hitstop;
+		// dash trail: positions while dashing, fading out afterwards
+		auto& t = mDashTrail[i];
+		if (gameState.getBlobDash((PlayerSide)i) != 0)
 		{
-			v.blobPos[i] = gameState.getBlobPosition((PlayerSide)i);
-			v.blobAnim[i] = gameState.getBlobState((PlayerSide)i);
-			v.blobColor[i] = mBlobColor[i];
-			v.blobPower[i] = (uint8_t)MatchSettings::power(i);
-			v.blobPowerState[i] = gameState.getBlobPower((PlayerSide)i);
-			v.blobVel[i] = gameState.getBlobVelocity((PlayerSide)i);
-			v.hitstop = gameState.worldState.hitstop;
-			// dash trail: positions while dashing, fading out afterwards
-			auto& t = mDashTrail[i];
-			if (gameState.getBlobDash((PlayerSide)i) != 0)
-			{
-				t.push_back(v.blobPos[i]);
-				if (t.size() > 12) t.erase(t.begin());
-			}
-			else if (!t.empty())
-				t.erase(t.begin(), t.begin() + std::min<size_t>(2, t.size()));
-			for (size_t k = 0; k < t.size(); k += 2)
-				v.ghosts.push_back({t[k], i, v.blobAnim[i], 0.08f + 0.42f * (k + 1) / t.size()});
+			t.push_back(v.blobPos[i]);
+			if (t.size() > 12) t.erase(t.begin());
 		}
-		drawCourt(v);
-		return;
+		else if (!t.empty())
+			t.erase(t.begin(), t.begin() + std::min<size_t>(2, t.size()));
+		for (size_t k = 0; k < t.size(); k += 2)
+			v.ghosts.push_back({t[k], i, v.blobAnim[i], 0.08f + 0.42f * (k + 1) / t.size()});
 	}
-	SDL_RenderCopy(mRenderer, mBackground, nullptr, nullptr);
+	drawCourt(v);
 
-	SDL_Rect position;
-
-	// Ball marker
-	position.y = 5;
-	position.x = (int)lround(gameState.getBallPosition().x - 2.5);
-	position.w = 5;
-	position.h = 5;
-	SDL_RenderCopy(mRenderer, mMarker[(int)SDL_GetTicks() % 1000 >= 500], nullptr, &position);
-
-	// Mouse marker
-	position.y = 590;
-	position.x = (int)lround(mMouseMarkerPosition - 2.5);
-	position.w = 5;
-	position.h = 5;
-	SDL_RenderCopy(mRenderer, mMarker[(int)SDL_GetTicks() % 1000 >= 500], nullptr, &position);
-
-	if(mShowShadow)
+	// on the normal court (screen and court the same): where the mouse steers to, at the bottom
+	if (v.width == MatchSettings::DEFAULT_WIDTH)
 	{
-		// Ball Shadow
-		position = ballShadowRect(ballShadowPosition(gameState.getBallPosition()));
-		SDL_RenderCopy(mRenderer, mBallShadow, nullptr, &position);
-
-		// Left blob shadow
-		position = blobShadowRect(blobShadowPosition(gameState.getBlobPosition(LEFT_PLAYER)));
-		int animationState = int(gameState.getBlobState(LEFT_PLAYER)) % 5;
-		SDL_RenderCopy(mRenderer, mLeftBlobShadow[animationState].mSDLsf, nullptr, &position);
-
-		// Right blob shadow
-		position = blobShadowRect(blobShadowPosition(gameState.getBlobPosition(RIGHT_PLAYER)));
-		animationState = int(gameState.getBlobState(RIGHT_PLAYER)) % 5;
-		SDL_RenderCopy(mRenderer, mRightBlobShadow[animationState].mSDLsf, nullptr, &position);
-	}
-
-	// Restore the rod
-	position.x = 400 - 7;
-	position.y = 300;
-	SDL_Rect rodPosition;
-	rodPosition.x = 400 - 7;
-	rodPosition.y = 300;
-	rodPosition.w = 14;
-	rodPosition.h = 300;
-	SDL_RenderCopy(mRenderer, mBackground, &rodPosition, &rodPosition);
-
+		SDL_Rect position;
+		position.y = 590;
+		position.x = (int)lround(mMouseMarkerPosition - 2.5);
+		position.w = 5;
+		position.h = 5;
+		SDL_RenderCopy(mRenderer, mMarker[(int)SDL_GetTicks() % 1000 >= 500], nullptr, &position);
 #if !BLOBBY_FEATURE_HAS_BACKBUTTON
-	position.x = 400 - 35;
-	position.y = 70;
-	position.w = 70;
-	position.h = 82;
-	SDL_RenderCopy(mRenderer, mBackFlag, 0, &position);
+		position.x = 400 - 35;
+		position.y = 70;
+		position.w = 70;
+		position.h = 82;
+		SDL_RenderCopy(mRenderer, mBackFlag, 0, &position);
 #endif
-
-	// Drawing the Ball
-	position = ballRect(gameState.getBallPosition());
-	int animationState = int(gameState.getBallRotation() / M_PI / 2 * 16) % 16;
-	SDL_RenderCopy(mRenderer, mBall[animationState], nullptr, &position);
-
-	// update blob colors
-	int leftFrame = int(gameState.getBlobState(LEFT_PLAYER)) % 5;
-	int rightFrame = int(gameState.getBlobState(RIGHT_PLAYER)) % 5;
-	colorizeBlobs(LEFT_PLAYER, leftFrame);
-	colorizeBlobs(RIGHT_PLAYER, rightFrame);
-
-	// Drawing left blob
-	position = blobRect(gameState.getBlobPosition(LEFT_PLAYER));
-	SDL_RenderCopy( mRenderer, mLeftBlob[leftFrame].mSDLsf, nullptr, &position);
-
-	// Drawing right blob
-	position = blobRect(gameState.getBlobPosition(RIGHT_PLAYER));
-	SDL_RenderCopy(mRenderer, mRightBlob[rightFrame].mSDLsf, nullptr, &position);
+	}
 }
 
 SDL_Texture* RenderManagerSDL::blobTexture(int set, int frame, const Color& color, bool shadow, int power)

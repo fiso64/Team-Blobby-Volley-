@@ -484,5 +484,7 @@ device's side, `point_lose.wav` (0.7) for the other (none of its own: `point_win
 lost: a dull shake, a dark ring, dull sand, no flash), given again for half a second, and the score's flash (0.7 s, in
 the scorers' colour, `drawTeamMatch`). Online it follows the confirmed score, as the whistle does (a jump of more
 than a point, joining late, plays nothing). The classic matches too (`GameState`, by `ownSide`, the scorer's colour): their
-hits go to `RenderManager::setCourtEvents`, and a plain classic court is drawn by the court renderer for the 1.6 s
-they play. `PointShow` is in `state/PointShow.h`. The winning point is the finale's.
+hits go to `RenderManager::setCourtEvents`. `PointShow` is in `state/PointShow.h`. (The SDL renderer draws every
+classic match as a `CourtView` with `drawCourt`, as the team games: `drawGame` builds the view, and on the normal
+800 court adds the mouse marker and, without a back button, the flag. Its old sprite path, the original game's, is
+gone; the OpenGL renderer, not used in nightly, still has its own.) The winning point is the finale's.
