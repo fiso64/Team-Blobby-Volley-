@@ -29,7 +29,6 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "BlobbyApp.h"
 #include "SoundManager.h"
 #include "Ambience.h"
-#include "state/TeamStates.h"
 #include "IMGUI.h"
 #include "Updater.h"
 #include "Blood.h"
@@ -97,8 +96,8 @@ void GameState::presentGame()
 			// the point made felt: won or lost for the side played here (none: both or neither)
 			const int scorer = s1 > mCrowdScore[1] ? 1 : 0;
 			const int mine = ownSide(0) != ownSide(1) ? (ownSide(0) ? 0 : 1) : -1;
-			PointShow::sound(getApp().getSoundManager(), scorer, mine,
-				SoundManager::panOf(mMatch->getBallPosition().x, MatchSettings::courtWidth()));
+			mPoints.point(getApp().getSoundManager(), scorer, mine, mMatch->getBallPosition(), MatchSettings::courtWidth(),
+				mMatch->getPlayer((PlayerSide)scorer).getStaticColor());
 		}
 		mCrowdLastSide = -1;
 	}
@@ -125,6 +124,11 @@ DuelMatchState GameState::displayState() const
 
 void GameState::presentGameUI()
 {
+	{
+		CourtView hits;   // a point's hit on the court (PointShow)
+		mPoints.into(hits);
+		getApp().getRenderManager().setCourtEvents(hits.events);
+	}
 	getApp().getRenderManager().drawGame(displayState());
 
 	auto& imgui = getIMGUI();
@@ -136,6 +140,11 @@ void GameState::presentGameUI()
 		const bool leftServes = mMatch->getServingPlayer() == LEFT_PLAYER;
 		const bool rightServes = mMatch->getServingPlayer() == RIGHT_PLAYER;
 		imgui.doOverlay(GEN_ID, Vector2(320, 4), Vector2(480, 50), Color(0, 0, 0), 0.45);
+		// a point: its side of the score flashes in the scorer's colour
+		if (mPoints.flash(0) > 0)
+			imgui.doOverlay(GEN_ID, Vector2(320, 4), Vector2(400, 50), mPoints.color(0), 0.75f * mPoints.flash(0));
+		if (mPoints.flash(1) > 0)
+			imgui.doOverlay(GEN_ID, Vector2(400, 4), Vector2(480, 50), mPoints.color(1), 0.75f * mPoints.flash(1));
 		snprintf(textBuffer, 8, "%d", mMatch->getScore(LEFT_PLAYER));
 		imgui.doText(GEN_ID, Vector2(388, 9), textBuffer, TF_ALIGN_RIGHT);
 		imgui.doText(GEN_ID, Vector2(400, 9), ":", TF_ALIGN_CENTER);

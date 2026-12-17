@@ -737,12 +737,22 @@ void RenderManagerSDL::refresh()
 	SDL_SetRenderTarget(mRenderer, mRenderTarget);
 }
 
+void RenderManagerSDL::setCourtEvents(const std::vector<CourtView::StageEvent>& events)
+{
+	mCourtEvents = events;
+	if (!events.empty())
+		mCourtFxUntil = SDL_GetTicks() + 1600;   // the effects' time (their rings, sand and sparks)
+}
+
 void RenderManagerSDL::drawGame(const DuelMatchState& gameState)
 {
-	// a long court, or the dash (its trail): the court drawing of the team games
-	if (MatchSettings::courtWidth() != MatchSettings::DEFAULT_WIDTH || MatchSettings::anyDash() || MatchSettings::anyPower())
+	// a long court, or the dash (its trail), the characters, a point's hit playing: the court drawing of the team
+	// games
+	if (MatchSettings::courtWidth() != MatchSettings::DEFAULT_WIDTH || MatchSettings::anyDash() || MatchSettings::anyPower()
+		|| SDL_GetTicks() < mCourtFxUntil)
 	{
 		CourtView v;
+		v.events = mCourtEvents;
 		v.width = MatchSettings::courtWidth();
 		v.ball = gameState.getBallPosition();
 		v.ballRot = gameState.getBallRotation();

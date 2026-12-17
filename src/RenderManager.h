@@ -224,6 +224,8 @@ class RenderManager : public ObjectCounter<RenderManager>
 
 		// Draws the game
 		virtual void drawGame(const DuelMatchState& gameState) = 0;
+		/// the classic court's events for the next drawGame (a point's hit: PointShow)
+		virtual void setCourtEvents(const std::vector<CourtView::StageEvent>& events) { (void)events; }
 
 		// Draws a court of any length; dest = where on the 800x600 screen (null = whole screen)
 		virtual void drawCourt(const CourtView& view, const SDL_Rect* dest = nullptr) {};

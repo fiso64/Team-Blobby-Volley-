@@ -861,58 +861,6 @@ team::Input TeamOnlineState::localInput()
 		mPrevTarget);
 }
 
-bool PointShow::sound(SoundManager& sm, int scorer, int mine, float pan)
-{
-	// won: a hit and a bright chord ringing; lost: a heavy thud and a dark chord sinking; none of one's own: the
-	// scorers', softer
-	if (mine < 0)
-		sm.playSound("sounds/point_win.wav", 0.6f, pan);
-	else if (mine == scorer)
-		sm.playSound("sounds/point_win.wav", 0.9f, pan);
-	else
-		sm.playSound("sounds/point_lose.wav", 0.7f, pan);
-	return mine < 0 || mine == scorer;
-}
-
-void PointShow::point(SoundManager& sm, int scorer, int mine, const Vector2& ball, float width, const Color& col)
-{
-	const bool won = sound(sm, scorer, mine, SoundManager::panOf(ball.x, width));
-	CourtView::StageEvent e;
-	e.kind = won ? CourtView::SE_POINT : CourtView::SE_POINT_LOST;
-	e.blob = -1;
-	e.pos = Vector2(std::max(20.f, std::min(width - 20, ball.x)), GROUND_PLANE_HEIGHT_MAX - 6);
-	e.col = col;
-	e.id = nextCourtEventId();
-	const unsigned now = SDL_GetTicks();
-	mEvents.push_back(e);
-	mAt.push_back(now);
-	mFlashAt[scorer & 1] = now;
-	mCol[scorer & 1] = col;
-	// kept for a while (a frame not drawn loses none), then let go
-	while (!mAt.empty() && now - mAt.front() > 1500)
-	{
-		mAt.erase(mAt.begin());
-		mEvents.erase(mEvents.begin());
-	}
-}
-
-void PointShow::into(CourtView& v) const
-{
-	const unsigned now = SDL_GetTicks();
-	for (size_t i = 0; i < mEvents.size(); ++i)
-		if (now - mAt[i] < 500)
-			v.events.push_back(mEvents[i]);
-}
-
-float PointShow::flash(int side) const
-{
-	const unsigned at = mFlashAt[side & 1];
-	if (at == 0)
-		return 0;
-	const float t = (SDL_GetTicks() - at) / 1000.f;
-	return t < 0.7f ? (1 - t / 0.7f) * (1 - t / 0.7f) : 0.f;
-}
-
 // the crowd (Ambience) for a team match's events; before: the state they came from (the ball's speed, who touched
 // it last)
 static void crowdOf(Ambience& crowd, const std::vector<team::Event>& events, const team::State& before)

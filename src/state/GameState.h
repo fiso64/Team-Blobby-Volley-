@@ -26,6 +26,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "DuelMatchState.h"
 #include "state/Finale.h"
 #include "state/PowerSounds.h"
+#include "state/PointShow.h"
 
 #include <functional>
 #include <tuple>
@@ -82,6 +83,7 @@ protected:
 	int stepFinale(PlayerSide winner, PlayerSide mySide, const bool cpu[2], const std::vector<std::string>& buttons, bool exit);
 	Finale mFinale;
 	PowerSounds mPowerSounds;   // the characters' power moments (presentGame)
+	PointShow mPoints;          // a point made felt: its sound, the court's hit, the score flashing
 	// for the crowd (Ambience): the score last seen, who touched the ball last, its speed the frame before
 	int mCrowdScore[2] = {-1, -1};
 	int mCrowdLastSide = -1;

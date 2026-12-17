@@ -483,5 +483,6 @@ device's side, `point_lose.wav` (0.7) for the other (none of its own: `point_win
 `SE_POINT` or `SE_POINT_LOST` where the ball came down (won: a flash, a shake, a ring in the scorers' colour, sparks;
 lost: a dull shake, a dark ring, dull sand, no flash), given again for half a second, and the score's flash (0.7 s, in
 the scorers' colour, `drawTeamMatch`). Online it follows the confirmed score, as the whistle does (a jump of more
-than a point, joining late, plays nothing). The classic matches play the sound only (`GameState::presentGame`, by
-`ownSide`). The winning point is the finale's.
+than a point, joining late, plays nothing). The classic matches too (`GameState`, by `ownSide`, the scorer's colour): their
+hits go to `RenderManager::setCourtEvents`, and a plain classic court is drawn by the court renderer for the 1.6 s
+they play. `PointShow` is in `state/PointShow.h`. The winning point is the finale's.
