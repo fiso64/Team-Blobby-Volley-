@@ -97,6 +97,32 @@ void DuelMatch::step()
 		mTransformedInput[RIGHT_PLAYER] = mLogic->transformInput( mTransformedInput[RIGHT_PLAYER], RIGHT_PLAYER );
 	}
 
+	// hit-stop after a power hit: everything stands still, the rules too (their touch timers would run out); a
+	// press of jump, dash or power in it is kept for the first frame after it (as a fighting game buffers it)
+	if (mPhysicWorld->hitstop() > 0)
+	{
+		for (int i = 0; i < MAX_PLAYERS; ++i)
+		{
+			const PlayerInput& n = mTransformedInput[i];
+			const PlayerInput& u = mUsedInput[i];
+			PlayerInput& b = mBufferedInput[i];
+			b.up = b.up || (n.up && !u.up);
+			b.dash = b.dash || (n.dash && !u.dash);
+			b.power = b.power || (n.power && !u.power);
+		}
+		mPhysicWorld->holdStep();
+		return;
+	}
+	for (int i = 0; i < MAX_PLAYERS; ++i)
+	{
+		PlayerInput& in = mTransformedInput[i];
+		in.up = in.up || mBufferedInput[i].up;
+		in.dash = in.dash || mBufferedInput[i].dash;
+		in.power = in.power || mBufferedInput[i].power;
+		mBufferedInput[i] = PlayerInput();
+		mUsedInput[i] = in;
+	}
+
 	// do steps in physic and logic
 	mPhysicWorld->step( mTransformedInput[LEFT_PLAYER], mTransformedInput[RIGHT_PLAYER],
 						mLogic->isBallValid(), mLogic->isGameRunning() );

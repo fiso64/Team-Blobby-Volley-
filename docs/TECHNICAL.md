@@ -276,7 +276,40 @@ the bots' dash planner); after a smash `orbs` keeps the ones it used until the s
 the smash's effect by them, `smashLevel`: more sparks, bigger shock waves, a longer impact frame, a wider and longer
 trail, with all three an electric ring, sparks and lightning round the flying ball); the renderer draws them circling, a new one popping in (`orbsShown`,
 `orbSpread`, `orbPop`), and with all three the electricity inside (`blitzInside` intense)). Speed and jump
-changes apply only while a rally runs, so the Lua bots line up for the serve as before. `PowerState` (4 bytes in
+changes apply only while a rally runs, so the Lua bots line up for the serve as before.
+Hit-stop (protocol 25): a power hit asks for frames in which the whole game stands still (`powerHitstop`, after
+`powerHit`, `powerHeavy`, `heavyReceive`: `HITSTOP_SMASH` 4 / 8 / 13 by the orbs, `HITSTOP_SWIFT` 2, `HITSTOP_SPIKE` 4,
+`HITSTOP_RECEIVE` 5, `HITSTOP_LIFT` 3 for a stomp lifting the ball); the team engine keeps it in `State::hitstop` (sent
+with the state) and `Match::step` only counts the frame down while it lasts; a press of jump, dash or power in it
+(new against `State::input`) is kept in `State::buffered` (sent too) and added to the first frame after it, so no one
+loses an input to someone else's power hit; held keys simply act on that frame. The classic engine keeps it in
+`PhysicWorld` (`PhysicState::hitstop`) and `DuelMatch::step` holds the rules too (their touch timers), with the same
+buffer (`mUsedInput`, `mBufferedInput`). It is part of the simulation, so it is the same for prediction, the server and
+replays. The renderer gets it as `CourtView::hitstop`: the ball (and a hitter shown in the effect,
+`FxChannel::impactBlob`) shakes along the hit's direction (`hitDir`: the effect's, or the ball's new way when the
+freeze starts). A blitz smash's hit-stop has phases by the game's frames (`FxChannel::hitTotal` against
+`CourtView::hitstop`, so the same at any screen rate): the impact frame in negative (white, the smasher and the ball
+black in a jagged hit spark; one frame, two from two orbs), then the court dark while the charge gathers (sparks drawn
+in, more and more bolts, the glow growing; with three orbs lightning from the sky); its burst (`smashBurst`: shock
+waves, sparks along the shot, smoke, speed lines) waits for the release (`pendingBurst`), and all else on the court
+(particles, rings, lines) holds still in a hit-stop. The heavy shake (held through the hit-stop), the flash, the zoom
+punch and the push all start at the contact and are spent in the freeze; when it ends everyone has to read the ball, so they are cut down (`trauma` at most 0.3, `flash` 0.25, a
+small nudge along the shot), and only a ring and the speed lines behind the ball let it go; a stomp's shake in play
+is at most 0.5. The power sounds (`state/PowerSounds.h`, `data/sounds/power_*.wav` made by `tools/powersounds.py`,
+numpy and scipy) come from the states as drawn (`GameState::presentGame`, `LocalTeamState`,
+`TeamOnlineState::playSounds`): a new effect (`fx`, `fxAge` as for the renderer) or a flag turning on (`stomping`,
+`heavy`, an orb more, `charged` again). What hits the ball or the ground is heard by all; a blob's own moves and
+what only tells a player about their own power (a springer's air jump and hover, an orb more, the smash back) only
+by that player on their own device (`mine`: a local seat with a player, the online seat `mySeat`, the classic sides
+`ownSide`; never in a replay). The hover's sound lasts as long as the hover (`powerHover`, as the renderer's air
+cushion): started with `SoundManager::startSound` (an id) and ended early with `fadeOut` (0.15 s, mixed in small
+pieces each quieter, no click). A smash's sound is timed to its
+hit-stop (`FPS` 75 in the script). The style is epic, not arcade and not a wash of noise: each hit a punch heard on
+any speaker (`thump`, a sine falling to ~50 Hz), a crack, for the koloss stone (`knock`) and its `growl`; the
+blitz's power energy charging (`roar`, a deep rising doubled saw) and going off (`blast`), with a `rumble`;
+whooshes only where air moves; crackle only where it means something (`settle`: the rubble after a stomp, the
+static after a smash); a small room; the files peak at 0.6 after a smooth limiter (`limit`), because SDL mixes the
+sounds playing with a hard clip. `PowerState` (4 bytes in
 the team state since protocol 17; in `PhysicState` for the classic engine) carries the visual event (`fx`, `fxAge`) for the effects
 in `RenderManagerSDL::drawCourt`. Each character's look: `blobTexture(set, frame, colour, shadow, power)` bakes it into the coloured
 blob (`decorateBlob`: SPRINGER's headband, KOLOSS's cracks, painted on the blob's own pixels so they squash, lean

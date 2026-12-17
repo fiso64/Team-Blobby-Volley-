@@ -574,6 +574,76 @@ static void winChecks()
 	CHECK(fifteen.first == 15 && fifteen.second < 0, "points to win 15: 15:14 is not a win");
 }
 
+/// hit-stop: after a smash with this many orbs (0: a plain hit), how many frames the ball stands still, and its
+/// speed once it moves again
+static std::pair<int, float> hitstopAfter(int orbs)
+{
+	Settings set; set.power[0] = POWER_BLITZ;
+	Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+	State st = m.state();
+	st.running = true;
+	st.ballValid = true;
+	st.blob[0].power.armed = orbs > 0 ? SMASH_WINDOW : 0;
+	st.blob[0].power.orbs = (uint8_t)std::max(1, orbs);
+	st.ballPos = Vector2(st.blob[0].pos.x + 10, st.blob[0].pos.y - 150);
+	st.ballVel = Vector2(0, 9);
+	m.setState(st);
+	Input in[2];
+	int f = 0;
+	while (f++ < 60 && m.state().ballVel.y >= 0)
+		m.step(in);
+	const Vector2 at = m.state().ballPos;
+	int still = 0;
+	while (still < 40)
+	{
+		m.step(in);
+		if (!(m.state().ballPos == at))
+			break;
+		++still;
+	}
+	return std::make_pair(still, m.state().ballVel.length());
+}
+
+static void hitstopChecks()
+{
+	const auto plain = hitstopAfter(0), one = hitstopAfter(1), two = hitstopAfter(2), three = hitstopAfter(3);
+	std::printf("hit-stop: plain %d, smash with 1 orb %d, 2 orbs %d, 3 orbs %d frames (speed after it %.1f %.1f %.1f %.1f)\n",
+		plain.first, one.first, two.first, three.first, plain.second, one.second, two.second, three.second);
+	CHECK(plain.first == 0, "hit-stop: none after a plain hit");
+	CHECK(one.first == HITSTOP_SMASH[1] && two.first == HITSTOP_SMASH[2] && three.first == HITSTOP_SMASH[3],
+		"hit-stop: a smash stands still longer with more orbs");
+	CHECK(three.second > two.second && two.second > one.second && one.second > plain.second,
+		"hit-stop: the smash keeps its speed after it");
+	// the other player's jump pressed (and let go) in the hit-stop is not lost: it jumps on the first frame after
+	// it; one held through it jumps then too
+	auto jumpAfter = [](bool letGo) {
+		Settings set; set.power[0] = POWER_BLITZ;
+		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+		State st = m.state();
+		st.running = true; st.ballValid = true;
+		st.blob[0].power.armed = SMASH_WINDOW; st.blob[0].power.orbs = 3;
+		st.ballPos = Vector2(st.blob[0].pos.x + 10, st.blob[0].pos.y - 150);
+		st.ballVel = Vector2(0, 9);
+		m.setState(st);
+		Input in[2];
+		int f = 0;
+		while (f++ < 60 && m.state().hitstop == 0)
+			m.step(in);
+		const int frozen = m.state().hitstop;
+		in[1].up = true;
+		m.step(in);
+		if (letGo)
+			in[1].up = false;
+		for (int k = 1; k < frozen; ++k)
+			m.step(in);
+		const bool stillDuring = m.state().blob[1].vel.y == 0;
+		m.step(in);
+		return stillDuring && m.state().blob[1].vel.y < 0;
+	};
+	CHECK(jumpAfter(true), "hit-stop: a jump pressed in it is kept for the frame after it");
+	CHECK(jumpAfter(false), "hit-stop: a jump held through it jumps after it");
+}
+
 static void powerChecks()
 {
 	// a springer's air jump gives the dash back (long cooldown): dash up, air jump in the dash, dash sideways at once
@@ -1719,6 +1789,7 @@ int main(int argc, char** argv)
 		engineChecks();
 		powerChecks();
 		winChecks();
+		hitstopChecks();
 		{
 			Settings mixed; mixed.power[0] = POWER_SPRINGER; mixed.power[1] = POWER_KOLOSS; mixed.power[2] = POWER_BLITZ; mixed.power[3] = POWER_KOLOSS;
 			simulate({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, "sim 2v2 with powers", mixed, 1, 1);

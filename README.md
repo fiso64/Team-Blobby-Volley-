@@ -74,7 +74,20 @@ This fork is not made by them and is not supported by them.
   more orbs, the bigger the smash's blast and fire trail, and with three, lightning crackles round the flying ball; a try (used or wasted) is back after 15 seconds or at the next
   serve, whichever comes first, and every touch of the ball takes 2.5 seconds off that wait. It works for the serve too:
   press it just before hitting the hanging ball (too early before the serve costs nothing, try again). The speed and jump
-  changes only apply during a rally. CPU players use the powers too. Each power has its own effects,
+  changes only apply during a rally. CPU players use the powers too. A power hit lands with weight: the game stands
+  still for a moment at the contact (hit-stop, as in fighting games), the hit ball shaking in it, then lets go with a
+  burst: a smash for 4, 8 or 13 frames by its orbs (the impact frame in negative, the smasher and the ball black in a
+  white flash, then the court dark and rattling while the charge gathers in the ball, with three lightning striking it
+  from the sky, and the shock waves only bursting out as the ball flies), a swift hit, a spike that makes the ball heavy, a heavy receive and a stomp's lift
+  for a few. It is fair to everyone: all players stand still alike, a jump, dash or power pressed in it is not lost but
+  done on the first frame after it, and the shaking and flashing all happen in it, so when the ball flies again the
+  screen is calm and the ball easy to read. Every power moment has its own sound, heavy rather than arcade: the air
+  jump's blast and the hover's air beating under the feet (both only for the springer's own player), the swift hit's
+  thwack, the koloss's dive, the stomp's slam with the gravel settling after
+  it, a spike's hammer blow and the crush of a heavy receive, the smash armed, fizzling and, for its own player only,
+  gaining an orb and coming back; and the smash itself, an energy blast: a snap at the contact, the energy charging
+  through the hit-stop in a deep rising roar, the explosion at its release, the ball ripping away and the crackle
+  dying off. Each power has its own effects,
   and each character its own look, in any colour, everywhere: SPRINGER wears an athletic headband,
   KOLOSS is cracked at the bottom like stone, BLITZ has electricity flickering inside it.
   Not in the classic 1 vs 1 lobby.

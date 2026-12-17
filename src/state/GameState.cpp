@@ -78,6 +78,16 @@ void GameState::presentGame()
 		if( e.event == MatchEvent::PLAYER_ERROR )
 			playSound(SoundManager::WHISTLE, ROUND_START_SOUND_VOLUME);
 	}
+	// the characters' powers
+	const DuelMatchState st = displayState();
+	for (int i = 0; i < 2; ++i)
+	{
+		const team::PowerState ps = st.getBlobPower((PlayerSide)i);
+		const int p = MatchSettings::power(i);
+		const float hover = team::powerHover(ps, p, st.getBlobVelocity((PlayerSide)i).y,
+			st.getBlobPosition((PlayerSide)i).y < GROUND_PLANE_HEIGHT - 4);
+		mPowerSounds.step(i, ps, p, ownSide(i), hover, PowerSounds::of(getApp().getSoundManager()));
+	}
 }
 
 DuelMatchState GameState::displayState() const

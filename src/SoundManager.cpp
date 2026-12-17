@@ -138,13 +138,32 @@ std::vector<Uint8> SoundManager::loadSound(const std::string& filename) const
 
 bool SoundManager::playSound(const std::string& filename, float volume)
 {
+	return startSound(filename, volume) != 0 || (mAudioDevice != 0 && mMute);
+}
+
+void SoundManager::fadeOut(unsigned id, float seconds)
+{
+	if (mAudioDevice == 0 || id == 0)
+		return;
+	const int frame = SDL_AUDIO_BITSIZE(mAudioSpec.format) / 8 * mAudioSpec.channels;
+	const int bytes = std::max(1, int(seconds * mAudioSpec.freq)) * frame;
+	SDL_LockAudioDevice(mAudioDevice);
+	for (auto& sound : mPlayingSound)
+		if (sound.id == id && sound.fadeTotal == 0)
+			sound.fadeTotal = sound.fadeLeft = bytes;
+	SDL_UnlockAudioDevice(mAudioDevice);
+}
+
+unsigned SoundManager::startSound(const std::string& filename, float volume)
+{
 	if (mAudioDevice == 0)
-		return false;
+		return 0;
 
 	// everything is fine, so we return true,
 	// but we don't need to play the sound
 	if( mMute )
-		return true;
+		return 0;
+	unsigned id = 0;
 	try
 	{
 		auto cached_sound = mSoundCache.find(filename);
@@ -156,14 +175,17 @@ bool SoundManager::playSound(const std::string& filename, float volume)
 		const auto& buffer = cached_sound->second;
 		SDL_LockAudioDevice(mAudioDevice);
 		mPlayingSound.emplace_back(buffer.data(), buffer.size(), volume);
+		id = mPlayingSound.back().id = mNextId++;
+		if (mNextId == 0)
+			mNextId = 1;
 		SDL_UnlockAudioDevice(mAudioDevice);
 	}
 	catch (const FileLoadException& exception)
 	{
 		std::cerr << "Warning: " << exception.what() << std::endl;
-		return false;
+		return 0;
 	}
-	return true;
+	return id;
 }
 
 void SoundManager::playCallback(void* sound_mgr, Uint8* stream, int length)
@@ -175,11 +197,32 @@ void SoundManager::handleCallback(Uint8* stream, int length) {
 	SDL_memset(stream, 0, length);
 	int volume = int(SDL_MIX_MAXVOLUME * mVolume);
 
+	const int frame = SDL_AUDIO_BITSIZE(mAudioSpec.format) / 8 * mAudioSpec.channels;
 	for (auto& sound : mPlayingSound)
 	{
-		auto start = sound.getCurrentSample();
-		auto avail = sound.advance(length);
-		SDL_MixAudioFormat(stream, start, mAudioSpec.format, avail, int(volume * sound.volume));
+		if (sound.fadeTotal == 0)
+		{
+			auto start = sound.getCurrentSample();
+			auto avail = sound.advance(length);
+			SDL_MixAudioFormat(stream, start, mAudioSpec.format, avail, int(volume * sound.volume));
+			continue;
+		}
+		// fading out: mixed in small pieces, each a little quieter, then it is over
+		int off = 0;
+		while (off < length && !sound.done() && sound.fadeLeft > 0)
+		{
+			const int piece = std::min({64 * frame, length - off, sound.fadeLeft});
+			auto start = sound.getCurrentSample();
+			const int avail = sound.advance(piece);
+			if (avail <= 0)
+				break;
+			const float g = sound.fadeLeft / float(sound.fadeTotal);
+			SDL_MixAudioFormat(stream + off, start, mAudioSpec.format, avail, int(volume * sound.volume * g));
+			off += avail;
+			sound.fadeLeft -= avail;
+		}
+		if (sound.fadeLeft <= 0)
+			sound.position = sound.length;
 	}
 	auto new_end = std::remove_if(begin(mPlayingSound), end(mPlayingSound), [](const Sound& sound) {
 		return sound.done();

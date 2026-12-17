@@ -44,6 +44,8 @@ struct Sound : public ObjectCounter<Sound>
 	int length = 0;
 	int position = 0;
 	float volume = 1.f;
+	unsigned id = 0;                  // to fade it out (SoundManager::fadeOut)
+	int fadeTotal = 0, fadeLeft = 0;  // fading out: bytes, 0 when not
 };
 
 /*! \class SoundManager
@@ -58,6 +60,10 @@ class SoundManager : public ObjectCounter<SoundManager>
 		~SoundManager();
 
 		bool playSound(const std::string& filename, float volume);
+		/// a sound that may have to stop early (a hover, as long as a key is held): its id, 0 if it does not play
+		unsigned startSound(const std::string& filename, float volume);
+		/// ends a sound from startSound with a short fade (no click); nothing if it is over
+		void fadeOut(unsigned id, float seconds = 0.04f);
 		void setVolume(float volume);
 		void setMute(bool mute);
 
@@ -74,6 +80,7 @@ class SoundManager : public ObjectCounter<SoundManager>
 		/// target format
 		std::map<std::string, std::vector<Uint8>> mSoundCache;
 		std::vector<Sound> mPlayingSound;
+		unsigned mNextId = 1;
 		SDL_AudioSpec mAudioSpec;
 
 		float mVolume;

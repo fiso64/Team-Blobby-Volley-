@@ -77,6 +77,7 @@ namespace
 			v.blobPowerState[i] = st.blob[i].power;
 			v.blobVel[i] = st.blob[i].vel;
 		}
+		v.hitstop = st.hitstop;
 		return v;
 	}
 
@@ -858,6 +859,15 @@ void TeamOnlineState::playSounds()
 		if (e.type == team::Event::HIT)
 			playSound(SoundManager::IMPACT, e.intensity + BALL_HIT_PLAYER_SOUND_VOLUME);
 	}
+	// the characters' powers, as drawn (predicted)
+	const team::State shown = mClient->display();
+	for (int i = 0; i < shown.slots; ++i)
+	{
+		const auto& b = shown.blob[i];
+		const int p = mClient->settings().power[i];
+		const float hover = team::powerHover(b.power, p, b.vel.y, b.pos.y < GROUND_PLANE_HEIGHT - 4);
+		mPowerSounds.step(i, b.power, p, i == mClient->mySeat(), hover, PowerSounds::of(getApp().getSoundManager()));
+	}
 	const auto& c = mClient->confirmed();
 	if (c.score[0] != mLastScore[0] || c.score[1] != mLastScore[1])
 	{
@@ -884,6 +894,7 @@ void TeamOnlineState::step_impl()
 	mQuitAsked = false;
 	mIntroPlayed = false;     // the next match starts with the entrances again
 	mFinale = Finale();
+	mPowerSounds = PowerSounds();
 
 	imgui.doCursor();
 	imgui.doImage(GEN_ID, Vector2(400, 300), "background");
@@ -2448,6 +2459,12 @@ void LocalTeamState::step_impl()
 			if (e.type == team::Event::HIT)
 				playSound(SoundManager::IMPACT, e.intensity + BALL_HIT_PLAYER_SOUND_VOLUME);
 		const team::State& c = mMatch->state();
+		for (int i = 0; i < c.slots; ++i)
+		{
+			const auto& b = c.blob[i];
+			const float hover = team::powerHover(b.power, mSet.power[i], b.vel.y, b.pos.y < GROUND_PLANE_HEIGHT - 4);
+			mPowerSounds.step(i, b.power, mSet.power[i], i < (int)mSeats.size() && mSeats[i].player >= 0, hover, PowerSounds::of(getApp().getSoundManager()));
+		}
 		if (c.score[0] != mLastScore[0] || c.score[1] != mLastScore[1])
 		{
 			playSound(SoundManager::WHISTLE, ROUND_START_SOUND_VOLUME);

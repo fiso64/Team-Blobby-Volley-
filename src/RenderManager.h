@@ -92,6 +92,9 @@ struct CourtView
 	float timeScale = 1;
 	// the stage's embers rising from the floor: this many times as many
 	float embers = 1;
+	// hit-stop (team/Power.h powerHitstop): frames the game still stands still after a power hit; what was hit
+	// shakes in it
+	int hitstop = 0;
 };
 
 // Text definitions

@@ -87,8 +87,9 @@ void Match::handleBlob(int i, const Input& in)
 	if (p == POWER_SPRINGER && hadAirJump && !b.power.airJump && !ground)
 		dashRecharge(b.dash);
 	// KOLOSS: a landing stomp bounces a low ball near it up
-	powerStomp(b.power, p, b.pos, mS.ballPos, mS.ballVel,
-		(mS.ballPos.x < mSet.width / 2) == (b.side == SIDE_LEFT), mS.running && mS.ballValid);
+	if (powerStomp(b.power, p, b.pos, mS.ballPos, mS.ballVel,
+		(mS.ballPos.x < mSet.width / 2) == (b.side == SIDE_LEFT), mS.running && mS.ballValid))
+		mS.hitstop = std::max(mS.hitstop, HITSTOP_LIFT);
 	if (in.up)
 	{
 		if (ground)
@@ -195,6 +196,9 @@ bool Match::hitBall(int i)
 	mS.ballPos += mS.ballVel;
 	if (mS.ballValid)
 		onHit(i, intensity);
+	// a power hit: the game stands still for a moment
+	if (mS.ballValid && mS.running)
+		mS.hitstop = std::max(mS.hitstop, powerHitstop(b.power, p));
 	return true;
 }
 
@@ -393,9 +397,20 @@ void Match::serve()
 void Match::step(const Input* in)
 {
 	mS.frame++;
+	// hit-stop: everything stands still; a press of jump, dash or power in it is not lost but kept for the first
+	// frame after it (as a fighting game buffers it), for every player alike
+	const uint8_t PRESS = 4 | 8 | 32;   // up, dash, power (Input::bits)
+	if (mS.hitstop > 0)
+	{
+		mS.hitstop--;
+		for (int i = 0; i < mS.slots; ++i)
+			mS.buffered[i] |= in[i].bits() & ~mS.input[i] & PRESS;
+		return;
+	}
 	for (int i = 0; i < mS.slots; ++i)
 	{
-		Input x = mS.winner >= 0 ? Input() : in[i];
+		Input x = mS.winner >= 0 ? Input() : Input::fromBits(in[i].bits() | mS.buffered[i]);
+		mS.buffered[i] = 0;
 		mS.input[i] = x.bits();
 		handleBlob(i, x);
 		if (mS.blob[i].squish > 0) mS.blob[i].squish--;

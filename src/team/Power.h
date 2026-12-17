@@ -342,6 +342,25 @@ inline float powerHit(PowerState& s, int p, bool rally, bool air, bool running)
 	return boost;
 }
 
+/// hit-stop (a fighting game's hit lag): frames the whole game stands still at the contact of a power hit, so
+/// that it lands with weight: a blitz smash by its orbs (the more, the longer), a springer's swift hit, a koloss
+/// spike (the ball heavy), a heavy ball received, a stomp lifting the ball
+const int HITSTOP_SMASH[SMASH_ORBS + 1] = {0, 4, 8, 13};
+const int HITSTOP_SWIFT = 2, HITSTOP_SPIKE = 4, HITSTOP_RECEIVE = 5, HITSTOP_LIFT = 3;
+
+/// the hit-stop a hit just made asks for (the hitter's state after powerHit, powerHeavy and heavyReceive)
+inline int powerHitstop(const PowerState& s, int p)
+{
+	int f = 0;
+	if (s.fx == FX_SMASH && s.fxAge == 0)
+		f = p == POWER_BLITZ ? HITSTOP_SMASH[std::max(1, std::min(SMASH_ORBS, (int)s.orbs))] : HITSTOP_SWIFT;
+	if (s.fx == FX_HEAVY && s.fxAge == 0)
+		f = std::max(f, HITSTOP_RECEIVE);
+	if (p == POWER_KOLOSS && s.heavy)
+		f = std::max(f, HITSTOP_SPIKE);
+	return f;
+}
+
 /// frames one touch of the ball lasts: contacts by the same blob this soon after its hit are the same touch
 /// (the debounce of both engines, GameLogic SQUISH_TOLERANCE)
 const int TOUCH_FRAMES = 11;

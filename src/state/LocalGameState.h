@@ -45,6 +45,7 @@ class LocalGameState : public GameState
 
 		bool mWinner;
 		bool mCpu[2] = {false, false};   // which side a bot plays
+		bool ownSide(int side) const override { return side >= 0 && side < 2 && !mCpu[side]; }
 
 		std::unique_ptr<ReplayRecorder> mRecorder;
 };

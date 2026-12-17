@@ -172,6 +172,15 @@ class RenderManagerSDL : public RenderManager
 			float orbSpread[4] = {0, 0, 0, 0};
 			int orbPop[4] = {99, 99, 99, 99};
 			int smashLevel = 1;      // the last blitz smash's orbs: how big its effect and trail are
+			// hit-stop: the last power hit's direction and whether it was a blitz smash, the hit-stop last frame
+			Vector2 hitDir{0, -1};
+			bool hitSmash = false;
+			int lastHitstop = 0;
+			unsigned hitTick = 0;    // the tick a hit's effect set hitDir, hitSmash and impactBlob
+			// a blitz smash: its hit-stop's length (game frames, for the phases: impact frame, gathering), and the
+			// burst waiting for its release (the level, 0: none)
+			int hitTotal = 0;
+			int pendingBurst = 0;
 			float stageFlash[4] = {0, 0, 0, 0};
 			float lastCrack[4] = {2, 2, 2, 2};   // the stage: a koloss's last breath phase (a new breath: the floor gives)
 			// the stage: the cracks a koloss has made in the floor, growing with every heavy breath, staying
@@ -199,6 +208,7 @@ class RenderManagerSDL : public RenderManager
 		SDL_Texture* mGlow = nullptr;   // soft white dot, drawn tinted (added or blended)
 		SDL_Texture* glow();
 		void spawnPowerFx(FxChannel& fx, const CourtView& v);
+		void smashBurst(FxChannel& fx, const Vector2& ball, const Vector2& dir, int level);
 		void stageEvents(FxChannel& fx, const CourtView& v);   // the view's events not handled yet: dust, bursts, slams
 		void spawnStageFx(FxChannel& fx, const CourtView& v);
 		void introStep(FxChannel& fx, const CourtView& v);

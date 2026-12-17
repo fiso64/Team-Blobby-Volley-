@@ -15,6 +15,7 @@ online (rooms, seats, bots, the game itself).
 #include "Color.h"
 #include "RenderManager.h"
 #include "state/Finale.h"
+#include "state/PowerSounds.h"
 
 class InputSource;
 class LocalInputSource;
@@ -211,6 +212,7 @@ private:
 	bool mIntroPlayed = false, mPaused = false;
 	int mLastScore[2] = {0, 0};
 	Finale mFinale;   // the match is over: the touchdown, the winners' stage
+	PowerSounds mPowerSounds;
 };
 
 class MatchSetupState : public State
@@ -268,6 +270,7 @@ private:
 	DemoMatch mDemo;
 	bool mIntroPlayed = false;   // this match's entrances
 	Finale mFinale;              // this match is over: the touchdown, the winners' stage
+	PowerSounds mPowerSounds;    // the characters' power moments, in the state drawn
 	void openRoom(team::Mode mode, const team::Settings& set);
 	void game();
 	void playSounds();

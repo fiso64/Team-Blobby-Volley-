@@ -25,6 +25,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "Global.h"
 #include "DuelMatchState.h"
 #include "state/Finale.h"
+#include "state/PowerSounds.h"
 
 #include <functional>
 #include <tuple>
@@ -80,6 +81,9 @@ protected:
 	/// button pressed, -1 none
 	int stepFinale(PlayerSide winner, PlayerSide mySide, const bool cpu[2], const std::vector<std::string>& buttons, bool exit);
 	Finale mFinale;
+	PowerSounds mPowerSounds;   // the characters' power moments (presentGame)
+	/// a side played by a player on this device (its own power sounds: PowerSounds); none by default (a replay)
+	virtual bool ownSide(int side) const { (void)side; return false; }
 
 
 	/// calculates the default name for a replay file
