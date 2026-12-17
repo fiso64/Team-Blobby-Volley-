@@ -17,7 +17,7 @@ the same in local games, team games and online.
             without any effect.
             Stomp (power key in the air): dives down; landing next to a low ball on
             its own side bounces the ball up (once per rally, recharged for each
-            serve). The higher the dive started, the further it reaches (stompReach).
+            serve). The faster it hits the ground, the further it reaches (stompReach).
   BLITZ     press the power key just before a hit: the ball leaves much
             faster. A press arms it for SMASH_WINDOW frames, the hit uses it, a press
             without a hit wastes it. Recharged SMASH_COOLDOWN after (15 s), or for the
@@ -100,7 +100,7 @@ const int BOOST_MAX = 160;          // a team's power hits stack up to this (hun
 const float STOMP_SPEED = 20.f;     // the stomp dives down at this speed
 const float STOMP_REACH = 190.f;    // a ball this far to the side ...
 const float STOMP_LOW = 280.f;      // ... and its middle this low over the ground bounces up from a stomp
-const float STOMP_HEIGHT = 130.f;   // from a dive started this high (about the top of a jump); higher: further
+const float STOMP_HEIGHT = 130.f;   // as a dive started this high lands (about the top of a jump); faster: further
 const float STOMP_LIFT = -13.f;     // to this vertical speed
 
 /// the feet stay on the ground: a bigger blob's middle is higher by this
@@ -130,7 +130,7 @@ struct PowerState
 	bool inAir = false;      // KOLOSS: in the air in the last frame (its landing)
 	bool heavy = false;      // KOLOSS: its hit made the ball heavy, until the next touch by another blob
 	bool stomping = false;   // KOLOSS: diving down
-	uint8_t stompFrom = 0;   // KOLOSS: how high over the ground the dive started, in 4 px
+	uint8_t stompSpeed = 0;  // KOLOSS: the dive's speed down (at the landing: its impact), in quarters of a px per frame
 	uint16_t recharge = 0;   // BLITZ: frames until the smash is back
 	uint8_t armed = 0;       // BLITZ: frames the smash stays armed (at most 63)
 	uint8_t fx = FX_NONE;    // the last effect ...
@@ -143,7 +143,7 @@ struct PowerState
 		out[0] = (uint8_t)((upHeld ? 1 : 0) | (keyHeld ? 2 : 0) | (airJump ? 4 : 0) | (charged ? 8 : 0) | ((fx & 7) << 4) | (inAir ? 128 : 0));
 		out[1] = (uint8_t)((armed & 63) | (heavy ? 64 : 0) | (stomping ? 128 : 0));
 		out[2] = fxAge;
-		out[3] = stompFrom;
+		out[3] = stompSpeed;
 		out[4] = (uint8_t)(recharge & 255);
 		out[5] = (uint8_t)(recharge >> 8);
 	}
@@ -159,7 +159,7 @@ struct PowerState
 		heavy = in[1] & 64;
 		stomping = in[1] & 128;
 		fxAge = in[2];
-		stompFrom = in[3];
+		stompSpeed = in[3];
 		recharge = (uint16_t)(in[4] | (in[5] << 8));
 	}
 	void effect(PowerFx f) { fx = f; fxAge = 0; }
@@ -206,8 +206,10 @@ inline void powerStep(PowerState& s, int p, bool up, bool key, bool onGround, bo
 			vel.y = std::max(vel.y, STOMP_SPEED);
 			s.airJump = false;
 			s.stomping = true;
-			s.stompFrom = (uint8_t)std::max(0.f, std::min(255.f, height / 4));
 		}
+		// the dive's speed, for the landing (the engine stops the blob on the ground before the next frame)
+		if (s.stomping && !onGround)
+			s.stompSpeed = (uint8_t)std::max(0.f, std::min(255.f, vel.y * 4));
 		s.inAir = !onGround;
 	}
 	else if (p == POWER_BLITZ)
@@ -240,11 +242,14 @@ inline void powerStep(PowerState& s, int p, bool up, bool key, bool onGround, bo
 	s.keyHeld = key;
 }
 
-/// how far a stomp reaches (1: as from the top of a plain jump): more the higher the dive started, e.g. after a
-/// dash up
+/// how far a stomp reaches (1: as a dive from the top of a plain jump lands): more the faster it hits the ground,
+/// e.g. from higher, or out of a down dash. The impact speed counts as the fall it takes to reach it from the dive's
+/// start (STOMP_SPEED), so a plain stomp reaches as far as when this went by the height
 inline float stompReach(const PowerState& s)
 {
-	return std::max(0.8f, std::min(2.2f, (s.stompFrom * 4.f + 170) / (STOMP_HEIGHT + 170)));
+	const float v = s.stompSpeed / 4.f;
+	const float fall = (v * v - STOMP_SPEED * STOMP_SPEED) / (2 * GRAVITATION);
+	return std::max(0.8f, std::min(2.2f, (fall + 170) / (STOMP_HEIGHT + 170)));
 }
 
 /// the frame a stomp lands (after powerStep): a low ball near the koloss on its side bounces up,

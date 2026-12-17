@@ -236,7 +236,8 @@ then call `powerRecontact` instead of hitting afresh (before, the next contact f
 plain, losing a smash, a team's boost or a heavy receive). It keeps the touch's speed factor; after a heavy receive
 (`heavyTouch`: the receiver's `FX_HEAVY` this touch) the ball is held on the blob's surface and takes `HEAVY_OWN` of the
 blob's push into it, whatever the push. The stomp's lift makes the ball heavy (`powerStomp`), and a koloss's own hit keeps
-its heavy ball heavy.
+its heavy ball heavy. A stomp that starts during a dash ends the dash (both engines, right after `powerStep`): the dash set the
+blob's speed every frame, so a stomp in a dash up was lost and the blob floated down; the dive takes the faster of the two.
 
 Blob characters (team protocol 12): `src/team/Power.h`, shared by the team engine (`team::Match`) and the classic
 engine (`PhysicWorld`, local nightly games). SPRINGER (`powerJump` 1.072, speed 1.1 since protocol 17, air jump `AIR_JUMP` 0.7 of a
@@ -250,8 +251,9 @@ towards the opponents); the team bot spikes as a koloss from `KOLOSS_SPIKE_BEHIN
 `KOLOSS_SPIKE_Y`. The next touch by an opponent is `heavyReceive` (a teammate's touch keeps it heavy since protocol 19; before it only cleared it) (since protocol 15 the result keeps at least `HEAVY_KEEP` 0.55 of the normal receive's rise and forward speed and never falls steeper than it, so a touched heavy ball is never dead); 0.85 of its normal hit plus `HEAVY_CARRY` 0.55
 of the incoming ball speed; the power key in the air is the stomp, `STOMP_SPEED` down, and its landing (`FX_STOMP`)
 lifts a ball within `STOMP_REACH` and `STOMP_LOW` on its side to `STOMP_LIFT`, once per rally, `powerStomp`;
-since protocol 17 both scale with `stompReach`, from the height the dive started (`PowerState::stompFrom`, 4 px
-steps): 1 from `STOMP_HEIGHT` 130 (about a jump's top), up to 2.2, the effect with it), BLITZ (a press arms it for `SMASH_WINDOW` 16 frames; a
+since protocol 17 both scale with `stompReach`, since protocol 20 from the impact speed (`PowerState::stompSpeed`, the
+dive's speed each frame in quarter px, counted as the fall from `STOMP_SPEED` it takes to reach it; before, the height the
+dive started): 1 as from `STOMP_HEIGHT` 130 (about a jump's top), up to 2.2, e.g. out of a down dash; the effect with it), BLITZ (a press arms it for `SMASH_WINDOW` 16 frames; a
 hit while armed is 1.4 times as fast; a missed window fizzles; recharged while no rally runs, and since protocol 17 also `SMASH_COOLDOWN` 15 s after a
 use or a fizzle, `PowerState::recharge`; its passive: each touch in a rally takes `TOUCH_CHARGE` 2.5 s off, in `powerHit`). Speed and jump
 changes apply only while a rally runs, so the Lua bots line up for the serve as before. `PowerState` (4 bytes in

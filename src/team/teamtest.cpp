@@ -543,6 +543,38 @@ static void simulate(const std::vector<int>& sides, const char* label, Settings 
 // ---------------------------------------------------------------- powers (Power.h)
 static void powerChecks()
 {
+	// the stomp in a dash: it ends the dash and dives at once, never slower than the dash or a plain fall
+	{
+		// dashUp: a dash up from the jump, else a down dash from the top of the jump; stomp: 2 frames into the dash
+		auto fall = [](bool dashUp, bool stomp) {
+			Settings set; set.power[0] = POWER_KOLOSS; set.dashMode[0] = DASH_ALL;
+			Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+			State st = m.state(); st.running = true; st.ballValid = false; m.setState(st);
+			const int dashAt = dashUp ? 3 : 18;
+			float fastest = 0;
+			for (int f = 0; f < 120; ++f)
+			{
+				Input in[4];
+				if (f < 3) in[0].up = true;
+				if (f == dashAt) { in[0].dash = true; in[0].up = dashUp; in[0].down = !dashUp; }
+				if (stomp && f == dashAt + 2) in[0].power = true;
+				m.step(in);
+				if (f > dashAt) fastest = std::max(fastest, m.state().blob[0].vel.y);
+				if (f > dashAt && m.state().blob[0].pos.y >= GROUND_PLANE_HEIGHT)
+					return std::make_pair(f - dashAt, fastest);
+			}
+			return std::make_pair(999, fastest);
+		};
+		const auto upPlain = fall(true, false), upStomp = fall(true, true);
+		const auto downPlain = fall(false, false), downStomp = fall(false, true);
+		std::printf("stomp in a dash: after a dash up lands in %d frames (%d without), in a down dash %d (%d), "
+			"fastest %.0f (%.0f)\n", upStomp.first, upPlain.first, downStomp.first, downPlain.first, downStomp.second, downPlain.second);
+		CHECK(upStomp.first < 12 && upStomp.first < upPlain.first / 3, "koloss: a stomp during a dash up dives at once");
+		CHECK(downStomp.first <= downPlain.first && downStomp.second >= DASH_SPEED_DOWN - 0.5f,
+			"koloss: a stomp during a down dash is never slower than the dash");
+	}
+
+
 	// a spike received while the right blob stands, jumps into it or dashes into it: the ball when the touch is over
 	// (the last contact frame). heavy: from the left koloss; armed: the right blob is a blitz with its smash armed
 	auto receiveOut = [](int mode, bool heavy, bool armed = false) {
@@ -910,17 +942,24 @@ static void powerChecks()
 		std::printf("stomp: ball speed up after the landing %.1f (plain landing %.1f, second stomp %.1f)\n", lifted, plainLand, again);
 		CHECK(lifted <= STOMP_LIFT + 0.5f, "koloss: a stomp lifts a low ball next to it");
 		CHECK(plainLand > 0 && again > 0, "koloss: no lift from a plain landing or a second stomp in the rally");
-		// from higher it reaches further: a ball 300 to the side
-		PowerState low, high;
-		low.stompFrom = (uint8_t)(STOMP_HEIGHT / 4); high.stompFrom = 100;   // 400 px up
+		// the faster it lands, the further it reaches: as a dive from the top of a jump, from 400 px up, out of a
+		// down dash (its 35 px a frame)
+		auto landing = [](float from) { return std::sqrt(STOMP_SPEED * STOMP_SPEED + 2 * GRAVITATION * from); };
+		PowerState low, high, dashed;
+		low.stompSpeed = (uint8_t)(landing(STOMP_HEIGHT) * 4);
+		high.stompSpeed = (uint8_t)(landing(400) * 4);
+		dashed.stompSpeed = (uint8_t)(DASH_SPEED_DOWN * 4);
+		std::printf("stomp reach: from the top of a jump %.0f, from 400 up %.0f, out of a down dash %.0f\n",
+			STOMP_REACH * stompReach(low), STOMP_REACH * stompReach(high), STOMP_REACH * stompReach(dashed));
+		CHECK(std::fabs(stompReach(low) - 1) < 0.03f, "koloss: a stomp from the top of a jump reaches as far as before");
 		CHECK(STOMP_REACH * stompReach(low) < 200 && STOMP_REACH * stompReach(high) > 300,
-			"koloss: a stomp from higher reaches further");
+			"koloss: a stomp that lands faster reaches further");
 	}
 	{
 		PowerState a, b;
-		a.heavy = true; a.stomping = true; a.armed = 16; a.charged = false; a.stompFrom = 77; a.recharge = 1000;
+		a.heavy = true; a.stomping = true; a.armed = 16; a.charged = false; a.stompSpeed = 77; a.recharge = 1000;
 		uint8_t buf[PowerState::PACKED]; a.pack(buf); b.unpack(buf);
-		CHECK(b.heavy && b.stomping && b.armed == 16 && !b.charged && b.stompFrom == 77 && b.recharge == 1000,
+		CHECK(b.heavy && b.stomping && b.armed == 16 && !b.charged && b.stompSpeed == 77 && b.recharge == 1000,
 			"the power state goes through the network");
 	}
 	{

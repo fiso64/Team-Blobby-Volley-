@@ -63,7 +63,7 @@ This fork is not made by them and is not supported by them.
   ball keeps part of its speed, so a spike received from above goes out low and a drive pushes the
   receive on, but a receive that touches the ball still goes up and forward. Other hits are normal, and a teammate's touch keeps the ball heavy for the opponents; the faster the heavy ball comes, the harder it pushes. Jumping, running or dashing into a heavy ball still feels the weight: the push into it counts only in part.
   A team's power hits stay with the ball: a teammate's next touch hits with the smash, heavy hit or swift hit before it, times its own (a heavy hit then a smash: 1.54 times as fast, and heavy), up to 1.6 times the normal speed. The power key in the air stomps: it dives down, and its landing
-  bounces a low ball next to it back up (once per rally), heavy, and the koloss's own touches keep a heavy ball heavy too; the higher the dive starts (say after a dash up),
+  bounces a low ball next to it back up (once per rally), heavy, and the koloss's own touches keep a heavy ball heavy too; the faster it hits the ground (from higher, or out of a down dash),
   the further the stomp reaches. BLITZ: the power key just before a hit
   sends the ball 1.4 times as fast; a try (used or wasted) is back after 15 seconds or at the next
   serve, whichever comes first, and every touch of the ball takes 2.5 seconds off that wait. The speed and jump
