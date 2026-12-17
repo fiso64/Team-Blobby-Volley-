@@ -87,7 +87,7 @@ inline float powerJump(int p, bool rally = true) { return !rally ? 1.f : p == PO
 inline float powerSize(int p) { return p == POWER_KOLOSS ? 1.25f : 1.f; }
 
 const float AIR_JUMP = 0.7f;        // the air jump starts at this share of a jump's speed
-const float SMASH_BOOST = 1.35f;    // ball speed of a smash (times the normal hit)
+const float SMASH_BOOST = 1.4f;     // ball speed of a smash (times the normal hit)
 const int SMASH_WINDOW = 16;        // frames a press of the power key stays armed
 const int SMASH_COOLDOWN = 15 * 75; // frames (15 s) until a used or wasted smash is back (or the next serve)
 const int TOUCH_CHARGE = 75 * 5 / 2; // frames (2.5 s) each touch of the ball takes off that wait
