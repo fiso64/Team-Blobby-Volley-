@@ -545,8 +545,8 @@ namespace
 		return t > MatchSettings::MAX_TOUCH_SETTING ? 0 : t;
 	}
 
-	const int POINTS[] = {5, 7, 10, 15, 21, 25};
-	const int POINTS_N = 6;
+	const int POINTS[] = {1, 2, 5, 7, 10, 15, 21, 25};
+	const int POINTS_N = 8;
 
 	/// points to win: through POINTS
 	int stepPoints(int points, int d)
@@ -1944,6 +1944,7 @@ void MatchSetupState::save()
 		c.setString("rules", mRuleSets[mRuleSet] + ".lua");
 	c.setInteger("local_mode", mMode);
 	c.setInteger("local_points", mPoints);
+	c.setInteger("scoretowin", mPoints);   // the classic 1 vs 1 (DuelMatch) plays to it
 	c.setBool("right_player_human", mKind[1] < 0);
 	if (mKind[1] >= 0)
 	{
@@ -2080,18 +2081,15 @@ void MatchSetupState::step_impl()
 		rl.cog = cog;
 		st.rules.push_back(rl);
 	};
-	// the rules of the mode: a 1 vs 1 plays by its rule set, a team mode to its points (as online)
+	// the rules of the mode: points to win in every mode, a 1 vs 1 also by its rule set (a rule set may change the points)
 	enum { R_MODE, R_WIDTH, R_POINTS, R_TOUCHES, R_RULESET, R_DASH };
 	std::vector<int> shown;
 	rule("MODE", LOCAL_MODE_NAME[mMode]);
 	shown.push_back(R_MODE);
 	rule("COURT LENGTH", std::to_string(mEditor.width));
 	shown.push_back(R_WIDTH);
-	if (teamMode)
-	{
-		rule("POINTS TO WIN", std::to_string(mPoints));
-		shown.push_back(R_POINTS);
-	}
+	rule("POINTS TO WIN", std::to_string(mPoints));
+	shown.push_back(R_POINTS);
 	rule("TOUCHES PER SIDE", mEditor.touches == 0 ? std::string("NO LIMIT") : std::to_string(mEditor.touches));
 	shown.push_back(R_TOUCHES);
 	if (!teamMode)

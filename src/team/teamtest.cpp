@@ -542,6 +542,38 @@ static void simulate(const std::vector<int>& sides, const char* label, Settings 
 }
 
 // ---------------------------------------------------------------- powers (Power.h)
+// points to win: ahead by two, by one when one point wins
+static void winChecks()
+{
+	auto winnerAt = [](int points, int left, int right) {
+		Settings set; set.scoreToWin = points;
+		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+		State st = m.state();
+		st.score[0] = left; st.score[1] = right;
+		st.running = true;
+		st.ballValid = true;
+		st.squishGround = 0;
+		st.servingSide = SIDE_LEFT;
+		// the next point to the left: the ball on the right's ground, away from its blob
+		st.ballPos = Vector2(set.width - 40, GROUND_PLANE_HEIGHT_MAX - 40);
+		st.ballVel = Vector2(0, 8);
+		m.setState(st);
+		for (int f = 0; f < 200 && m.state().winner < 0 && m.state().score[0] == left; ++f)
+		{
+			Input in[4];
+			m.step(in);
+		}
+		return std::make_pair(m.state().score[0], (int)m.state().winner);
+	};
+	const auto one = winnerAt(1, 0, 0), two = winnerAt(2, 1, 0), twoClose = winnerAt(2, 1, 1), fifteen = winnerAt(15, 14, 14);
+	std::printf("win: to 1 at 1:0 %d, to 2 at 2:0 %d, to 2 at 2:1 %d, to 15 at 15:14 %d (score %d %d %d %d)\n",
+		one.second, two.second, twoClose.second, fifteen.second, one.first, two.first, twoClose.first, fifteen.first);
+	CHECK(one.first == 1 && one.second == SIDE_LEFT, "points to win 1: the first point wins");
+	CHECK(two.first == 2 && two.second == SIDE_LEFT, "points to win 2: 2:0 wins");
+	CHECK(twoClose.first == 2 && twoClose.second < 0, "points to win 2: 2:1 is not a win (ahead by two)");
+	CHECK(fifteen.first == 15 && fifteen.second < 0, "points to win 15: 15:14 is not a win");
+}
+
 static void powerChecks()
 {
 	// a springer's air jump gives the dash back (long cooldown): dash up, air jump in the dash, dash sideways at once
@@ -1686,6 +1718,7 @@ int main(int argc, char** argv)
 	{
 		engineChecks();
 		powerChecks();
+		winChecks();
 		{
 			Settings mixed; mixed.power[0] = POWER_SPRINGER; mixed.power[1] = POWER_KOLOSS; mixed.power[2] = POWER_BLITZ; mixed.power[3] = POWER_KOLOSS;
 			simulate({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, "sim 2v2 with powers", mixed, 1, 1);

@@ -14,10 +14,12 @@ __TITLE__  = "BV2 Default Rules"
 --		return: whether a player has won
 function IsWinning(lscore, rscore) 
 	-- constant SCORE_TO_WIN: number of points for a player to win
-	if lscore >= SCORE_TO_WIN and lscore >= rscore + 2 then
+	-- ahead by two (by one when one point wins)
+	local lead = math.min(2, SCORE_TO_WIN)
+	if lscore >= SCORE_TO_WIN and lscore >= rscore + lead then
 		return true
 	end
-	if rscore >= SCORE_TO_WIN and rscore >= lscore + 2 then
+	if rscore >= SCORE_TO_WIN and rscore >= lscore + lead then
 		return true
 	end
 	return false

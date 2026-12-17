@@ -362,8 +362,10 @@ list on its tag (PLAYER 2, CPU - BEGINNER .. EXPERT), each with its character (a
 touches per side (1-10, no limit), rule set, dash (OFF/BOTH/LEFT/RIGHT, the cog: the DASH view). MODE (config.xml
 `local_mode`) picks 1 VS 1, the classic `LocalGameState`, or 2 VS 1 / 1 VS 2 / 2 VS 2: `LocalTeamState`, a `team::Match`
 stepped here, the human seats from their own controls (`teamInput`, shared with the online game), the others by `team::Bot`
-(strength 0..4 is bot level 4..0), drawn by `drawTeamMatch` (also the online game's court and score); then POINTS TO WIN
-(`local_points`) replaces the rule set. Seats by role: player 1 and the opponent in front, the teammate (`local_mate`) and
+(strength 0..4 is bot level 4..0), drawn by `drawTeamMatch` (also the online game's court and score). POINTS TO WIN
+(`local_points`, 1, 2, 5 .. 25, also written to `scoretowin` for the 1 vs 1's `DuelMatch`; a rule set may change it, as
+firewall does) in every mode; the win needs a lead of `min(2, points)`, so 1 point is the first point (team protocol 24,
+`FallbackGameLogic`, default.lua and classic.lua); the blitz rule set (2 points) is gone, 2 points plays like it. Seats by role: player 1 and the opponent in front, the teammate (`local_mate`) and
 the second opponent (`local_opponent2`) behind, each PLAYER 2 or a CPU strength (PLAYER 2 on one seat at most), each with a
 character (`power_left/right/mate/opponent2`). `MatchSetupState::savedMatch` makes the saved match, for START in the main menu.
 START counts 3, 2, 1,

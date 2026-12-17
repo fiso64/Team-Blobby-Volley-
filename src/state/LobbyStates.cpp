@@ -170,7 +170,7 @@ void LobbyState::step_impl()
 
 					// points
 					int points = config->getInteger( "scoretowin" );
-					std::array<unsigned, 8> scores{2, 5, 10, 15, 20, 25, 40, 50};
+					std::array<unsigned, 9> scores{1, 2, 5, 10, 15, 20, 25, 40, 50};
 					auto closest_score = std::min_element( scores.begin(), scores.end(),
 									[points](int a, int b){ return std::abs(a-points) < std::abs(b-points); } );
 					mPreferedScore = std::distance( scores.begin(), closest_score );

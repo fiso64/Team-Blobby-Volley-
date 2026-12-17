@@ -103,7 +103,7 @@ private:
 	unsigned int mChosenPasswordPosition;
 	bool mChosenPasswordVisible;
 
-	std::vector<unsigned> mPossibleScores{2, 5, 10, 15, 20, 25, 40, 50};
+	std::vector<unsigned> mPossibleScores{1, 2, 5, 10, 15, 20, 25, 40, 50};
 };
 
 

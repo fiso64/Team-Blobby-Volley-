@@ -363,12 +363,14 @@ protected:
 			int left = getScore(LEFT_PLAYER);
 			int right = getScore(RIGHT_PLAYER);
 			int stw = getScoreToWin();
-			if( left >= stw && left >= right + 2 )
+			// ahead by two (by one when one point wins)
+			const int lead = std::min(2, stw);
+			if( left >= stw && left >= right + lead )
 			{
 				return LEFT_PLAYER;
 			}
 
-			if( right >= stw && right >= left + 2 )
+			if( right >= stw && right >= left + lead )
 			{
 				return RIGHT_PLAYER;
 			}

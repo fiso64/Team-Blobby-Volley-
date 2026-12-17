@@ -248,8 +248,9 @@ void Match::fault(int side, Event::Type why, int slot)
 		mS.server[other] = (mS.server[other] + 1) % std::max(1, teamSize(other));
 		mS.servingSide = other;
 	}
-	int a = mS.score[0], c = mS.score[1];
-	if ((a >= mSet.scoreToWin && a >= c + 2) || (c >= mSet.scoreToWin && c >= a + 2))
+	// ahead by two (by one when one point wins)
+	const int a = mS.score[0], c = mS.score[1], lead = std::min(2, mSet.scoreToWin);
+	if ((a >= mSet.scoreToWin && a >= c + lead) || (c >= mSet.scoreToWin && c >= a + lead))
 	{
 		mS.winner = a > c ? SIDE_LEFT : SIDE_RIGHT;
 		mEvents.push_back({Event::WIN, -1, (int8_t)mS.winner, 0});

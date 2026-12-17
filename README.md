@@ -23,7 +23,7 @@ This fork is not made by them and is not supported by them.
   AGAIN after a match) plays with the saved settings and blobs; the cog next to it opens NEXT
   MATCH first, the one screen before a match: a live preview of the match as set up, both
   players with their blobs (and the opponent: PLAYER 2 or a CPU strength), court length,
-  touches, rule set and dash. The exact court length: Options, GAME RULES; also for each new
+  touches, points to win (1, 2, 5 to 25; ahead by two, so 1 is the first point and 2 is 2:0 or two ahead after), rule set and dash. The exact court length: Options, GAME RULES; also for each new
   room on the team server.
 - One room list for every game: ONLINE GAME or LAN GAME, pick a server, then its rooms
   (1 vs 1, 2 vs 1, 2 vs 2). Whoever makes a room sets its court length, touches and dash.
@@ -51,8 +51,8 @@ This fork is not made by them and is not supported by them.
   (PLAYER 2 or a CPU of a strength, on its tag), the characters, the rules in the sky, the countdown.
   PREVIEW shows the match as set up instead, played by CPUs, with all the controls over it
   (in an online room too: every seat played by a bot, only on your screen).
-  MODE: 1 VS 1 (the classic game, by its rule set), or a team match on this device, 2 VS 1, 1 VS 2 or 2 VS 2
-  (to its POINTS TO WIN): player 1 and at most PLAYER 2 on one of the other seats, each with its own controls,
+  MODE: 1 VS 1 (the classic game, by its rule set), or a team match on this device, 2 VS 1, 1 VS 2 or 2 VS 2,
+  each to its POINTS TO WIN: player 1 and at most PLAYER 2 on one of the other seats, each with its own controls,
   the rest CPUs. START in the main menu and PLAY AGAIN play the mode last chosen.
 - Blob characters: for local matches on NEXT MATCH, online on your own seat card in the room (the host: the bots' too); a click on its name picks the next one. NORMAL: no power. SPRINGER: jumps 15 % higher
   and once more in the air by pressing jump again, about three quarters of a jump (on the way up it adds to the jump, up to as high
