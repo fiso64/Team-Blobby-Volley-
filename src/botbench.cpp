@@ -54,14 +54,26 @@ void present(const DuelResult& result);
 int main(int argc, char* argv[])
 {
 	if(argc < 3) {
-		std::cerr << "Usage: " << argv[0] << " LEFT RIGHT [COURT_WIDTH] [toss]\n"
-		          << "  COURT_WIDTH: 600 to 1400 (default 800); toss: the nightly serve toss\n";
+		std::cerr << "Usage: " << argv[0] << " LEFT RIGHT [COURT_WIDTH] [toss] [dashL] [dashR] [boost]\n"
+		          << "  COURT_WIDTH: 600 to 1400 (default 800); toss: the nightly serve toss;\n"
+		          << "  dashL / dashR: that side's bot may dash sideways (allL / allR: all ways); boost: dash hits are faster;\n"
+		          << "  blitzL / blitzR: that bot plays blitz (its smash)\n";
 		return EXIT_FAILURE;
 	}
-	if (argc > 3)
-		MatchSettings::setCourtWidth(std::atof(argv[3]));
-	if (argc > 4 && std::string(argv[4]) == "toss")
-		IGameLogic::serveToss = true;
+	MatchSettings::setDashBoost(false);
+	for (int a = 3; a < argc; ++a)
+	{
+		const std::string arg = argv[a];
+		if (arg == "toss") IGameLogic::serveToss = true;
+		else if (arg == "dashL") MatchSettings::setDashMode(0, 1);
+		else if (arg == "dashR") MatchSettings::setDashMode(1, 1);
+		else if (arg == "allL") MatchSettings::setDashMode(0, 2);
+		else if (arg == "allR") MatchSettings::setDashMode(1, 2);
+		else if (arg == "boost") MatchSettings::setDashBoost(true);
+		else if (arg == "blitzR") MatchSettings::setPower(1, team::POWER_BLITZ);
+		else if (arg == "blitzL") MatchSettings::setPower(0, team::POWER_BLITZ);
+		else MatchSettings::setCourtWidth(std::atof(arg.c_str()));
+	}
 
 	std::string left_bot = argv[1];
 	std::string right_bot = argv[2];
@@ -107,7 +119,14 @@ DuelResult duel(std::string left, std::string right, bool verbose) {
 
 	int timer = 0;
 	// serves: how many, how many got over the net, how many hung (no touch for 20 s)
-	int serves[2] = {0, 0}, over[2] = {0, 0}, stuck[2] = {0, 0};
+	int serves[2] = {0, 0}, over[2] = {0, 0}, stuck[2] = {0, 0}, dashes[2] = {0, 0}, dashHits[2] = {0, 0};
+	Vector2 lastBallVel;
+	// after a dash hit of a side: did the ball get over, and who won that rally
+	int dashOver[2] = {0, 0}, dashWon[2] = {0, 0}, dashLost[2] = {0, 0}, watch = -1, watchFrames = 0;
+	bool watchOver = false;
+	// blitz smashes: used (flat or down, steeply up) and wasted
+	int smashFlat[2] = {0, 0}, smashUp[2] = {0, 0}, smashWasted[2] = {0, 0};
+	int lastScore[2] = {0, 0};
 	bool wasRunning = false, crossed = false;
 	int waiting = 0;
 	PlayerSide server = NO_PLAYER;
@@ -117,6 +136,44 @@ DuelResult duel(std::string left, std::string right, bool verbose) {
 		++timer;
 		recorder.record(match.getState());
 		match.step();
+		{
+			const PhysicState& w = match.getState().worldState;
+			for (int s = 0; s < 2; ++s)
+				dashes[s] += w.blobDash[s].age == 0;
+			// a hit by a blob during or just after its dash (a touch: the ball's speed changed beyond gravity, near the blob)
+			const Vector2 bv = w.ballVelocity;
+			if (std::fabs(bv.x - lastBallVel.x) > 0.5f || std::fabs(bv.y - lastBallVel.y - BALL_GRAVITATION) > 0.5f)
+				for (int s = 0; s < 2; ++s)
+					if ((w.ballPosition - w.blobPosition[s]).length() < 110 && team::dashHit(w.blobDash[s]))
+					{
+						dashHits[s]++;
+						if (watch != s) { watch = s; watchOver = false; watchFrames = 0; }
+					}
+			for (int s = 0; s < 2; ++s)
+				if (w.blobPower[s].recharge == team::SMASH_COOLDOWN)
+				{
+					const float len = bv.length();
+					if (len < 17.f) smashWasted[s]++;
+					else if (bv.y < -0.35f * len) smashUp[s]++;
+					else smashFlat[s]++;
+				}
+			lastBallVel = bv;
+			if (watch >= 0)
+			{
+				const bool across = watch == 0 ? w.ballPosition.x > MatchSettings::net() : w.ballPosition.x < MatchSettings::net();
+				if (!watchOver && across && ++watchFrames < 75) { watchOver = true; dashOver[watch]++; }
+				const int sc[2] = {match.getScore(LEFT_PLAYER), match.getScore(RIGHT_PLAYER)};
+				for (int t = 0; t < 2; ++t)
+					if (sc[t] != lastScore[t])
+					{
+						(t == watch ? dashWon : dashLost)[watch]++;
+						watch = -1;
+						break;
+					}
+			}
+			lastScore[0] = match.getScore(LEFT_PLAYER);
+			lastScore[1] = match.getScore(RIGHT_PLAYER);
+		}
 		{
 			const auto st = match.getState().logicState;
 			const float bx = match.getBallPosition().x;
@@ -163,7 +220,9 @@ DuelResult duel(std::string left, std::string right, bool verbose) {
 	if (verbose)
 		for (int s = 0; s < 2; ++s)
 			std::cout << (s == 0 ? "left" : "right") << " serves: " << serves[s] << ", over the net: " << over[s]
-			          << ", hung: " << stuck[s] << "\n";
+			          << ", hung: " << stuck[s] << ", dashes: " << dashes[s] << ", dash hits: " << dashHits[s] << " (over " << dashOver[s] << ", rally won "
+			          << dashWon[s] << ", lost " << dashLost[s] << "), smashes flat " << smashFlat[s] << ", up "
+			          << smashUp[s] << ", wasted " << smashWasted[s] << "\n";
 
 	recorder.record( match.getState() );
 	recorder.finalize( match.getScore(LEFT_PLAYER), match.getScore(RIGHT_PLAYER) );

@@ -21,6 +21,7 @@
 #include "TeamProtocol.h"
 #include "GameConstants.h"
 #include "TeamBot.h"
+#include "BotDash.h"
 #include "TeamClient.h"
 #include "raknet/RakClient.h"
 #include "raknet/PacketEnumerations.h"
@@ -607,6 +608,33 @@ static void powerChecks()
 		std::printf("blitz + dash hit: plain %.2f, dash %.2f (x%.3f), blitz %.2f (x%.3f), both %.2f (x%.3f, expected x%.4f)\n",
 			p0, pd, pd / p0, pb, pb / p0, pbd, pbd / p0, DASH_HIT_BOOST * SMASH_BOOST);
 		CHECK(std::fabs(pbd / p0 - DASH_HIT_BOOST * SMASH_BOOST) < 0.01f, "blitz and a dash hit: the speed-ups multiply");
+	}
+	// the CPU players' dash planner (BotDash.h)
+	{
+		DashView v;
+		v.me = Vector2(100, GROUND_PLANE_HEIGHT);
+		v.ball = Vector2(300, 150);
+		v.ballVel = Vector2(0, 9);       // comes down fast, 200 px away: running is too slow
+		v.oppX = 600;
+		v.opp = Vector2(600, GROUND_PLANE_HEIGHT);
+		v.runDir = 1;                    // the bot runs for it already
+		v.mode = DASH_SIDEWAYS;
+		const DashChoice far = botDash(v);
+		DashView there = v;
+		there.me.x = 290;
+		const DashChoice near = botDash(there);
+		DashView beginner = v;
+		beginner.level = 0;
+		DashView off = v;
+		off.mode = DASH_OFF;
+		std::printf("dash planner: far ball %s (%d, %d, gain %.2f), under it %s, beginner %s, dash off %s\n",
+			far.dash ? "dashes" : "no dash", far.dx, far.dy, far.gain, near.dash ? "dashes" : "no dash",
+			botDash(beginner).dash ? "dashes" : "no dash", botDash(off).dash ? "dashes" : "no dash");
+		CHECK(far.dash && far.dx == 1 && far.dy == 0, "dash planner: dashes for a ball running would not reach");
+		CHECK(!near.dash, "dash planner: no dash when the bot gets there anyway");
+		CHECK(!botDash(beginner).dash && !botDash(off).dash, "dash planner: never for a beginner, nor if the side may not dash");
+		CHECK(botFlat(Vector2(15, -3), 1) && botFlat(Vector2(12, 6), 1) && !botFlat(Vector2(5, -15), 1) && !botFlat(Vector2(-12, -3), 1),
+			"dash planner: a flat attack is towards the opponents, at most about 35 degrees up");
 	}
 	// koloss: heavy hits
 	const float jumpHit = hitSpeed(POWER_NONE, -1, true, true), heavyHit = hitSpeed(POWER_KOLOSS, -1, true, true);

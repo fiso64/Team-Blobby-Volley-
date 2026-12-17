@@ -103,7 +103,7 @@ void Match::handleBlob(int i, const Input& in)
 	{
 		// sideways the dash covers the same share of a long court as of the standard one;
 		// no gravity while it lasts (see dashMove for the speed it ends with)
-		b.pos += dashMove(b.dash, b.vel, DASH_SPEED * std::max(0.75f, mSet.width / 800.f));
+		b.pos += dashMove(b.dash, b.vel, dashSpeedX(mSet.width));
 	}
 	else
 	{

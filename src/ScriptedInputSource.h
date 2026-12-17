@@ -98,5 +98,8 @@ class ScriptedInputSource : public InputSource, public IScriptableComponent
 		int mBlobPosError = 0;
 
 		std::default_random_engine mRandom;
+		// dash attacks (getNextInput): this visit of the ball gets one, and where the ball was in the last frame
+		bool mAttackThisBall = false;
+		bool mBallWasHere = false;
 		const DuelMatch* mMatch;
 };

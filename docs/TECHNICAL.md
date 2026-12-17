@@ -250,7 +250,26 @@ every 2 or 3 ticks), half see-through and tinted by the blob's colour, drawn add
 the body. Input bit 32 (`PlayerInput::power`, `PlayerInputAbs::F_POWER`) is the power key,
 an action of its own in `InputManager` (`power` in inputconfig.xml); the local input source only sets it in team
 games, so the classic server never sees it. `powerBot` decides the press for `team::Bot` and the Lua bots
-(`ScriptedInputSource`). Protocol: `TM_HELLO` has the power byte, `TM_POWER` changes it (also the seat's in a room
+(`ScriptedInputSource`); a hard or expert blitz judges its smash with `team::botSmash` instead (below).
+
+CPU dashes (`src/team/BotDash.h`, shared by `team::Bot` and `ScriptedInputSource`, which adds them to the Lua
+scripts, that know no dash): `botDash` tries every dash that may start now (left, right; ALL WAYS also up, down and
+the diagonals, no down from the ground) and not dashing. `botdash::simulate` runs the blob (the dash by `dashMove`,
+then the bot's own run and jump) and the ball (walls, net, the net's round top) ahead with the engines' hit rule
+(spheres, `dashHitDirection`, dash boost, smash), and follows the blob on after the hit (it may catch the ball
+again). A hit is scored by `hitValue`: where the ball comes down and whether the nearest opponent (it starts
+`BOT_OPP_REACT` frames late, with a dash if its side may) gets there, a block of the opponent at the net included;
+a fault with no touch left. Not dashing is worth `BOT_OWN_PLAY` whenever running (to the ball at head height, jump
+height or low) or a jump gets it there: the planner trusts the script, it cannot foresee a script's aim. A dash
+that only gets the blob there is worth the same, so it is taken only to save a ball; a dash hit must beat that by
+the level's `BOT_DASH_MARGIN` (vertical dashes `BOT_VERTICAL_MARGIN` more), and also when the bot moves either way
+once the dash is over. A dash hit on purpose only on balls rolled for it (`BOT_DASH_ATTACK` by level, once per visit
+of the ball). Blitz: each dash is tried with the smash pressed too (`BOT_SMASH_COST`), only for flat attacks
+(`botFlat`: towards the opponents, at most about 35 degrees up); `botSmash` presses it without a dash when the hit
+in 2 to 6 frames goes flat, jumping or not (the Lua bots also only if it makes the ball harder to take; the team
+bot, which aims by standing behind the ball, also attacks with the flat spike of the koloss when its smash is
+ready). The Lua bots plan from the script's own view (mirrored, with its level's errors). `botbench` measures it:
+`dashL`/`dashR` (`allL`/`allR` all ways), `boost`, `blitzL`/`blitzR` and counts of dashes, dash hits and smashes. Protocol: `TM_HELLO` has the power byte, `TM_POWER` changes it (also the seat's in a room
 that has not started), `TM_ROOMS` and `TM_START` give each seat's power, server bots get one by turn. config.xml
 `power_left`, `power_right`. Old servers reject the hello, and the client opens the classic lobby: the server
 needs `teams-install` again. Replays do not record powers.

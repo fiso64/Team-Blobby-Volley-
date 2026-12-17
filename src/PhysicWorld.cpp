@@ -199,8 +199,7 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input, bool rally)
 	if (dash.running())
 	{
 		// sideways scaled with the court length, no gravity (see team::Match::handleBlob)
-		mBlobPosition[player] += team::dashMove(dash, mBlobVelocity[player],
-			team::DASH_SPEED * std::max(0.75f, MatchSettings::courtWidth() / 800.f));
+		mBlobPosition[player] += team::dashMove(dash, mBlobVelocity[player], team::dashSpeedX(MatchSettings::courtWidth()));
 	}
 	else
 	{

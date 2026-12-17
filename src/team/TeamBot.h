@@ -25,6 +25,7 @@ private:
 	// a new aiming error for every ball contact, so rallies end (bigger for weaker bots)
 	int mFlightKey = -1;
 	float mErr = 0;
+	bool mDashAttack = false;   // this ball contact gets a dash attack (by level, BOT_DASH_ATTACK in Dash.h)
 	unsigned int mSeed = 12345;
 };
 

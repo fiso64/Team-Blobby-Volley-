@@ -10,6 +10,7 @@ while the ball is on the blob's side, again after it has been over the net.
 =============================================================================*/
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 
 #include "Vector.h"
@@ -151,5 +152,8 @@ inline Vector2 dashHitDirection(const Dash& d, Vector2 dir)
 		return dir;
 	return sum.normalise();
 }
+
+/// the sideways speed of a dash on a court this wide (as the engines move it)
+inline float dashSpeedX(float width) { return DASH_SPEED * std::max(0.75f, width / 800.f); }
 
 }

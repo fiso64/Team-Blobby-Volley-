@@ -32,6 +32,8 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "DuelMatchState.h"
 #include "GameConstants.h"
 #include "MatchSettings.h"
+#include "state/BotLevels.h"
+#include "team/BotDash.h"
 #include <cmath>
 
 /* implementation */
@@ -294,8 +296,67 @@ PlayerInputAbs ScriptedInputSource::getNextInput()
 		if (power == team::POWER_SPRINGER)
 			powerKey = false;
 	}
+	// the scripts know no dash: the dash planner (team/BotDash.h, shared with the team bots) adds one where it pays,
+	// seen as the script sees the game (its side on the left, its level's errors and delay), around the script's own
+	// run and jump. A dash hit on purpose only on some balls, by level. The engine dashes only if the side may.
+	// A blitz of a high level also judges its smash by the hit it foresees (team::botSmash): flat attacks, not up.
+	bool dash = false, down = false;
+	if ((MatchSettings::dashMode(mSide) != team::DASH_OFF || power == team::POWER_BLITZ) && mMatch->getBallActive())
+	{
+		const int level = botlevel::fromDelay(mDifficulty);
+		const bool ballHere = state.worldState.ballPosition.x < MatchSettings::net();
+		if (ballHere && !mBallWasHere)
+		{
+			std::uniform_real_distribution<float> roll{0.f, 1.f};
+			mAttackThisBall = roll(mRandom) < team::BOT_DASH_ATTACK[level];
+		}
+		mBallWasHere = ballHere;
+		team::DashView v;
+		v.me = state.worldState.blobPosition[LEFT_PLAYER];
+		v.meVel = state.worldState.blobVelocity[LEFT_PLAYER];
+		v.ball = state.worldState.ballPosition;
+		v.ballVel = state.worldState.ballVelocity;
+		v.oppX = state.worldState.blobPosition[RIGHT_PLAYER].x;
+		v.opp = state.worldState.blobPosition[RIGHT_PLAYER];
+		v.oppVel = state.worldState.blobVelocity[RIGHT_PLAYER];
+		v.oppPower = MatchSettings::power(mSide == LEFT_PLAYER ? RIGHT_PLAYER : LEFT_PLAYER);
+		v.oppDash = MatchSettings::dashMode(mSide == LEFT_PLAYER ? RIGHT_PLAYER : LEFT_PLAYER) != team::DASH_OFF;
+		v.width = MatchSettings::courtWidth();
+		v.net = MatchSettings::net();
+		v.dir = 1;
+		v.power = power;
+		v.runDir = (wantright ? 1 : 0) - (wantleft ? 1 : 0);
+		v.jump = wantjump;
+		v.touches = mMatch->getTouches(mSide);
+		v.maxTouches = MatchSettings::maxTouches();
+		v.mode = MatchSettings::dashMode(mSide);
+		v.delay = MatchSettings::dashDelay();
+		v.boost = MatchSettings::dashBoost();
+		v.dash = state.worldState.blobDash[LEFT_PLAYER];
+		v.level = level;
+		v.attacks = mAttackThisBall;
+		const team::PowerState& ps = state.worldState.blobPower[LEFT_PLAYER];
+		v.armed = power == team::POWER_BLITZ ? ps.armed : 0;
+		v.smashReady = power == team::POWER_BLITZ && ps.charged && ps.armed == 0 && !ps.keyHeld &&
+			state.logicState.isGameRunning;
+		if (power == team::POWER_BLITZ && level >= 3)
+			powerKey = team::botSmash(v);
+		const team::DashChoice c = v.mode != team::DASH_OFF ? team::botDash(v) : team::DashChoice();
+		if (c.dash)
+		{
+			powerKey = powerKey || c.smash;
+			// the dash's direction is what is held this frame (right: towards the net here)
+			wantright = c.dx > 0;
+			wantleft = c.dx < 0;
+			wantjump = c.dy < 0;
+			down = c.dy > 0;
+			dash = true;
+		}
+	}
 	PlayerInputAbs raw_input{wantleft, wantright, wantjump};
 	raw_input.setPower(powerKey);
+	raw_input.setDash(dash);
+	raw_input.setDown(down);
 	if(mSide == RIGHT_PLAYER) {
 		raw_input.swapSides();
 	}
