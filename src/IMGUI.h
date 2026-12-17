@@ -84,7 +84,7 @@ class IMGUI : public ObjectCounter<IMGUI>
 		/// the real game picture of a court, scaled into the box pos1..pos2
 		void doCourtPreview(int id, const Vector2& pos1, const Vector2& pos2, const CourtView& view);
 		/// big glowing text centred on center (the room's VS, the countdown)
-		/// the main menu's title, BLOBBY VOLLEY 3, in 3D and moving
+		/// the main menu's title, TEAM BLOBBY VOLLEY, in 3D and moving
 		void doTitle(int id, const Vector2& center);
 		void doMenuBackground(int id);   // the backdrop of the menus: the beaches, slowly moving
 		void doBigText(int id, const std::string& text, const Vector2& center, float height, const Color& col, float alpha = 1,

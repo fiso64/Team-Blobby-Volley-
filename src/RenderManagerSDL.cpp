@@ -3454,11 +3454,11 @@ void RenderManagerSDL::drawTitle(Vector2 center)
 		}
 	}
 
-	// the blocks: back to front. The 3 (further back) first, then the words; per piece its silhouettes from the
+	// the blocks: the words, then TEAM over the top of Blobby; per piece its silhouettes from the
 	// back, the first one around the front in the edge colour, then the front
 	const int DEPTH = 18;
 	const float DZ = 1.5f;
-	const int order[3] = {2, 1, 0};
+	const int order[3] = {1, 0, 2};
 	for (int n = 0; n < TITLE_PIECES; ++n)
 	{
 		const int i = order[n];

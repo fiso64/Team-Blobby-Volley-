@@ -248,10 +248,12 @@ power state's `upHeld`, the air jump's age and the fall: a glow and flat rings u
 as an air jump from the top whenever it comes on the way up; falling: set to it) (protocol 17; the power key does nothing, the bots let go of jump for a
 frame and press it again, `botJump`); a hit in the air `onTheRun` towards the opponents is `SWIFT_HIT` 1.08 times
 as fast and shows `FX_SMASH`, drawn for a springer as a gust of wind), KOLOSS (`powerSize` 1.25, both collision spheres scaled with the feet on
-the ground, speed 0.9, net clamp by its radius; since protocol 13 its hits in the air are `HEAVY_HIT` 1.1 times as fast; since
-protocol 17 `powerHeavy` sets `PowerState::heavy` for any hit in the air `onTheRun` (the blob's sideways speed
-towards the opponents); the team bot spikes as a koloss from `KOLOSS_SPIKE_BEHIND` behind the ball at
-`KOLOSS_SPIKE_Y`. The next touch by an opponent is `heavyReceive` (a teammate's touch keeps it heavy since protocol 19; before it only cleared it) (since protocol 15 the result keeps at least `HEAVY_KEEP` 0.55 of the normal receive's rise and forward speed and never falls steeper than it, so a touched heavy ball is never dead); 0.85 of its normal hit plus `HEAVY_CARRY` 0.55
+the ground, speed 0.9, net clamp by its radius; since protocol 13 its hits in the air are `HEAVY_HIT` 1.1 times as fast; `powerHeavy`
+sets `PowerState::heavy` only for an attack (protocol 14, again since 22 after 17 to 21 had any hit in the air
+`onTheRun`): from the front zone (`HEAVY_FRONT` 0.4 of the half next to the net) a ball rising at most
+`HEAVY_FRONT_ANGLE` (about 30 degrees), further back at most `HEAVY_BACK_ANGLE` (about 15 degrees); the stomp's
+lift and the koloss's own next touch are normal balls; the team bot spikes as a koloss from `KOLOSS_SPIKE_BEHIND` behind the ball at
+`KOLOSS_SPIKE_Y`. The next touch by an opponent is `heavyReceive` (a teammate's touch only clears it; protocol 19 to 21 kept it heavy) (since protocol 15 the result keeps at least `HEAVY_KEEP` 0.55 of the normal receive's rise and forward speed and never falls steeper than it, so a touched heavy ball is never dead); 0.85 of its normal hit plus `HEAVY_CARRY` 0.55
 of the incoming ball speed; the power key in the air is the stomp, `STOMP_SPEED` down, and its landing (`FX_STOMP`)
 lifts a ball within `STOMP_REACH` and `STOMP_LOW` on its side to `STOMP_LIFT`, once per rally, `powerStomp`;
 since protocol 17 both scale with `stompReach`, since protocol 20 from the impact speed (`PowerState::stompSpeed`, the
@@ -337,18 +339,18 @@ that answers is stored in config.xml `saved_servers` (newest first, max 8) and q
 The main menu's title (nightly; `IMGUI::doTitle`, `RenderManagerSDL::drawTitle`; other renderers keep
 `gfx/titel.bmp`): three pieces, Blobby, Volley and the 3, from `data/gfx/title3d.bmp` (per piece its lit front,
 its silhouette and a quarter-size glow; `src/TitleGlyphs.h`; both made by `tools/titlegen.py`, which cuts the
-words out of the original logo `gfx/titel.bmp` and draws the 3 in its hand). Each piece is a
+words out of the original logo `gfx/titel.bmp` and sets TEAM in a heavy sans, slanted, burning; it was a 3 in the PR's first version). Each piece is a
 block: its silhouette stacked 18 times behind the front (the first in the edge colours, blue left and red right
 by vertex colour, the rest dark steel), turned (the slow drift) and projected in perspective with
 `SDL_RenderGeometry`. Volley's o is a socket in the block (`ballX/Y/R`) with the game's ball sprite in it. A
-timeline from the title's first frame: the 3's slam (`T_SLAM`: shockwave, glow, shake, embers), the words'
-arrival (`T_WORD`, streaks, sparks); then the 3's heartbeat, embers (`mEmbers`), the glint (additive strips)
+timeline from the title's first frame: TEAM's slam (`T_SLAM`: shockwave, glow, shake, embers), the words'
+arrival (`T_WORD`, streaks, sparks); then TEAM's heartbeat, embers (`mEmbers`), the glint (additive strips)
 and lightning. Behind it a band across the screen (fading out above and below) from `data/gfx/titlebg.bmp`
 (`tools/titlebg.py`: smoke, storm, magma, wind, gold, each seamless from left to right): each layer scrolls
 sideways (strips split where its picture wraps round), strongest in its part of the band by vertex alpha (the wind scrolls fast and gusty, with blasts and debris flying,
 its speed added up frame by frame so it never jumps, its mesh shuddering; lightning is its own layer, flashed
 in strikes); one after the other surges, reaching further. Its entrance has a sound, `data/sounds/title.wav` (`tools/stagesounds.py`,
-timed to the 3's fall and slam), played once by the main menu, when the title starts. Behind the main menu and the credits (nightly) `drawMenuBackground` moves
+timed to TEAM's fall and slam), played once by the main menu, when the title starts. Behind the main menu and the credits (nightly) `drawMenuBackground` moves
 over the two wide beaches (`backgrounds/strand*-wide.bmp`, either first): shots of 16 s, each from a random spot
 to another nearby (sideways the other way than the last, up or down a little; random each launch), the view
 760 x 570 of the 1400 x 1050 picture pushing in to 720 x 540, its top never above 280 (higher the sky turns into

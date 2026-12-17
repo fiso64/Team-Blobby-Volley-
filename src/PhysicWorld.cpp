@@ -278,16 +278,14 @@ bool PhysicWorld::handleBlobbyBallCollision(PlayerSide player)
 		mTouchAge[player] = 0;
 		return true;
 	}
-	const bool heldHeavy = mPower[player].heavy;
 	// BLITZ: an armed smash, KOLOSS: a heavy hit
 	// KOLOSS and SPRINGER: what a hit in the air on the run towards the opponents does
 	const bool running = team::onTheRun(mBlobVelocity[player].x, player == LEFT_PLAYER ? 1.f : -1.f);
 	const float smash = team::powerHit(mPower[player], power, mRally, !blobHitGround(player), running);
 	mBallVelocity = mBallVelocity.scale(BALL_COLLISION_VELOCITY * (boost ? team::DASH_HIT_BOOST : 1.f) * smash);
-	team::powerHeavy(mPower[player], power, mRally, !blobHitGround(player), running);
-	// a koloss's own touch keeps its heavy ball heavy (a ball its stomp lifted, a heavy hit played on)
-	if (heldHeavy && mRally)
-		mPower[player].heavy = true;
+	// KOLOSS: only a spike makes the ball heavy (team/Power.h powerHeavy)
+	team::powerHeavy(mPower[player], power, mRally, !blobHitGround(player), mBallVelocity,
+		player == LEFT_PLAYER ? 1.f : -1.f, std::fabs(mBlobPosition[player].x - MatchSettings::net()), MatchSettings::net());
 	mLastToucher = player;
 	mTouchAge[player] = 0;
 	mTouchFactor[player] = smash;

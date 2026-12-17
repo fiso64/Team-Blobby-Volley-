@@ -39,11 +39,11 @@ This fork is not made by them and is not supported by them.
   has been over the net; none while it is on the other side), and FAST DASH HITS (on by default: a hit during a dash,
   or right after it, sends the ball 1.25 times as fast, the serve too). A dash hit also sends the
   ball halfway towards the dash direction.
-- The main menu's title: Blobby Volley 3, in 3D: the original logo's letters as green chrome,
+- The main menu's title: Team Blobby Volley, in 3D: the original logo's letters as green chrome,
   lit blue from the left and red from the right like the stage, the volleyball as the o of Volley, and
-  where the 2 was a big burning 3 in the same hand. It slams in (flash, shockwave, embers), the words shoot in from both sides and
-  brake hard, the ball rolling in with its word; then it drifts slowly in space, the 3 beats like the
-  VS with embers rising off it, a glint runs over the chrome and lightning crackles over the 3. Behind it a band of the
+  a burning TEAM over the top of Blobby. TEAM slams in (flash, shockwave, embers), the words shoot in from both sides and
+  brake hard, the ball rolling in with its word; then it drifts slowly in space, TEAM beats like the
+  VS with embers rising off it, a glint runs over the chrome and lightning crackles over TEAM. Behind it a band of the
   characters' elements, fading out above and below: Blitz's storm, Springer's wind, Normal's gold and
   Koloss's glowing magma seams, each in its own part and surging in turn. Behind the menu the two beaches take turns, the camera
   panning slowly over each, one fading into the other.
@@ -60,11 +60,12 @@ This fork is not made by them and is not supported by them.
   the short cooldown) and ends a running dash, and holding jump after it hovers for a moment, sinking slowly on a cushion of air (rings spreading under its feet, gusts blowing out); runs 10 % faster; a hit in the air while running
   towards the other side is 8 % faster, with a gust of wind (its power key does nothing for now).
   KOLOSS: a quarter bigger (blocks and reaches more), runs 10 % slower; its hits in the air are 10 %
-  faster, and a hit in the air while running towards the other side makes the ball heavy. The next opponent to touch a heavy
+  faster, and a real attack makes the ball heavy: a spike near the net that goes flat or down (at most about 30
+  degrees up), or from further back a hard flat drive (at most about 15 degrees up). The next opponent to touch a heavy
   ball keeps part of its speed, so a spike received from above goes out low and a drive pushes the
-  receive on, but a receive that touches the ball still goes up and forward. Other hits are normal, and a teammate's touch keeps the ball heavy for the opponents; the faster the heavy ball comes, the harder it pushes. Jumping, running or dashing into a heavy ball still feels the weight: the push into it counts only in part.
-  A team's power hits stay with the ball: a teammate's next touch hits with the smash, heavy hit or swift hit before it, times its own (a heavy hit then a smash: 1.54 times as fast, and heavy), up to 1.8 times the normal speed. The power key in the air stomps: it dives down, and its landing
-  bounces a low ball next to it back up (once per rally), heavy, and the koloss's own touches keep a heavy ball heavy too; the faster it hits the ground (from higher, or out of a down dash),
+  receive on, but a receive that touches the ball still goes up and forward. Other hits are normal, and a teammate's touch takes the weight off; the faster the heavy ball comes, the harder it pushes. Jumping, running or dashing into a heavy ball still feels the weight: the push into it counts only in part.
+  A team's power hits stay with the ball: a teammate's next touch hits with the smash, heavy hit or swift hit before it, times its own (a koloss's hit in the air then a smash: 1.54 times as fast), up to 1.8 times the normal speed. The power key in the air stomps: it dives down, and its landing
+  bounces a low ball next to it back up (once per rally); the faster it hits the ground (from higher, or out of a down dash),
   the further the stomp reaches. BLITZ: the power key just before a hit
   sends the ball 1.4 times as fast with one orb circling it; each of its own touches while the smash is there adds an orb,
   up to three (1.55 and 1.7 times as fast; with three the lightning inside it crackles hard), each arriving in a flash; the

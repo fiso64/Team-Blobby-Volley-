@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""The main menu's title: Blobby / Volley in the original logo's letters, a big burning 3 beside them.
+"""The main menu's title: Blobby / Volley in the original logo's letters, a burning TEAM above them.
 
 Makes data/gfx/title3d.bmp and src/TitleGlyphs.h. The words are cut out of the original logo
 (data/gfx/titel.bmp: its green letters; where the ball is, the ball goes again; the two l's of
 Volley, crossed there by the 2, are drawn whole again) and smoothed as they grow. The 3, which the
-original does not have, is drawn in the same hand: round strokes, slanted. Per piece three pictures:
+original does not have, is drawn in the same hand: round strokes, slanted. TEAM (the piece the 3 was) is set
+in a heavy sans, slanted like the letters, and burns like the 3 did. Per piece three pictures:
 its lit front (green chrome, or fire for the 3, in a dark rim), its silhouette a little bigger (the
 renderer stacks it behind the front for the depth and tints it: the coloured edge, blue on the left,
 red on the right) and a soft glow.
@@ -30,6 +31,9 @@ GROW = 1.18          # the original logo's size to the title's (1x)
 LOGO_MID = (213, 123)  # the original logo's middle: the title's
 THREE_AT = (372, 96)   # the 3's middle, where the original has its 2 (logo px)
 THREE_H = 215          # its height (1x)
+TEAM_AT = (-222, -147)  # TEAM's middle (1x, from the title's middle): over the top of the B of Blobby
+TEAM_H = 40            # its letters' height (1x)
+TEAM_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 
 def smooth_up(native, factor):
@@ -126,6 +130,28 @@ def three_mask():
     return np.pad(out[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1], PAD)
 
 
+def team_mask():
+    """TEAM in a heavy sans, rounded a little and slanted like the letters"""
+    from PIL import ImageFont
+    H = int(TEAM_H * SCALE)
+    font = ImageFont.truetype(TEAM_FONT, int(H * 1.37))
+    box = font.getbbox("TEAM")
+    img = Image.new("L", (box[2] - box[0] + 4 * H, box[3] - box[1] + 2 * H), 0)
+    ImageDraw.Draw(img).text((2 * H - box[0], H - box[1]), "TEAM", font=font, fill=255)
+    m = np.asarray(img, np.float32) / 255
+    shear = 0.22
+    h = m.shape[0]
+    out = np.zeros((h, m.shape[1] + int(shear * h)), np.float32)
+    for y in range(h):
+        dx = int(shear * (h - y))
+        out[y, dx:dx + m.shape[1]] = m[y]
+    out = ndimage.gaussian_filter(out, 1.2 * SCALE)
+    out = np.clip((out - 0.5) * 3 + 0.5, 0, 1)
+    rows = np.where(out.max(axis=1) > 0.5)[0]
+    cols = np.where(out.max(axis=0) > 0.5)[0]
+    return np.pad(out[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1], PAD)
+
+
 def grown(mask, r):
     d = ndimage.distance_transform_edt(mask < 0.5)
     return np.clip(r + 0.5 - d, 0, 1)
@@ -192,9 +218,8 @@ def main():
     for name, at, m, disk, ballpos in logo_words():
         pieces.append((name, float(at[0]), float(at[1]), piece(m, chrome, (8, 14, 10), disk)))
         balls.append(ballpos and (ballpos, m.shape))
-    m = three_mask()
-    three = ((THREE_AT[0] - LOGO_MID[0]) * GROW, (THREE_AT[1] - LOGO_MID[1]) * GROW)
-    pieces.append(("3", float(three[0]), float(three[1]), piece(m, fire, (40, 4, 0))))
+    m = team_mask()
+    pieces.append(("TEAM", float(TEAM_AT[0]), float(TEAM_AT[1]), piece(m, fire, (40, 4, 0))))
     balls.append(None)
 
     # the picture: per piece its front and silhouette side by side, the glows in a row at the bottom
@@ -231,7 +256,7 @@ def main():
         f.write("\tfloat ballX, ballY, ballR;            // the ball in place of a letter (1x, from its middle; r 0: none)\n};\n\n")
         f.write(f"const int TITLE_SCALE = {SCALE};\n")
         f.write(f"const int TITLE_GLOW_DOWN = {GLOW_DOWN};\n")
-        f.write(f"const int TITLE_PIECES = {len(places)};   // BLOBBY, VOLLEY, 3\n")
+        f.write(f"const int TITLE_PIECES = {len(places)};   // BLOBBY, VOLLEY, TEAM\n")
         f.write("const TitlePiece TITLE_PIECE[TITLE_PIECES] = {\n")
         for (name, fx, sx, oy, w, h, x, y, gx, gy, gw, gh), b in zip(places, balls):
             bx = by = br = 0.0

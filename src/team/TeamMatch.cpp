@@ -167,7 +167,6 @@ bool Match::hitBall(int i)
 	const Vector2 incoming = mS.ballVel;
 	// KOLOSS and SPRINGER: what a hit in the air on the run towards the opponents does
 	const bool running = onTheRun(b.vel.x, b.side == SIDE_LEFT ? 1.f : -1.f);
-	const bool heldHeavy = b.power.heavy;
 	if (mS.ballValid)
 	{
 		const float own = powerHit(b.power, p, mS.running, b.pos.y < GROUND_PLANE_HEIGHT, running);
@@ -179,19 +178,15 @@ bool Match::hitBall(int i)
 		speed *= mS.boost / 100.f;
 	}
 	mS.ballVel = dashHitDirection(b.dash, (-Vector2(mS.ballPos, c)).normalise()).scale(speed);
-	// a koloss's own touch keeps its heavy ball heavy (a ball its stomp lifted, a heavy hit played on)
-	const bool wasHeavy = heldHeavy;
-	powerHeavy(b.power, p, mS.ballValid && mS.running, b.pos.y < GROUND_PLANE_HEIGHT, running);
-	if (wasHeavy && mS.ballValid && mS.running)
-		b.power.heavy = true;
-	// a heavy ball from an opposing koloss: the receive keeps part of its speed; a teammate's touch keeps it heavy
-	// (the koloss's weight and a blitz's smash go over together)
+	// KOLOSS: only a spike makes the ball heavy (Power.h powerHeavy), a new touch decides afresh
+	powerHeavy(b.power, p, mS.ballValid && mS.running, b.pos.y < GROUND_PLANE_HEIGHT, mS.ballVel,
+		b.side == SIDE_LEFT ? 1.f : -1.f, std::fabs(b.pos.x - mSet.width / 2), mSet.width / 2);
+	// a heavy ball from an opposing koloss: the receive keeps part of its speed; a teammate's touch only
+	// takes the weight off
 	for (int j = 0; j < mS.slots; ++j)
 		if (j != i && mS.blob[j].power.heavy)
 		{
-			if (mS.blob[j].side == b.side && mS.ballValid && mS.running)
-				continue;
-			if (mS.ballValid && mS.running)
+			if (mS.ballValid && mS.running && mS.blob[j].side != b.side)
 				mS.ballVel = heavyReceive(mS.blob[j].power, b.power, mS.ballVel, incoming);
 			mS.blob[j].power.heavy = false;
 		}

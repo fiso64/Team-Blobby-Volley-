@@ -12,9 +12,9 @@ struct TitlePiece
 
 const int TITLE_SCALE = 2;
 const int TITLE_GLOW_DOWN = 4;
-const int TITLE_PIECES = 3;   // BLOBBY, VOLLEY, 3
+const int TITLE_PIECES = 3;   // BLOBBY, VOLLEY, TEAM
 const TitlePiece TITLE_PIECE[TITLE_PIECES] = {
-	{"Blobby", 0, 682, 0, 678, 300, -76.7f, -66.1f, 0, 1036, 221, 127, 0.0f, 0.0f, 0.0f},
-	{"Volley", 0, 554, 302, 550, 298, 77.9f, 63.1f, 223, 1036, 189, 126, -52.4f, -8.3f, 26.9f},
-	{"3", 0, 308, 602, 304, 432, 187.6f, -31.9f, 414, 1036, 128, 160, 0.0f, 0.0f, 0.0f},
+	{"Blobby", 0, 682, 0, 678, 300, -76.7f, -66.1f, 0, 719, 221, 127, 0.0f, 0.0f, 0.0f},
+	{"Volley", 0, 554, 302, 550, 298, 77.9f, 63.1f, 223, 719, 189, 126, -52.4f, -8.3f, 26.9f},
+	{"TEAM", 0, 372, 602, 368, 115, -222.0f, -147.0f, 414, 719, 144, 80, 0.0f, 0.0f, 0.0f},
 };

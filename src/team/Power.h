@@ -9,8 +9,10 @@ the same in local games, team games and online.
             running towards the opponents leaves a bit faster (SWIFT_HIT). The power
             key does nothing.
   KOLOSS    a quarter bigger: blocks and reaches more; runs a bit slower.
-            Heavy attacks: its hits in the air are a bit faster, and a hit in the air
-            while it runs towards the opponents leaves the ball heavy. The next touch
+            Heavy attacks: its hits in the air are a bit faster. A real attack leaves
+            the ball heavy: a spike from the front zone (near the net), flat or down
+            (HEAVY_FRONT_ANGLE), or from further back a hard drive at an even flatter
+            angle (HEAVY_BACK_ANGLE); a ball hit up is never heavy. The next touch
             by an opponent then keeps part of the ball's speed (HEAVY_CARRY): a spike
             received from above goes out low, a drive pushes the receive back. Any
             other hit is a normal ball, and a teammate's touch takes the weight off
@@ -64,7 +66,7 @@ inline const char* powerInfo(int p, int line)
 	static const char* text[POWER_COUNT][2] = {
 		{"THE CLASSIC BLOB", "NO SPECIAL POWER"},
 		{"JUMPS HIGHER, RUNS FASTER", "JUMP AGAIN IN THE AIR"},
-		{"HEAVY HITS ON THE RUN", "POWER KEY: STOMP LIFTS BALL"},
+		{"SPIKES HEAVY, HARD TO TAKE", "POWER KEY: STOMP LIFTS BALL"},
 		{"POWER KEY JUST BEFORE A HIT", "THE BALL FLIES MUCH FASTER"},   // and touches recharge it (powerCost)
 	};
 	return text[clampPower(p)][line ? 1 : 0];
@@ -101,6 +103,9 @@ const float HEAVY_HIT = 1.1f;       // ball speed of a koloss hit (times the nor
 const float HEAVY_CARRY = 0.55f;    // share of a heavy ball's speed that a receive keeps ...
 const float HEAVY_OWN = 0.85f;      // ... added to this share of a normal hit
 const float HEAVY_KEEP = 0.55f;     // a heavy receive keeps at least this share of the normal hit's rise and forward speed
+const float HEAVY_FRONT = 0.4f;     // front zone: this share of the own half next to the net
+const float HEAVY_FRONT_ANGLE = 0.58f; // there an attack may rise at most this much per unit forward (about 30 degrees)
+const float HEAVY_BACK_ANGLE = 0.27f;  // behind it: a drive at most this much (about 15 degrees)
 const float SWIFT_HIT = 1.08f;      // ball speed of a springer hit in the air on the run (times the normal hit)
 const int BOOST_MAX = 180;          // a team's power hits stack up to this (hundredths of the normal hit's speed)
 const float STOMP_SPEED = 20.f;     // the stomp dives down at this speed
@@ -291,7 +296,6 @@ inline bool powerStomp(PowerState& s, int p, const Vector2& pos, const Vector2& 
 	ballVel.y = std::min(ballVel.y, STOMP_LIFT);
 	ballVel.x *= 0.4f;
 	s.charged = false;
-	s.heavy = true;   // the lifted ball is heavy (kept by the koloss's and its teammates' touches)
 	return true;
 }
 
@@ -375,12 +379,20 @@ inline int powerCarry(float own, int carried)
 /// running towards the opponents: blobVelX the blob's sideways speed, toward = +1 if the opponents are at larger x
 inline bool onTheRun(float blobVelX, float toward) { return blobVelX * toward > 0.5f; }
 
-/// a koloss hit: does it make the ball heavy? A hit in the air while it runs towards the opponents
-inline void powerHeavy(PowerState& s, int p, bool rally, bool air, bool running)
+/// a koloss hit, after the ball's new speed is set: is it an attack that makes the ball heavy?
+/// out = the new ball speed (y grows downwards), toward = +1 if the opponents are at larger x,
+/// netDist = the blob's distance to the net, half = the width of one half of the court
+inline void powerHeavy(PowerState& s, int p, bool rally, bool air, const Vector2& out, float toward, float netDist, float half)
 {
 	if (p != POWER_KOLOSS)
 		return;
-	s.heavy = rally && air && running;
+	const float forward = out.x * toward;
+	if (!rally || !air || forward <= 0)
+		s.heavy = false;
+	else if (netDist < half * HEAVY_FRONT)
+		s.heavy = -out.y <= forward * HEAVY_FRONT_ANGLE;      // front zone: a spike, flat or down
+	else
+		s.heavy = -out.y <= forward * HEAVY_BACK_ANGLE;       // back: a flat, hard drive
 }
 
 /// a heavy ball received by an opponent: the new ball speed (hit = the receive as a normal hit, in = the ball's
