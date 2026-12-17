@@ -478,7 +478,7 @@ victory, else the defeat. On the stage the states call `Ambience::afterMatch(Fin
 far rumble), made by `tools/ambiencesounds.py`; not the beach, the crowd or the lineup's tension. The court's events share
 one rising id (`nextCourtEventId`), the renderer handling each once.
 
-A point (team matches: `PointShow`, the state's `mPoints`): `PointShow::sound` plays `point_win.wav` (0.9) for this
+A point (team matches: `PointShow`, the state's `mPoints`): `PointShow::sound` plays `point_win.wav` (0.8) for this
 device's side, `point_lose.wav` (0.7) for the other (none of its own: `point_win` at 0.6), at the ball; `point` adds
 `SE_POINT` or `SE_POINT_LOST` where the ball came down (won: a flash, a shake, a ring in the scorers' colour, sparks;
 lost: a dull shake, a dark ring, dull sand, no flash), given again for half a second, and the score's flash (0.7 s, in

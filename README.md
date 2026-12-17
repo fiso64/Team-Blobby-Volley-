@@ -138,7 +138,7 @@ This fork is not made by them and is not supported by them.
   side's: the touchdown one big long boom, thunder rolling off, GAME! a gong strike under it, each winner slamming
   down, and with the headline a victory or a defeat; under the stage a warm glow when you won (or watched), dark
   and quiet when you lost.
-- Points are felt: won for your side, a short arena stinger (da-DAAA), a flash and a ring in your colour where the ball
+- Points are felt: won for your side, a heavy thud and a bright chord rising, a flash and a ring in your colour where the ball
   came down, sparks; lost, a heavy thud and a dark chord sinking, a dark ring on the sand, no flash (watching, or
   players on both sides: the scorers' version, softer). The score flashes in the scorers' colour.
 - INPUT DELAY in Options (0 to 3 frames, default 1, online team games): your own blob reacts that many

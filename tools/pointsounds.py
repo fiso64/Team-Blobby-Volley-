@@ -2,8 +2,8 @@
 """The points' and the end's sounds (data/sounds/point_*.wav, finale_game, finale_land, finale_victory,
 finale_defeat), in the style of the power sounds (tools/powersounds.py, its layers):
 
-  point_win.wav   a point for your side, an arena stinger, short: da-DAAA, a stab on E with a punch, then the big
-                  A major chord hitting hard and closing like brass, a timpani under it, a cymbal crash
+  point_win.wav   a point for your side: point_lose's mirror, positive: the same heavy thud and knock (a crack on
+                  top), a major chord (A, C sharp, E) rising a semitone as it opens from dark to bright, sparks
   point_lose.wav  a point for the other side: a heavy low thud with a dark crunch, a dark chord (A, C, E: minor)
                   sinking a semitone as it closes and fades; a blow, not a joke
   (with no side of one's own, two players on both sides or watching: point_win, softer, at the scoring side)
@@ -47,19 +47,17 @@ def chord(n, start, freqs, length, cut0, cut1, swell=0.03, sag=0.0, gain=1.0):
 
 
 def win():
-    # an arena stinger, short: da-DAAA. A stab on E (the dominant) with a punch, then the big A major chord hitting
-    # hard, bright at its attack and closing like brass, a timpani under it, a cymbal crash
-    n = P.n_of(1.2)
+    # the mirror of lose (the same weight, the same length: the two belong together), but positive: the heavy thud and
+    # the knock with a crack on top, then the chord major (A, C sharp, E) rising a semitone as it opens from dark to
+    # bright, a few sparks
+    n = P.n_of(1.5)
     x = np.zeros(n)
-    x += P.crack(n, 0, 0.003, 2500, 2.0) + P.thump(n, 0, 70, 260, 40, 14) * 2.0
-    x += chord(n, 0.0, [82.4, 123.5, 164.8, 246.9], 0.15, 3000, 5000, swell=0.006, gain=1.8)
-    t1 = 0.17
-    x += chord(n, t1, [110.0, 164.8, 220.0, 277.2, 329.6, 440.0], 0.8, 7000, 1100, swell=0.006, gain=2.6)
-    x += chord(n, t1, [55.0, 110.0], 0.7, 1500, 400, swell=0.006, gain=1.2)
-    x += P.thump(n, t1, 50, 220, 26, 10) * 2.6 + P.crack(n, t1, 0.003, 2500, 1.6)
-    crash = P.filt(P.noise(n), "highpass", 3500, 2) * P.env_exp(n, 5.0, t1) * P.attack(n, 0.003, t1)
-    x += crash * 0.9
-    return P.hall(tail(P.drive(x, 1.5), 0.25), 0.9, 4.5, 0.18, bright=7000)
+    x += P.thump(n, 0, 42, 170, 18, 7) * 2.4 + P.crack(n, 0, 0.003, 2500, 1.4)
+    x += P.body(n, 1800, 14, 0.0, 1.3)
+    x += P.knock(n, 0.0, [70, 103, 151, 222], 9, 0.9)
+    x += chord(n, 0.03, [110.0, 138.6, 164.8, 220.0], 1.35, 500, 2600, swell=0.08, sag=-1.0, gain=1.0)
+    x += P.settle(n, 0.05, 0.7, 60, 3500, 11000, 0.5)
+    return P.hall(P.drive(x, 1.3), 1.4, 3.4, 0.2, bright=4000)
 
 
 def lose():
