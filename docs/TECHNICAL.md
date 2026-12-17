@@ -193,7 +193,15 @@ hits, 5-6 delay; the network state sends the dash in 3 bytes per blob. config.xm
 A, D, W) and Right Shift (arrows), the down keys S and Down; a down key equal to the dash key is ignored.
 GAME RULES: OPPONENT is one list, PLAYER 2 and CPU of each strength (the strength slider is gone), so the
 dash rows fit.
-Cogs (`gfx/zahnrad.bmp`, black = see-through like the arrows; an image button, so mouse or touch only): main menu
+The rule list (`drawRuleList`, the ?: the font's own, a text button, next to RULE SET in NEXT
+MATCH and GAME RULES and next to the rules button of the classic lobby; in NEXT MATCH and GAME RULES a click on the
+rule set's name opens it too, the arrows step, `uiStepper`'s `valueHelp`): the rule sets' names on the left (a click picks
+one, the current one marked), on the right a panel with what the one under the mouse or selected does (`IMGUI::isActive`),
+else the current one's: its name, author, IN USE, and its `__DESCRIPTION__` (a rule script's global next to
+`__TITLE__`, `IGameLogic::getDescription`), wrapped in full. The lobby gets only titles from the server, so it looks the
+description up in the local script of the same title (`ruleAboutByTitle`); while the list is open the lobby substate
+draws the whole screen (`takesScreen`).
+Cogs (`gfx/zahnrad.bmp`, drawn by `tools/coggen.py` like the font's letters: one slanted brush stroke in green and pink; black = see-through like the arrows; an image button, so mouse or touch only): main menu
 START now starts `LocalGameState` directly with the saved settings and the cog next to it opens `RulesState(true)`
 (NEXT MATCH); the same for PLAY AGAIN after a local match. The rules screens and the new-room panel show one DASH
 row (`RulesEditor::dashSides`: OFF, BOTH, LEFT, RIGHT) and a cog to the DASH view (`RulesEditor::drawDash`, drawn

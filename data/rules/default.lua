@@ -4,6 +4,7 @@
 
 __AUTHOR__ = "Blobby Volley 2 Developers"
 __TITLE__  = "BV2 Default Rules"
+__DESCRIPTION__ = "Rally scoring: every mistake is a point for the other side."
 
 -- rules.lua doc
 --	function IsWinning

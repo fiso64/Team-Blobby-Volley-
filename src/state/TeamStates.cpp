@@ -26,6 +26,7 @@
 #include "state/NetworkSearchState.h"
 #include "NetworkMessage.h"
 #include "FileSystem.h"
+#include "GameLogic.h"
 #include <cstring>
 
 namespace
@@ -387,6 +388,95 @@ RulesState::RulesState()
 	mRuleSets = ruleSets(mRuleSet);
 }
 
+namespace
+{
+	std::vector<std::string> wrapText(const std::string& text, int n);   // below, with the other UI helpers
+}
+
+std::vector<RuleChoice> ruleChoices(const std::vector<std::string>& files)
+{
+	std::vector<RuleChoice> out;
+	for (const std::string& f : files)
+	{
+		RuleChoice c;
+		c.name = ruleSetName(f);
+		auto logic = createGameLogic(f + ".lua", 15);
+		c.author = logic->getAuthor();
+		c.about = logic->getDescription();
+		out.push_back(c);
+	}
+	return out;
+}
+
+std::string ruleAboutByTitle(const std::string& title)
+{
+	for (const std::string& f : FileSystem::getSingleton().enumerateFiles("rules", ".lua", false))
+	{
+		auto logic = createGameLogic(f + ".lua", 15);
+		if (logic->getTitle() == title)
+			return logic->getDescription();
+	}
+	return {};
+}
+
+int drawRuleList(IMGUI& imgui, const std::vector<RuleChoice>& rules, int current, bool exit)
+{
+	imgui.doOverlay(imgui.getNextId(), Vector2(0, 0), Vector2(800, 600), Color(0, 0, 0), 0.6);
+	imgui.doText(imgui.getNextId(), Vector2(40, 16), "RULE SETS");
+	// on the left the names (a click picks one, the current one marked), on the right what the one under the
+	// mouse or selected does (else the current one's)
+	const int n = (int)rules.size();
+	const float top = 76, bottom = 520;
+	const float step = n > 0 ? std::min(48.f, (bottom - top) / n) : 48.f;
+	int picked = -1, shown = current;
+	for (int k = 0; k < n; ++k)
+	{
+		const int id = imgui.getNextId();
+		if (imgui.doButton(id, Vector2(40, top + k * step), rules[k].name, k == current ? TF_SELECTED : TF_NORMAL))
+			picked = k;
+		if (imgui.isActive(id))
+			shown = k;
+	}
+	if (shown >= 0 && shown < n)
+	{
+		const RuleChoice& r = rules[shown];
+		const float px = 420, pw = 350;
+		imgui.doOverlay(imgui.getNextId(), Vector2(px, top - 10), Vector2(px + pw, bottom), Color(0, 0, 0), 0.5);
+		// the name over it in the normal font if it fits, the author, then all of the description
+		const int chars = (int)((pw - 32) / FONT_WIDTH_SMALL);
+		float y = top + 6;
+		const bool bigName = r.name.size() * FONT_WIDTH_NORMAL <= pw - 32;
+		imgui.doText(imgui.getNextId(), Vector2(px + 16, y), r.name, bigName ? TF_NORMAL : TF_SMALL_FONT);
+		y += bigName ? 34 : 22;
+		if (!r.author.empty())
+		{
+			for (const std::string& l : wrapText("by " + r.author, chars))
+			{
+				imgui.doText(imgui.getNextId(), Vector2(px + 16, y), l, TF_SMALL_FONT);
+				y += 16;
+			}
+			y += 14;
+		}
+		if (shown == current)
+		{
+			imgui.doText(imgui.getNextId(), Vector2(px + 16, y), "IN USE", TF_SMALL_FONT);
+			y += 30;
+		}
+		for (const std::string& l : wrapText(r.about.empty() ? std::string("No description.") : r.about, chars))
+		{
+			if (y > bottom - 24)
+				break;
+			imgui.doText(imgui.getNextId(), Vector2(px + 16, y), l, TF_SMALL_FONT);
+			y += 18;
+		}
+	}
+	if (picked >= 0)
+		return picked;
+	if (imgui.doButton(imgui.getNextId(), Vector2(400, 556), "BACK", TF_ALIGN_CENTER) || exit)
+		return -2;
+	return -1;
+}
+
 void RulesState::step_impl()
 {
 	IMGUI& imgui = getIMGUI();
@@ -400,6 +490,18 @@ void RulesState::step_impl()
 		if (mEditor.drawDash(imgui, getInputMgr().exit()))
 		{
 			mDashView = false;
+			imgui.resetSelection();
+		}
+		return;
+	}
+	if (mRuleList)
+	{
+		const int r = drawRuleList(imgui, mRuleChoices, mRuleSet, getInputMgr().exit());
+		if (r != -1)
+		{
+			if (r >= 0)
+				mRuleSet = r;
+			mRuleList = false;
 			imgui.resetSelection();
 		}
 		return;
@@ -426,16 +528,30 @@ void RulesState::step_impl()
 	float y = 400;
 	const float step = 36;
 
-	// rule script of local 1 vs 1 games: arrow, NAME (click: next), arrow
+	// rule script of local 1 vs 1 games: arrow, NAME (click: the rule list), arrow
 	if (!mRuleSets.empty())
 	{
 		const int n = (int)mRuleSets.size();
 		imgui.doText(GEN_ID, Vector2(x, y), "RULE SET");
+		// the ?: every rule set with what it does
+		if (imgui.doButton(GEN_ID, Vector2(x + 8 * FONT_WIDTH_NORMAL + 24, y), "?"))
+		{
+			mRuleChoices = ruleChoices(mRuleSets);
+			mRuleList = true;
+			imgui.resetSelection();
+			return;
+		}
 		// the font has no < >: the arrow pictures
 		if (imgui.doImageButton(GEN_ID, Vector2(vx - 22, y + 12), Vector2(24, 24), "gfx/pfeil_links.bmp"))
 			mRuleSet = (mRuleSet + n - 1) % n;
+		// a click on the name: the list (the arrows step)
 		if (imgui.doButton(GEN_ID, Vector2(vx, y), ruleSetName(mRuleSets[mRuleSet])))
-			mRuleSet = (mRuleSet + 1) % n;
+		{
+			mRuleChoices = ruleChoices(mRuleSets);
+			mRuleList = true;
+			imgui.resetSelection();
+			return;
+		}
 		if (imgui.doImageButton(GEN_ID, Vector2(772, y + 12), Vector2(24, 24), "gfx/pfeil_rechts.bmp"))
 			mRuleSet = (mRuleSet + 1) % n;
 		y += step;
@@ -475,13 +591,15 @@ void RulesState::step_impl()
 namespace
 {
 	/// < TEXT > in a box of width w: -1 / +1 for the arrows, +1 for a click on the text, else 0
-	int uiStepper(IMGUI& imgui, float x, float y, float w, const std::string& text)
+	/// arrow, value, arrow: -1 or 1 for a step; valueHelp: a click on the value is UI_HELP instead of a step
+	const int UI_HELP = 2;
+	int uiStepper(IMGUI& imgui, float x, float y, float w, const std::string& text, bool valueHelp = false)
 	{
 		int d = 0;
 		if (imgui.doImageButton(imgui.getNextId(), Vector2(x + 11, y + 12), Vector2(22, 24), "gfx/pfeil_links.bmp", true))
 			d = -1;
 		if (imgui.doButton(imgui.getNextId(), Vector2(x + w / 2, y), text, TF_ALIGN_CENTER))
-			d = 1;
+			d = valueHelp ? UI_HELP : 1;
 		if (imgui.doImageButton(imgui.getNextId(), Vector2(x + w - 11, y + 12), Vector2(22, 24), "gfx/pfeil_rechts.bmp", true))
 			d = 1;
 		return d;
@@ -1619,6 +1737,10 @@ MatchStage::Result MatchStage::draw(IMGUI& imgui, const Setup& st, const std::fu
 				&& imgui.doImageButton(imgui.getNextId(), Vector2(cx + rl.title.size() * FONT_WIDTH_SMALL / 2.f + 16, y + 6),
 					Vector2(20, 20), "gfx/zahnrad.bmp", true))
 				out.cog = true;
+			// the ?: the font's own, a text button like the rest
+			if (rl.help && rl.editable && !counting
+				&& imgui.doButton(imgui.getNextId(), Vector2(cx + rl.title.size() * FONT_WIDTH_SMALL / 2.f + 10, y), "?", TF_SMALL_FONT))
+				out.help = true;
 			// a long value in the small font
 			const bool small = (rl.value.size() * FONT_WIDTH_NORMAL) > w - 56;
 			if (rl.editable && !counting)
@@ -1627,12 +1749,16 @@ MatchStage::Result MatchStage::draw(IMGUI& imgui, const Setup& st, const std::fu
 				if (small)
 				{
 					if (imgui.doImageButton(imgui.getNextId(), Vector2(cx - w / 2 + 11, y + 28), Vector2(22, 24), "gfx/pfeil_links.bmp", true)) d = -1;
-					if (imgui.doButton(imgui.getNextId(), Vector2(cx, y + 22), rl.value, TF_SMALL_FONT | TF_ALIGN_CENTER)) d = 1;
+					if (imgui.doButton(imgui.getNextId(), Vector2(cx, y + 22), rl.value, TF_SMALL_FONT | TF_ALIGN_CENTER))
+						d = rl.help ? UI_HELP : 1;
 					if (imgui.doImageButton(imgui.getNextId(), Vector2(cx + w / 2 - 11, y + 28), Vector2(22, 24), "gfx/pfeil_rechts.bmp", true)) d = 1;
 				}
 				else
-					d = uiStepper(imgui, cx - w / 2, y + 16, w, rl.value);
-				if (d)
+					d = uiStepper(imgui, cx - w / 2, y + 16, w, rl.value, rl.help);
+				// a click on the value of a rule with a list: the list (the arrows step)
+				if (d == UI_HELP)
+					out.help = true;
+				else if (d)
 				{
 					out.rule = k;
 					out.ruleStep = d;
@@ -2031,6 +2157,18 @@ void MatchSetupState::step_impl()
 		}
 		return;
 	}
+	if (mRuleList)
+	{
+		const int r = drawRuleList(imgui, mRuleChoices, mRuleSet, getInputMgr().exit());
+		if (r != -1)
+		{
+			if (r >= 0)
+				mRuleSet = r;
+			mRuleList = false;
+			imgui.resetSelection();
+		}
+		return;
+	}
 
 	// START: the countdown, then the match
 	const float t = SDL_GetTicks() / 1000.f;
@@ -2073,12 +2211,13 @@ void MatchSetupState::step_impl()
 		s.mine = r == 0;
 		st.seats.push_back(s);
 	}
-	auto rule = [&](const std::string& title, const std::string& value, bool cog = false) {
+	auto rule = [&](const std::string& title, const std::string& value, bool cog = false, bool help = false) {
 		MatchStage::Rule rl;
 		rl.title = title;
 		rl.value = value;
 		rl.editable = true;
 		rl.cog = cog;
+		rl.help = help;
 		st.rules.push_back(rl);
 	};
 	// the rules of the mode: points to win in every mode, a 1 vs 1 also by its rule set (a rule set may change the points)
@@ -2094,7 +2233,7 @@ void MatchSetupState::step_impl()
 	shown.push_back(R_TOUCHES);
 	if (!teamMode)
 	{
-		rule("RULE SET", mRuleSets.empty() ? std::string("-") : ruleSetName(mRuleSets[mRuleSet]));
+		rule("RULE SET", mRuleSets.empty() ? std::string("-") : ruleSetName(mRuleSets[mRuleSet]), false, !mRuleSets.empty());
 		shown.push_back(R_RULESET);
 	}
 	rule("DASH", mEditor.sidesText(), true);
@@ -2176,6 +2315,13 @@ void MatchSetupState::step_impl()
 	if (res.cog)
 	{
 		mDashView = true;
+		imgui.resetSelection();
+		return;
+	}
+	if (res.help)
+	{
+		mRuleChoices = ruleChoices(mRuleSets);
+		mRuleList = true;
 		imgui.resetSelection();
 		return;
 	}

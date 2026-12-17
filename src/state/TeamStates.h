@@ -19,6 +19,19 @@ class InputSource;
 class LocalInputSource;
 class IMGUI;
 
+/// a rule set as the rule list shows it: its name, who made it, what it does
+struct RuleChoice
+{
+	std::string name, author, about;
+};
+/// rule scripts (rules/<file>.lua) for the list: their names, authors and descriptions (__DESCRIPTION__)
+std::vector<RuleChoice> ruleChoices(const std::vector<std::string>& files);
+/// what a rule set does, found by its title among the local rule scripts (the classic server sends titles only)
+std::string ruleAboutByTitle(const std::string& title);
+/// the rule list (the ? next to a rule set chooser): every rule set with its description, the current one
+/// marked; a click picks one. Returns the one picked, -1 while it stays open, -2 to go back without a change
+int drawRuleList(IMGUI& imgui, const std::vector<RuleChoice>& rules, int current, bool exit);
+
 /// slider + number box + preview for court length and touches; used by the
 /// rules screen and when a room is created
 class RulesEditor
@@ -65,6 +78,8 @@ private:
 	std::vector<std::string> mRuleSets;   // rules/*.lua without the extension
 	int mRuleSet = 0;
 	bool mDashView = false;     // the DASH view instead of the rules
+	bool mRuleList = false;     // the rule list (the ? next to RULE SET) instead of the rules
+	std::vector<RuleChoice> mRuleChoices;
 };
 
 /// nightly, before a local match (the cog next to START or PLAY AGAIN): the one screen for it. A live
@@ -108,6 +123,7 @@ public:
 		std::string title, value;
 		bool editable = false;
 		bool cog = false;             // details behind a cog next to the title
+		bool help = false;            // a ? next to the title: the list of the choices with what they do
 	};
 	struct Setup
 	{
@@ -129,7 +145,7 @@ public:
 		int tagSeat = -1, tagStep = 0;
 		int joinSeat = -1, botSeat = -1;
 		int rule = -1, ruleStep = 0;
-		bool cog = false, start = false, fill = false, leave = false, togglePreview = false;
+		bool cog = false, help = false, start = false, fill = false, leave = false, togglePreview = false;
 		bool whiteOut = false;   // the countdown has burnt out to white: the match should come out of it (whiteIn)
 	};
 	Result draw(IMGUI& imgui, const Setup& s, const std::function<void(const std::string&, float)>& sound);
@@ -208,6 +224,8 @@ private:
 	std::vector<std::string> mRuleSets;
 	int mRuleSet = 0;
 	bool mDashView = false;
+	bool mRuleList = false;     // the rule list (the ? next to RULE SET)
+	std::vector<RuleChoice> mRuleChoices;
 	int mMode = 0;            // 0: 1 VS 1 (the classic local game), 1: 2 VS 1, 2: 1 VS 2, 3: 2 VS 2 (LocalTeamState)
 	int mPoints = 15;         // points to win in a team mode (a 1 vs 1 plays by its rule set)
 	// who plays each role (roles()): -1 PLAYER 2, else a CPU of this strength (botlevel); role 0 is player 1

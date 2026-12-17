@@ -1,5 +1,6 @@
 __AUTHOR__ = "Blobby Volley 2 Developers"
 __TITLE__  = "BV2 Classic Rules"
+__DESCRIPTION__ = "Side out: only the serving side scores. Winning a rally on the other side's serve wins the serve back, no point."
 
 firstround = true
 lasthit = LEFT_PLAYER

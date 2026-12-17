@@ -356,6 +356,11 @@ class FallbackGameLogic : public IGameLogic
 			return FALLBACK_RULES_NAME;
 		}
 
+		std::string getDescription() const override
+		{
+			return "Rally scoring: every mistake is a point for the other side.";   // as default.lua
+		}
+
 protected:
 
 		PlayerSide checkWin() const override
@@ -430,6 +435,11 @@ class LuaGameLogic : public FallbackGameLogic, public IScriptableComponent
 			return mTitle;
 		}
 
+		std::string getDescription() const override
+		{
+			return mDescription;
+		}
+
 
 	protected:
 
@@ -458,6 +468,7 @@ class LuaGameLogic : public FallbackGameLogic, public IScriptableComponent
 
 		std::string mAuthor;
 		std::string mTitle;
+		std::string mDescription;
 };
 
 
@@ -500,6 +511,11 @@ LuaGameLogic::LuaGameLogic( std::string filename, int score_to_win ) :
 	lua_getglobal(mState, "__TITLE__");
 	const char* title = lua_tostring(mState, -1);
 	mTitle = ( title ? title : "untitled script" );
+	lua_pop(mState, 1);
+
+	lua_getglobal(mState, "__DESCRIPTION__");
+	const char* description = lua_tostring(mState, -1);
+	mDescription = description ? description : "";
 	lua_pop(mState, 1);
 
 	std::cout << "loaded rules "<< mTitle<< " by " << mAuthor << " from " << mSourceFile << std::endl;
