@@ -178,8 +178,8 @@ void MainMenuState::step_impl()
 	{
 		try
 		{
-			// with the saved settings and blobs (the cog: NEXT MATCH, where they are chosen)
-			switchState(new LocalGameState());
+			// with the saved settings and blobs, in the saved mode (the cog: NEXT MATCH, where they are chosen)
+			switchState(Updater::nightly() ? MatchSetupState::savedMatch() : new LocalGameState());
 		}
 		catch (const ScriptException& except)
 		{

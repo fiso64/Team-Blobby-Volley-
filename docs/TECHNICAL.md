@@ -79,7 +79,10 @@ the two blobs of a team. Teammates bump into each other; walking towards each ot
   sent again with every room list before the start. A player who leaves a running game is replaced by a bot.
 - `src/team/TeamMatch.*`: the team engine, separate from `PhysicWorld`/`DuelMatch`, so classic 1 vs 1 online play
   and replays stay unchanged. Same constants, so blobs move and hit exactly like in 1 vs 1.
-- `src/team/TeamBot.*`: the CPU player for team games (server bots and the headless tests).
+- `src/team/TeamBot.*`: the CPU player for team games (server bots, local team matches and the headless tests).
+  Teammates decide alike from the same state: the one nearer the ball plays it (a tie: the lower slot), the other
+  waits in the other half; with nothing to play (the ball over there, the other team serving) the one further from
+  the net takes the back, the other the front, so they never push into each other (the sims count it).
 - `src/team/TeamProtocol.h` (protocol 2): one message id `ID_TEAM` with rooms, seats, bots, frame-tagged inputs
   and states. Old clients never send it, so they share the server; old servers drop it.
 - `src/server/TeamLobby.*`: rooms with seats, 75 fps simulation, holds the last input of a player whose input is
@@ -331,7 +334,14 @@ NEXT MATCH (`MatchSetupState`, the cog next to START or PLAY AGAIN) is the only 
 the online room's stage (`MatchStage`, also behind `TeamOnlineState::room`): the screen says what is on it (`Setup`:
 seats, rules, buttons, the countdown) and acts on what `draw` returns (`Result`). PLAYER 1 against the opponent, one
 list on its tag (PLAYER 2, CPU - BEGINNER .. EXPERT), each with its character (a click on its name: the next one); in the sky court length (steps of 100),
-touches per side (1-10, no limit), rule set, dash (OFF/BOTH/LEFT/RIGHT, the cog: the DASH view). START counts 3, 2, 1,
+touches per side (1-10, no limit), rule set, dash (OFF/BOTH/LEFT/RIGHT, the cog: the DASH view). MODE (config.xml
+`local_mode`) picks 1 VS 1, the classic `LocalGameState`, or 2 VS 1 / 1 VS 2 / 2 VS 2: `LocalTeamState`, a `team::Match`
+stepped here, the human seats from their own controls (`teamInput`, shared with the online game), the others by `team::Bot`
+(strength 0..4 is bot level 4..0), drawn by `drawTeamMatch` (also the online game's court and score); then POINTS TO WIN
+(`local_points`) replaces the rule set. Seats by role: player 1 and the opponent in front, the teammate (`local_mate`) and
+the second opponent (`local_opponent2`) behind, each PLAYER 2 or a CPU strength (PLAYER 2 on one seat at most), each with a
+character (`power_left/right/mate/opponent2`). `MatchSetupState::savedMatch` makes the saved match, for START in the main menu.
+START counts 3, 2, 1,
 BLOB like a room (START again: at once); counting down, the lineup is filmed (`cam` in `MatchStage::draw`:
 zoom of the stage's rectangle, the labels, VS and numbers moved with it, the controls sliding away); zoom and the
 front pair's approach follow one ease-out over the three seconds (`slow`), the contact at BLOB; the back row steps up behind

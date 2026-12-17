@@ -13,7 +13,7 @@ namespace team
 class Bot
 {
 public:
-	/// level 0 = strong ... 3 = weak (reacts later and aims worse)
+	/// level 0 = strong ... 3 = weak, 4 = a beginner (reacts later and aims worse)
 	explicit Bot(int level = 1) : mLevel(level) {}
 	Input think(const Match& m, int slot);
 

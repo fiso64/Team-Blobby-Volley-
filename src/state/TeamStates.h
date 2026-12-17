@@ -156,23 +156,63 @@ private:
 	std::vector<std::pair<float, CourtView::StageEvent>> mRecent;   // the last second's events, with their time
 };
 
+/// a local team match (2 vs 1, 1 vs 2, 2 vs 2, the team engine): at most the two players of this device, the other
+/// seats CPUs (team::Bot); set up on NEXT MATCH
+class LocalTeamState : public State
+{
+public:
+	struct Seat
+	{
+		int side = 0;          // team::SIDE_*
+		int player = -1;       // 0: player 1, 1: player 2 (their controls), -1: a CPU
+		int level = 2;         // a CPU's strength (botlevel)
+		uint8_t power = 0;
+		Color color;
+		std::string name;
+	};
+	LocalTeamState(const std::vector<Seat>& seats, const team::Settings& set);
+	void step_impl() override;
+	const char* getStateName() const override { return "LocalTeamState"; }
+private:
+	void makeInputs();
+	std::vector<Seat> mSeats;
+	team::Settings mSet;
+	std::unique_ptr<team::Match> mMatch;
+	std::vector<team::Bot> mBots;
+	std::shared_ptr<LocalInputSource> mInput[2];
+	std::shared_ptr<LocalInputSource> mInputExtra;   // player 1 alone on the keyboard: the other key set works too
+	int mPrevTarget[2] = {-1, -1};
+	std::vector<Vector2> mTrail[4];
+	bool mIntroPlayed = false, mPaused = false;
+	int mLastScore[2] = {0, 0};
+};
+
 class MatchSetupState : public State
 {
 public:
 	MatchSetupState();
 	void step_impl() override;
 	const char* getStateName() const override { return "MatchSetupState"; }
+	/// the match as last set up here (START in the main menu, PLAY AGAIN): the classic 1 vs 1 or a team mode
+	static State* savedMatch();
 private:
 	void save();
 	void launch();
+	State* makeMatch() const;
+	/// the seats' sides in the chosen mode, and each seat's role (0 player 1, 1 the opponent in front, 2 player 1's
+	/// teammate, 3 the opponent behind)
+	std::vector<int> sides() const;
+	std::vector<int> roles() const;
 	MatchStage mStage;
 	RulesEditor mEditor;
 	std::vector<std::string> mRuleSets;
 	int mRuleSet = 0;
 	bool mDashView = false;
-	bool mOpponentCpu = true;
-	int mCpuLevel = 2;
-	uint8_t mPower[2] = {0, 0};
+	int mMode = 0;            // 0: 1 VS 1 (the classic local game), 1: 2 VS 1, 2: 1 VS 2, 3: 2 VS 2 (LocalTeamState)
+	int mPoints = 15;         // points to win in a team mode (a 1 vs 1 plays by its rule set)
+	// who plays each role (roles()): -1 PLAYER 2, else a CPU of this strength (botlevel); role 0 is player 1
+	int mKind[4] = {0, 2, 2, 2};
+	uint8_t mPower[4] = {0, 0, 0, 0};
 	Color mColor[2];
 	std::string mName[2];
 	float mStartAt = -1;      // START: when the countdown began (seconds)

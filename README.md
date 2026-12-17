@@ -49,8 +49,11 @@ This fork is not made by them and is not supported by them.
   panning slowly over each, one fading into the other.
 - NEXT MATCH (the cog next to START) is the same stage as an online room: you against the opponent
   (PLAYER 2 or a CPU of a strength, on its tag), the characters, the rules in the sky, the countdown.
-  PREVIEW shows the match as set up instead, played by two CPUs, with all the controls over it
+  PREVIEW shows the match as set up instead, played by CPUs, with all the controls over it
   (in an online room too: every seat played by a bot, only on your screen).
+  MODE: 1 VS 1 (the classic game, by its rule set), or a team match on this device, 2 VS 1, 1 VS 2 or 2 VS 2
+  (to its POINTS TO WIN): player 1 and at most PLAYER 2 on one of the other seats, each with its own controls,
+  the rest CPUs. START in the main menu and PLAY AGAIN play the mode last chosen.
 - Blob characters: for local matches on NEXT MATCH, online on your own seat card in the room (the host: the bots' too); a click on its name picks the next one. NORMAL: no power. SPRINGER: jumps 15 % higher
   and once more in the air by pressing jump again (on the way up it adds to the jump, up to as high
   as from the top), runs 10 % faster; a hit in the air while running

@@ -52,7 +52,8 @@ Input Bot::think(const Match& m, int slot)
 	for (int i = 0; i < s.slots; ++i)
 		if (i != slot && s.blob[i].side == side)
 			mate = i;
-	bool mine = onMySide(land) || !s.running;
+	// mine: the ball comes down here, or my team serves (the ball hangs above our server)
+	bool mine = s.running ? onMySide(land) : onMySide(s.ballPos.x);
 	bool iGo = mine;
 	if (mine && mate >= 0)
 	{
@@ -61,7 +62,7 @@ Input Bot::think(const Match& m, int slot)
 		float dMe = std::fabs(me.pos.x - land), dMate = std::fabs(s.blob[mate].pos.x - land);
 		if (iTouchedLast) iGo = false;
 		else if (mateTouchedLast) iGo = true;
-		else iGo = dMe <= dMate + 1;
+		else iGo = dMe < dMate - 1 || (std::fabs(dMe - dMate) <= 1 && slot < mate);   // one of the two, never both
 		if (!s.running)   // serve: the server blob goes
 			iGo = m.slotOf(side, s.server[side]) == slot;
 	}
@@ -70,12 +71,24 @@ Input Bot::think(const Match& m, int slot)
 	bool attack = false;
 	if (!iGo)
 	{
-		// wait in the half of the own court the ball is not coming down in
 		float back = left ? width * 0.13f : width * 0.87f;
 		float front = left ? width * 0.37f : width * 0.63f;
-		float ref = s.running ? land : s.ballPos.x;
-		bool ballInBack = std::fabs(ref - back) < std::fabs(ref - front);
-		target = ballInBack ? front : back;
+		if (mine)
+		{
+			// the mate plays it: wait in the half of the own court the ball is not coming down in
+			float ref = s.running ? land : s.ballPos.x;
+			bool ballInBack = std::fabs(ref - back) < std::fabs(ref - front);
+			target = ballInBack ? front : back;
+		}
+		else
+		{
+			// nothing to play (the ball is over there): the team splits up, the one further from the net to the back,
+			// the other to the front, so they never cross or walk into each other (the mate sees it the same way)
+			const float meToNet = std::fabs(net - me.pos.x);
+			const float mateToNet = mate >= 0 ? std::fabs(net - s.blob[mate].pos.x) : 0;
+			const bool iBack = meToNet > mateToNet + 0.5f || (std::fabs(meToNet - mateToNet) <= 0.5f && slot < mate);
+			target = iBack ? back : front;
+		}
 		if (mate < 0) target = m.homeX(slot);
 	}
 	else

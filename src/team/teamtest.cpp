@@ -452,7 +452,7 @@ static void simulate(const std::vector<int>& sides, const char* label, Settings 
 	int lastPoint = 0, lastHit = 0;
 	std::map<int, int> count;
 	int servers[2][2] = {{0, 0}, {0, 0}};
-	int frames = 0;
+	int frames = 0, idleBumps = 0;
 	while (m.state().winner < 0 && frames < 75 * 60 * 10)
 	{
 		Input in[MAX_SLOTS];
@@ -460,6 +460,16 @@ static void simulate(const std::vector<int>& sides, const char* label, Settings 
 			in[i] = brains[i].think(m, i);
 		m.step(in);
 		frames++;
+		// teammates pressed against each other while the ball is in the other half (nothing to play for them)
+		{
+			const State& t = m.state();
+			const float net = set.width / 2;
+			for (int i = 0; i < t.slots; ++i)
+				for (int j = i + 1; j < t.slots; ++j)
+					if (t.blob[i].side == t.blob[j].side && (t.blob[i].side == SIDE_LEFT) != (t.ballPos.x < net)
+						&& std::fabs(t.blob[i].pos.x - t.blob[j].pos.x) < 2 * BLOBBY_LOWER_RADIUS + 1)
+						idleBumps++;
+		}
 		for (auto& e : m.takeEvents())
 		{
 			count[e.type]++;
@@ -483,12 +493,15 @@ static void simulate(const std::vector<int>& sides, const char* label, Settings 
 			std::printf("  blob %d at %.0f,%.0f input %d\n", i, t.blob[i].pos.x, t.blob[i].pos.y, t.input[i]);
 	}
 	const State& s = m.state();
-	std::printf("%s: %d:%d winner %d after %d s, hits %d, ground %d, double %d, 4-touch %d, serves L %d/%d R %d/%d\n",
+	std::printf("%s: %d:%d winner %d after %d s, hits %d, ground %d, double %d, 4-touch %d, serves L %d/%d R %d/%d, idle bumps %.1f %%\n",
 		label, s.score[0], s.score[1], s.winner, frames / 75, count[Event::HIT], count[Event::GROUND],
-		count[Event::FAULT_DOUBLE], count[Event::FAULT_TOUCHES], servers[0][0], servers[0][1], servers[1][0], servers[1][1]);
+		count[Event::FAULT_DOUBLE], count[Event::FAULT_TOUCHES], servers[0][0], servers[0][1], servers[1][0], servers[1][1],
+		100.f * idleBumps / std::max(1, frames));
 	// not stuck: points are played, or at least the ball is still in play (strong bots on a long court with no
 	// touch limit can rally for minutes)
 	CHECK(s.winner >= 0 || s.score[0] + s.score[1] >= 3 || frames - lastHit < 75 * 5, (std::string(label) + ": the game is not stuck").c_str());
+	// with nothing to play the teammates split up, they do not stand pushing into each other
+	CHECK(idleBumps < frames / 20, (std::string(label) + ": idle teammates keep apart").c_str());
 }
 
 // ---------------------------------------------------------------- powers (Power.h)
