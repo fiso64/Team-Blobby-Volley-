@@ -138,8 +138,8 @@ This fork is not made by them and is not supported by them.
   side's: the touchdown a heavy slam, the energy draining away into a long rumble, GAME! a gong strike under it, each winner slamming
   down, and with the headline a victory or a defeat; under the stage a warm glow when you won (or watched), dark
   and quiet when you lost.
-- Points are felt: won for your side, a heavy thud and a bright chord rising, a flash and a ring in your colour where the ball
-  came down, sparks; lost, a heavy thud and a dark chord sinking, a dark ring on the sand, no flash (watching, or
+- Points are felt: won for your side, a punchy hit over a heavy thud and a metal ring sounding out deep and bright, a flash and a ring in your colour where the ball
+  came down, sparks; lost, the same hit with the ring far lower and dull, a dark ring on the sand, no flash (watching, or
   players on both sides: the scorers' version, softer). The score flashes in the scorers' colour.
 - INPUT DELAY in Options (0 to 3 frames, default 1, online team games): your own blob reacts that many
   frames (13 ms each) later, and the other players and the ball need that much less prediction,

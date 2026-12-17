@@ -9,14 +9,14 @@
 
 bool PointShow::sound(SoundManager& sm, int scorer, int mine, float pan)
 {
-	// won and lost the same heavy thud, the chord after it rising major (won) or sinking minor (lost); none of one's
-	// own: the scorers', softer
+	// won and lost the same recorded hit over a heavy thud, the ring after it deep and bright (won) or far lower and dull (lost); none
+	// of one's own: the scorers', softer
 	if (mine < 0)
-		sm.playSound("sounds/point_win.wav", 0.6f, pan);
+		sm.playSound("sounds/point_win.wav", 0.75f, pan);
 	else if (mine == scorer)
-		sm.playSound("sounds/point_win.wav", 0.8f, pan);
+		sm.playSound("sounds/point_win.wav", 1.0f, pan);
 	else
-		sm.playSound("sounds/point_lose.wav", 0.7f, pan);
+		sm.playSound("sounds/point_lose.wav", 0.9f, pan);
 	return mine < 0 || mine == scorer;
 }
 

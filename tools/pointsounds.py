@@ -2,10 +2,10 @@
 """The points' and the end's sounds (data/sounds/point_*.wav, finale_game, finale_land, finale_victory,
 finale_defeat), in the style of the power sounds (tools/powersounds.py, its layers):
 
-  point_win.wav   a point for your side: point_lose's mirror, positive: the same heavy thud and knock (a crack on
-                  top), a major chord (A, C sharp, E) rising a semitone as it opens from dark to bright, sparks
-  point_lose.wav  a point for the other side: a heavy low thud with a dark crunch, a dark chord (A, C, E: minor)
-                  sinking a semitone as it closes and fades; a blow, not a joke
+  point_win.wav   a point for your side, from recordings: a punchy body hit, an explosion and a heavy thud under it, a
+                  metal impact and a struck-metal shimmer on it, a metal ding
+                  ringing out deep and bright
+  point_lose.wav  a point for the other side: the same hit, the ding far lower and darkened, a dull ring
   (with no side of one's own, two players on both sides or watching: point_win, softer, at the scoring side)
   finale_touchdown.wav  the winning point landing as time stops: a heavy slam, the energy draining, a long rumble
   finale_game.wav     GAME! slammed in as time stops (state/Finale.cpp): a huge strike, a gong ringing out over a
@@ -15,15 +15,19 @@ finale_defeat), in the style of the power sounds (tools/powersounds.py, its laye
                       ringing, a timpani under each, a wash of shimmer
   finale_defeat.wav   the headline, lost: a deep bell tolling twice, a dark A minor chord sinking under it
 
-Run: python3 tools/pointsounds.py   (needs numpy and scipy; fixed seed)
+Run: python3 tools/pointsounds.py   (needs numpy, scipy, ffmpeg and 7z; downloads its recordings once; fixed seed)
 """
 import os
+import subprocess
 import sys
+import zipfile
 
 import numpy as np
+from scipy import signal
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import powersounds as P   # noqa: E402
+import ambiencesounds as A   # noqa: E402  (its downloads)
 
 P.rng = np.random.default_rng(2024)
 
@@ -46,28 +50,89 @@ def chord(n, start, freqs, length, cut0, cut1, swell=0.03, sag=0.0, gain=1.0):
     return P.at(n, start, y * env * gain)
 
 
+# the recordings the point sounds are cut from (CC0, OpenGameArt; credited in AUTHORS), downloaded into
+# build/ambience-src (ambiencesounds.fetch), not in the repository
+IMPACT_7Z = A.OGA + "qubodupImpact.7z"              # qubodup, "Impact"
+METAL_7Z = A.OGA + "psii-metal-play-set-1.7z"      # "Metal Clang Explosions Zing" (PSIndustrializer)
+DINGS_ZIP = A.OGA + "ding_-_starninjas.zip"        # "4 Metal Dings/Rings"
+THUD = 0.2    # the thud under the recordings (2 to 3 dB under them, nearly all below 200 Hz: felt, not masking)
+
+
+def unpack(url, name, member):
+    """a file out of a downloaded archive (7z: needs 7z), as mono at RATE, from its onset, rumble under 25 Hz off"""
+    path = A.fetch(url, name)
+    out = os.path.join(A.SRC, name + ".d")
+    if not os.path.exists(os.path.join(out, member)):
+        os.makedirs(out, exist_ok=True)
+        if name.endswith(".zip"):
+            zipfile.ZipFile(path).extractall(out)
+        else:
+            subprocess.run(["7z", "x", "-y", "-bso0", "-o" + out, path], check=True)
+    l, r = A.decode(os.path.join(out, member))
+    x = signal.sosfilt(signal.butter(2, 25, "highpass", fs=P.RATE, output="sos"), (l + r) / 2)
+    on = int(np.argmax(np.abs(x) > 0.05 * np.abs(x).max()))
+    x = x[max(0, on - 30):]
+    return x / np.abs(x).max()
+
+
+def pitch(x, semis):
+    """played slower or faster: a ring lower and longer, or higher and shorter"""
+    return signal.resample(x, int(len(x) / 2 ** (semis / 12)))
+
+
+def thud(n):
+    """the heavy synthesized thud under a point: a low thump, a dark crunch, a knock (its own seed: the other sounds
+    keep theirs)"""
+    keep = P.rng
+    P.rng = np.random.default_rng(7)
+    x = P.thump(n, 0, 38, 150, 16, 7) * 2.4 + P.body(n, 1200, 14, 0.0, 1.3) + P.knock(n, 0.0, [70, 103, 151, 222], 9, 0.9)
+    P.rng = keep
+    return P.drive(x, 1.3)
+
+
+def point(ring_semis, ring_cut, ring_gain, thud_gain=THUD, metal=0.0):
+    """a point: a punchy body hit with an explosion and the heavy thud under it, then the ding ringing out (pitched down: a deeper,
+    longer ring; down further and darkened: a dull one); 3 s, fading gently from 1.6 s (the ring is not cut off)"""
+    meat = unpack(IMPACT_7Z, "qubodupImpact.7z", "qubodupImpact/qubodupImpactMeat02.flac")
+    expl = unpack(METAL_7Z, "psii-metal-play-set-1.7z", "psii-metal-play-set-1/explosion1.wav")
+    f = P.n_of(0.6)
+    expl[-f:] *= np.cos(np.linspace(0, np.pi / 2, f)) ** 2   # the recording ends while still loud: faded, not cut
+    ring = pitch(unpack(DINGS_ZIP, "ding_-_starninjas.zip", "ding.2.ogg"), ring_semis)
+    if ring_cut:
+        ring = signal.sosfilt(signal.butter(2, ring_cut, "lowpass", fs=P.RATE, output="sos"), ring)
+    n = P.n_of(3.0)
+    y = np.zeros(n)
+    parts = [(meat, 1.0, 0.0), (expl, 0.6, 0.0), (ring, ring_gain, 0.01)]
+    if metal:
+        # metallic: a recorded metal impact on the hit, a struck-metal shimmer over it (high inharmonic partials
+        # ringing out, a cymbal's bell), the highs lifted (a shelf from 3 kHz)
+        keep = P.rng
+        P.rng = np.random.default_rng(11)
+        shimmer = P.modes(n, [2637, 3520, 4451, 5612, 7040, 8869], 2.2, 0.004)
+        P.rng = keep
+        parts += [(unpack(IMPACT_7Z, "qubodupImpact.7z", "qubodupImpact/qubodupImpactMetal.flac"), metal * 0.8, 0.0),
+                  (shimmer, metal * 0.35, 0.0)]
+    for x, g, at in parts:
+        i = P.n_of(at)
+        m = min(len(x), n - i)
+        y[i:i + m] += x[:m] * g
+    y += thud(n) * thud_gain
+    if metal:
+        y += signal.sosfilt(signal.butter(2, 3000, "highpass", fs=P.RATE, output="sos"), y) * metal
+    f0 = P.n_of(1.6)
+    y[f0:] *= np.cos(np.linspace(0, np.pi / 2, n - f0)) ** 2
+    return P.hall(y, 1.2, 3.5, 0.18, bright=5000)
+
+
 def win():
-    # the mirror of lose (the same weight, the same length: the two belong together), but positive: the heavy thud and
-    # the knock with a crack on top, then the chord major (A, C sharp, E) rising a semitone as it opens from dark to
-    # bright, a few sparks
-    n = P.n_of(1.5)
-    x = np.zeros(n)
-    x += P.thump(n, 0, 42, 170, 18, 7) * 2.4 + P.crack(n, 0, 0.003, 2500, 1.4)
-    x += P.body(n, 1800, 14, 0.0, 1.3)
-    x += P.knock(n, 0.0, [70, 103, 151, 222], 9, 0.9)
-    x += chord(n, 0.03, [110.0, 138.6, 164.8, 220.0], 1.35, 500, 2600, swell=0.08, sag=-1.0, gain=1.0)
-    x += P.settle(n, 0.05, 0.7, 60, 3500, 11000, 0.5)
-    return P.hall(P.drive(x, 1.3), 1.4, 3.4, 0.2, bright=4000)
+    # a point for you: the ring a fourth lower than recorded, bright, metallic (the thud raised to stay as felt as
+    # the lost point's under the brighter top)
+    return point(-5, None, 0.45, thud_gain=THUD * 1.35, metal=0.5)
 
 
 def lose():
-    n = P.n_of(1.5)
-    x = np.zeros(n)
-    x += P.thump(n, 0, 38, 150, 16, 7) * 2.4
-    x += P.body(n, 1200, 14, 0.0, 1.3)
-    x += P.knock(n, 0.0, [70, 103, 151, 222], 9, 0.9)
-    x += chord(n, 0.03, [110.0, 130.8, 164.8], 1.35, 1400, 180, swell=0.08, sag=1.0, gain=1.0)
-    return P.hall(P.drive(x, 1.3), 1.4, 3.4, 0.2, bright=2200)
+    # a point against you: the same hit, the ring an octave and a fourth lower, darkened
+    return point(-17, 1200, 0.65)
 
 
 def tail(x, sec=0.8):
@@ -150,8 +215,8 @@ def touchdown():
 
 
 def main():
-    P.write("point_win.wav", win())
-    P.write("point_lose.wav", lose())
+    P.write("point_win.wav", win(), peak=0.7)   # a little hotter than the rest: a point is to be heard
+    P.write("point_lose.wav", lose(), peak=0.7)
     P.write("finale_game.wav", game())
     P.write("finale_touchdown.wav", touchdown())
     P.write("finale_land.wav", land())
