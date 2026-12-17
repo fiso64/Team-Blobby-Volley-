@@ -229,14 +229,17 @@ bool PhysicWorld::handleBlobbyBallCollision(PlayerSide player)
 {
 	const int power = MatchSettings::power(player);
 	Vector2 collision_center;
+	float radius;
 	// check for impact
 	if(playerBottomBallCollision(player))
 	{
 		collision_center = team::lowerSphere(mBlobPosition[player], power);
+		radius = team::lowerRadius(power);
 	}
 	else if(playerTopBallCollision(player))
 	{
 		collision_center = team::upperSphere(mBlobPosition[player], power);
+		radius = team::upperRadius(power);
 	} else
 	{	// no impact!
 		return false;
@@ -253,12 +256,34 @@ bool PhysicWorld::handleBlobbyBallCollision(PlayerSide player)
 	// a dash hit (team/Dash.h, as in team games): towards the dash direction, faster with the setting
 	mBallVelocity = team::dashHitDirection(mDash[player], mBallVelocity.normalise());
 	const bool boost = MatchSettings::dashBoost() && team::dashHit(mDash[player]);
+	// still the touch it just made (jumping or running into the ball): pushed on as that touch did, as in team
+	// games (team::powerRecontact)
+	if (mRally && mLastToucher == player && mTouchAge[player] <= team::TOUCH_FRAMES)
+	{
+		const Vector2 plain = mBallVelocity.scale(BALL_COLLISION_VELOCITY * (boost ? team::DASH_HIT_BOOST : 1.f) * mTouchFactor[player]);
+		const bool heavy = team::heavyTouch(mPower[player]);
+		mBallVelocity = team::powerRecontact(plain, incoming, mBallPosition, mBlobVelocity[player], collision_center, radius, heavy);
+		if (!heavy)
+			mBallPosition += mBallVelocity;
+		else
+			mPower[player].fxAge = 0;
+		// one touch for as long as it lasts: no new hit for the rules (their debounce would end on a long carry)
+		mTouchAge[player] = 0;
+		return true;
+	}
+	const bool heldHeavy = mPower[player].heavy;
 	// BLITZ: an armed smash, KOLOSS: a heavy hit
 	// KOLOSS and SPRINGER: what a hit in the air on the run towards the opponents does
 	const bool running = team::onTheRun(mBlobVelocity[player].x, player == LEFT_PLAYER ? 1.f : -1.f);
 	const float smash = team::powerHit(mPower[player], power, mRally, !blobHitGround(player), running);
 	mBallVelocity = mBallVelocity.scale(BALL_COLLISION_VELOCITY * (boost ? team::DASH_HIT_BOOST : 1.f) * smash);
 	team::powerHeavy(mPower[player], power, mRally, !blobHitGround(player), running);
+	// a koloss's own touch keeps its heavy ball heavy (a ball its stomp lifted, a heavy hit played on)
+	if (heldHeavy && mRally)
+		mPower[player].heavy = true;
+	mLastToucher = player;
+	mTouchAge[player] = 0;
+	mTouchFactor[player] = smash;
 	// a heavy ball from the other side's koloss: the receive keeps part of its speed
 	team::PowerState& other = mPower[player == LEFT_PLAYER ? RIGHT_PLAYER : LEFT_PLAYER];
 	if (mRally && other.heavy)
@@ -278,6 +303,10 @@ void PhysicWorld::step(const PlayerInput& leftInput, const PlayerInput& rightInp
 
 	// Compute independent actions
 	mRally = isGameRunning;
+	for (int i = 0; i < MAX_PLAYERS; ++i)
+		mTouchAge[i] = std::min(mTouchAge[i] + 1, 100);
+	if (!isGameRunning)
+		mLastToucher = -1;
 	handleBlob(LEFT_PLAYER, leftInput, isGameRunning);
 	handleBlob(RIGHT_PLAYER, rightInput, isGameRunning);
 

@@ -96,6 +96,7 @@ const float HEAVY_CARRY = 0.55f;    // share of a heavy ball's speed that a rece
 const float HEAVY_OWN = 0.85f;      // ... added to this share of a normal hit
 const float HEAVY_KEEP = 0.55f;     // a heavy receive keeps at least this share of the normal hit's rise and forward speed
 const float SWIFT_HIT = 1.08f;      // ball speed of a springer hit in the air on the run (times the normal hit)
+const int BOOST_MAX = 160;          // a team's power hits stack up to this (hundredths of the normal hit's speed)
 const float STOMP_SPEED = 20.f;     // the stomp dives down at this speed
 const float STOMP_REACH = 190.f;    // a ball this far to the side ...
 const float STOMP_LOW = 280.f;      // ... and its middle this low over the ground bounces up from a stomp
@@ -259,6 +260,7 @@ inline bool powerStomp(PowerState& s, int p, const Vector2& pos, const Vector2& 
 	ballVel.y = std::min(ballVel.y, STOMP_LIFT);
 	ballVel.x *= 0.4f;
 	s.charged = false;
+	s.heavy = true;   // the lifted ball is heavy (kept by the koloss's and its teammates' touches)
 	return true;
 }
 
@@ -293,6 +295,40 @@ inline float powerHit(PowerState& s, int p, bool rally, bool air, bool running)
 	s.recharge = SMASH_COOLDOWN;
 	s.effect(FX_SMASH);
 	return SMASH_BOOST;
+}
+
+/// frames one touch of the ball lasts: contacts by the same blob this soon after its hit are the same touch
+/// (the debounce of both engines, GameLogic SQUISH_TOLERANCE)
+const int TOUCH_FRAMES = 11;
+
+/// a blob still in contact with the ball it just hit (jumping or running into it): the same touch goes on.
+/// plain: this contact as a new hit with that touch's speed factor (a smash or a team's boost is kept).
+/// A heavy receive instead carries the ball: kept on the blob's surface (center c, radius r), it takes only
+/// HEAVY_OWN of the blob's push into it, like the receive's own hit in heavyReceive (whatever the push: a jump,
+/// a run, a dash), so a heavy ball rises slower than the blob and leaves once the blob slows down. Returns the
+/// ball's velocity; pos is moved onto the surface for a heavy ball
+inline Vector2 powerRecontact(const Vector2& plain, const Vector2& ball, Vector2& pos, const Vector2& blob,
+	const Vector2& c, float r, bool heavy)
+{
+	if (!heavy)
+		return plain;
+	const Vector2 n = Vector2(c, pos).normalise();
+	pos = c + n * (r + BALL_RADIUS);
+	const Vector2 rel = ball - blob;
+	const float into = rel.x * n.x + rel.y * n.y;
+	return into < 0 ? ball - n * (into * HEAVY_OWN) : ball;
+}
+
+/// the receiver of a heavy ball, in that touch (heavyReceive showed it)
+inline bool heavyTouch(const PowerState& s) { return s.fx == FX_HEAVY && s.fxAge <= TOUCH_FRAMES; }
+
+/// a team's power hits stack: a hit's own factor (powerHit) times what the ball carries from a teammate's hit
+/// (carried, hundredths; 100 when it comes from the opponents or the same blob), at most BOOST_MAX. Returns the new
+/// carried value; the hit's speed factor is that / 100
+inline int powerCarry(float own, int carried)
+{
+	const int b = (int)std::lround(own * carried);
+	return std::max(100, std::min(BOOST_MAX, b));
 }
 
 /// running towards the opponents: blobVelX the blob's sideways speed, toward = +1 if the opponents are at larger x

@@ -104,6 +104,10 @@ class PhysicWorld : public ObjectCounter<PhysicWorld>
 		team::Dash mDash[MAX_PLAYERS];
 		team::PowerState mPower[MAX_PLAYERS];
 		bool mRally = false;
+		// the touch a blob is making (team::TOUCH_FRAMES): frames since its last contact, its speed factor
+		int mLastToucher = -1;
+		int mTouchAge[MAX_PLAYERS] = {100, 100};
+		float mTouchFactor[MAX_PLAYERS] = {1.f, 1.f};
 
 		event_callback_fn mCallback;
 };

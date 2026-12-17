@@ -129,30 +129,62 @@ bool Match::hitBall(int i)
 	Blob& b = mS.blob[i];
 	const int p = mSet.power[i];
 	Vector2 c;
+	float r;
 	if (circles(mS.ballPos, BALL_RADIUS, lowerSphere(b.pos, p), lowerRadius(p)))
-		c = lowerSphere(b.pos, p);
+		c = lowerSphere(b.pos, p), r = lowerRadius(p);
 	else if (circles(mS.ballPos, BALL_RADIUS, upperSphere(b.pos, p), upperRadius(p)))
-		c = upperSphere(b.pos, p);
+		c = upperSphere(b.pos, p), r = upperRadius(p);
 	else
 		return false;
 
 	float intensity = std::min(1.f, Vector2(mS.ballVel, b.vel).length() / 25.f);
 	// a dash hit (Dash.h): towards the dash direction, and faster with the room flag
 	float speed = BALL_COLLISION_VELOCITY * (mSet.dashBoost && dashHit(b.dash) ? DASH_HIT_BOOST : 1.f);
+	// still the touch it just made (jumping or running into the ball): pushed on as that touch did, its power
+	// factor and a heavy receive kept (before, the next contact frame hit it afresh: a jump into a heavy ball or
+	// a smash lost it)
+	if (mS.ballValid && mS.running && b.squish > 0 && mS.lastTouch == i)
+	{
+		const float factor = mS.boostSlot == i ? mS.boost / 100.f : 1.f;
+		const Vector2 plain = dashHitDirection(b.dash, (-Vector2(mS.ballPos, c)).normalise()).scale(speed * factor);
+		const bool heavy = heavyTouch(b.power);
+		mS.ballVel = powerRecontact(plain, mS.ballVel, mS.ballPos, b.vel, c, r, heavy);
+		if (!heavy)
+			mS.ballPos += mS.ballVel;
+		b.squish = SQUISH;   // one touch for as long as it lasts
+		if (heavy)
+			b.power.fxAge = 0;
+		return true;
+	}
 	// BLITZ: an armed smash, KOLOSS: a heavy hit (only for a valid ball in play)
 	const Vector2 incoming = mS.ballVel;
 	// KOLOSS and SPRINGER: what a hit in the air on the run towards the opponents does
 	const bool running = onTheRun(b.vel.x, b.side == SIDE_LEFT ? 1.f : -1.f);
+	const bool heldHeavy = b.power.heavy;
 	if (mS.ballValid)
-		speed *= powerHit(b.power, p, mS.running, b.pos.y < GROUND_PLANE_HEIGHT, running);
+	{
+		const float own = powerHit(b.power, p, mS.running, b.pos.y < GROUND_PLANE_HEIGHT, running);
+		// a teammate's power hit stays with the ball and stacks with this one (not the own again: a lone blob
+		// hits as before); from the opponents it starts afresh
+		const bool mate = mS.running && mS.boostSlot >= 0 && mS.boostSlot != i && mS.blob[mS.boostSlot].side == b.side;
+		mS.boost = powerCarry(own, mate ? mS.boost : 100);
+		mS.boostSlot = i;
+		speed *= mS.boost / 100.f;
+	}
 	mS.ballVel = dashHitDirection(b.dash, (-Vector2(mS.ballPos, c)).normalise()).scale(speed);
+	// a koloss's own touch keeps its heavy ball heavy (a ball its stomp lifted, a heavy hit played on)
+	const bool wasHeavy = heldHeavy;
 	powerHeavy(b.power, p, mS.ballValid && mS.running, b.pos.y < GROUND_PLANE_HEIGHT, running);
-	// a heavy ball from an opposing koloss: the receive keeps part of its speed;
-	// a teammate's touch only takes the weight off
+	if (wasHeavy && mS.ballValid && mS.running)
+		b.power.heavy = true;
+	// a heavy ball from an opposing koloss: the receive keeps part of its speed; a teammate's touch keeps it heavy
+	// (the koloss's weight and a blitz's smash go over together)
 	for (int j = 0; j < mS.slots; ++j)
 		if (j != i && mS.blob[j].power.heavy)
 		{
-			if (mS.ballValid && mS.running && mS.blob[j].side != b.side)
+			if (mS.blob[j].side == b.side && mS.ballValid && mS.running)
+				continue;
+			if (mS.ballValid && mS.running)
 				mS.ballVel = heavyReceive(mS.blob[j].power, b.power, mS.ballVel, incoming);
 			mS.blob[j].power.heavy = false;
 		}
@@ -346,6 +378,8 @@ void Match::serve()
 	mS.running = false;
 	mS.touches[0] = mS.touches[1] = 0;
 	mS.lastTouch = -1;
+	mS.boost = 100;
+	mS.boostSlot = -1;
 	for (int i = 0; i < mS.slots; ++i)
 		mS.blob[i].squish = 0;
 	mEvents.push_back({Event::SERVE, (int8_t)s, (int8_t)mS.servingSide, 0});

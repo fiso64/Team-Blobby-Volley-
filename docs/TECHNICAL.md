@@ -227,6 +227,17 @@ corrections (`TEAMTEST_SMOOTH`, 6 matches of 4 minutes); every other value is wo
 32.8 px but jerk 3.57 against 33.5 px / 0.30; 0.95: 43.3 px; ball 0.60: 4.3 px but jerk 1.04 against 5.7 / 0.85;
 0.90 worse in both). team-test measures what client 0 draws against the server's state for the same frame, only while
 a rally runs; `TEAMTEST_POINTS` sets the points to win, `TEAMTEST_DELAY` the input delay of every player.
+Power stacking (team protocol 19): a hit's power factor (`powerHit`: smash, koloss air hit, swift hit) times what the
+ball carries from a teammate's last hit (`State::boost` in hundredths, `boostSlot` the blob that hit it; not from the
+opponents, not from the same blob again, cleared at the serve) is the hit's factor and the new carried value
+(`powerCarry`, at most `BOOST_MAX` 160). The dash hit boost is not carried. Both are sent with the state.
+One touch lasts while the same blob stays in contact within `TOUCH_FRAMES` (11, the debounce) of its hit: both engines
+then call `powerRecontact` instead of hitting afresh (before, the next contact frame of a jump into the ball redid the hit
+plain, losing a smash, a team's boost or a heavy receive). It keeps the touch's speed factor; after a heavy receive
+(`heavyTouch`: the receiver's `FX_HEAVY` this touch) the ball is held on the blob's surface and takes `HEAVY_OWN` of the
+blob's push into it, whatever the push. The stomp's lift makes the ball heavy (`powerStomp`), and a koloss's own hit keeps
+its heavy ball heavy.
+
 Blob characters (team protocol 12): `src/team/Power.h`, shared by the team engine (`team::Match`) and the classic
 engine (`PhysicWorld`, local nightly games). SPRINGER (`powerJump` 1.072, speed 1.1 since protocol 17, air jump `AIR_JUMP` 0.7 of a
 jump on a new press of jump in the air (rising: added in energy, `vel = -sqrt(vel² + air²)`, so it peaks as high
@@ -236,7 +247,7 @@ as fast and shows `FX_SMASH`, drawn for a springer as a gust of wind), KOLOSS (`
 the ground, speed 0.9, net clamp by its radius; since protocol 13 its hits in the air are `HEAVY_HIT` 1.1 times as fast; since
 protocol 17 `powerHeavy` sets `PowerState::heavy` for any hit in the air `onTheRun` (the blob's sideways speed
 towards the opponents); the team bot spikes as a koloss from `KOLOSS_SPIKE_BEHIND` behind the ball at
-`KOLOSS_SPIKE_Y`. The next touch by an opponent is `heavyReceive`, a teammate's touch only clears it (since protocol 15 the result keeps at least `HEAVY_KEEP` 0.55 of the normal receive's rise and forward speed and never falls steeper than it, so a touched heavy ball is never dead); 0.85 of its normal hit plus `HEAVY_CARRY` 0.55
+`KOLOSS_SPIKE_Y`. The next touch by an opponent is `heavyReceive` (a teammate's touch keeps it heavy since protocol 19; before it only cleared it) (since protocol 15 the result keeps at least `HEAVY_KEEP` 0.55 of the normal receive's rise and forward speed and never falls steeper than it, so a touched heavy ball is never dead); 0.85 of its normal hit plus `HEAVY_CARRY` 0.55
 of the incoming ball speed; the power key in the air is the stomp, `STOMP_SPEED` down, and its landing (`FX_STOMP`)
 lifts a ball within `STOMP_REACH` and `STOMP_LOW` on its side to `STOMP_LIFT`, once per rally, `powerStomp`;
 since protocol 17 both scale with `stompReach`, from the height the dive started (`PowerState::stompFrom`, 4 px

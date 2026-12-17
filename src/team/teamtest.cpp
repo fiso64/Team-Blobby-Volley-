@@ -543,6 +543,71 @@ static void simulate(const std::vector<int>& sides, const char* label, Settings 
 // ---------------------------------------------------------------- powers (Power.h)
 static void powerChecks()
 {
+	// a spike received while the right blob stands, jumps into it or dashes into it: the ball when the touch is over
+	// (the last contact frame). heavy: from the left koloss; armed: the right blob is a blitz with its smash armed
+	auto receiveOut = [](int mode, bool heavy, bool armed = false) {
+		Settings set; set.power[0] = POWER_KOLOSS; set.power[1] = armed ? POWER_BLITZ : POWER_NONE;
+		set.dashMode[1] = DASH_ALL;
+		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+		State st = m.state();
+		st.running = true;
+		st.blob[0].power.heavy = heavy;
+		st.ballPos = Vector2(st.blob[1].pos.x - 60, st.blob[1].pos.y - 200);
+		st.ballVel = Vector2(4, 11);
+		m.setState(st);
+		Vector2 out;
+		for (int f = 0; f < 30; ++f)
+		{
+			Input in[4];
+			if (mode == 1 && f >= 8) in[1].up = true;
+			if (mode == 2 && f >= 9) { in[1].left = true; in[1].dash = f == 9; }
+			if (armed && f == 7) in[1].power = true;
+			const Vector2 before = m.state().ballVel;
+			m.step(in);
+			if ((m.state().ballVel - before).length() > 3 && m.state().ballValid)
+				out = m.state().ballVel;
+		}
+		return out;
+	};
+	{
+		const Vector2 stand = receiveOut(0, true), jumpN = receiveOut(1, false), jumpH = receiveOut(1, true);
+		const Vector2 dashN = receiveOut(2, false), dashH = receiveOut(2, true);
+		std::printf("receives of a spike, normal / heavy ball: jumping (%.1f, %.1f) / (%.1f, %.1f), dashing (%.1f, %.1f) / "
+			"(%.1f, %.1f), standing heavy (%.1f, %.1f)\n", jumpN.x, jumpN.y, jumpH.x, jumpH.y, dashN.x, dashN.y, dashH.x, dashH.y,
+			stand.x, stand.y);
+		CHECK(std::fabs(jumpH.x) < std::fabs(jumpN.x) * 0.7f, "koloss: jumping into a heavy ball does not shake the weight off");
+		CHECK(dashH.length() < dashN.length() * 0.8f && (dashH - stand).length() > 2,
+			"koloss: a dash into a heavy ball still feels it, and goes out other than standing still");
+		const Vector2 smashJump = receiveOut(1, false, true);
+		std::printf("a jump into the ball with the smash armed: %.1f (plain jump %.1f)\n", smashJump.length(), jumpN.length());
+		CHECK(smashJump.length() > jumpN.length() * 1.3f, "blitz: a smash stays a smash while the jump pushes the ball on");
+	}
+	// the stomp's lift makes the ball heavy, and the koloss's own touch keeps it heavy
+	{
+		PowerState s;
+		s.fx = FX_STOMP; s.fxAge = 0; s.charged = true;
+		Vector2 ballVel(2, 3);
+		const bool lifted = powerStomp(s, POWER_KOLOSS, Vector2(200, GROUND_PLANE_HEIGHT), Vector2(230, GROUND_PLANE_HEIGHT_MAX - 30),
+			ballVel, true, true);
+		CHECK(lifted && s.heavy, "koloss: a ball its stomp lifted is heavy");
+		Settings set; set.power[0] = POWER_KOLOSS;
+		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+		State st = m.state();
+		st.running = true;
+		st.blob[0].power.heavy = true;
+		st.ballPos = Vector2(st.blob[0].pos.x + 20, st.blob[0].pos.y - 170);
+		st.ballVel = Vector2(0, 8);
+		m.setState(st);
+		for (int f = 0; f < 40 && m.state().ballVel.y >= 0; ++f)
+		{
+			Input in[4];
+			m.step(in);
+		}
+		CHECK(m.state().ballVel.y < 0 && m.state().blob[0].power.heavy, "koloss: its own touch keeps a heavy ball heavy");
+	}
+
+
+
 	// jump height of slot 0 (1 vs 1, left blob) with a character, holding jump; airJumpAt: jump let go the frame
 	// before and pressed again at this frame (-1: never)
 	auto peak = [](int power, int airJumpAt) {
@@ -692,14 +757,15 @@ static void powerChecks()
 	CHECK(std::fabs(hitSpeed(POWER_KOLOSS, -1, true) - plain) < 0.3f, "koloss hits from the ground like a normal blob");
 	{
 		// a spike from above and the net side lands on the head of the right blob
-		auto receive = [](bool heavy) {
+		// fast: the incoming ball this many times as fast (from above and the net side all the same)
+		auto receive = [](bool heavy, float fast = 1.f) {
 			Settings set; set.power[0] = POWER_KOLOSS;
 			Match m({SIDE_LEFT, SIDE_RIGHT}, set);
 			State st = m.state();
 			st.running = true;
 			st.blob[0].power.heavy = heavy;
-			st.ballPos = Vector2(st.blob[1].pos.x - 20, st.blob[1].pos.y - 170);
-			st.ballVel = Vector2(4, 11);
+			st.ballPos = Vector2(st.blob[1].pos.x - 20 * fast, st.blob[1].pos.y - 170);
+			st.ballVel = Vector2(4, 11) * fast;
 			m.setState(st);
 			for (int f = 0; f < 40; ++f)
 			{
@@ -717,6 +783,19 @@ static void powerChecks()
 			"koloss: a heavy ball received goes out lower and is pushed on");
 		CHECK(!heavyRecv.second.blob[0].power.heavy && heavyRecv.second.blob[1].power.fx == FX_HEAVY,
 			"koloss: the receive takes the weight off the ball");
+		// the weight goes with the ball's speed: a heavy ball a teammate dash-smashed on (dash hit 1.25, smash 1.4,
+		// the koloss's 1.1 within the team's cap: about twice as fast) pushes on more than twice as hard; it goes
+		// out lower at least as much (no more: HEAVY_KEEP, the receive still rises)
+		{
+			const float fast = DASH_HIT_BOOST * BOOST_MAX / 100.f;
+			const auto plainFast = receive(false, fast), heavyFast = receive(true, fast);
+			const float pushNormal = heavyRecv.first.x - plainRecv.first.x, pushFast = heavyFast.first.x - plainFast.first.x;
+			const float lowNormal = heavyRecv.first.y - plainRecv.first.y, lowFast = heavyFast.first.y - plainFast.first.y;
+			std::printf("heavy receive, ball %.1f times as fast: pushed on %.1f (normal ball %.1f), lower by %.1f (%.1f)\n",
+				fast, pushFast, pushNormal, lowFast, lowNormal);
+			CHECK(pushFast > pushNormal * 2 && lowFast >= lowNormal - 0.1f,
+				"koloss: the faster the heavy ball comes, the harder it pushes the receive");
+		}
 		// a heavy drive met with the side of the head: the carried speed must not turn it into a dead ball
 		{
 			PowerState owner, receiver; owner.heavy = true;
@@ -727,7 +806,7 @@ static void powerChecks()
 			CHECK(side.x >= 5.4f && side.y <= 8.f, "koloss: a heavy ball off the side of the head still goes forward, no steeper than a normal one");
 			CHECK(spike.y <= -7.f, "koloss: a received heavy spike still goes up");
 		}
-		// 2 on 2: a teammate's touch takes the weight off without any effect
+		// 2 on 2: a teammate's touch keeps the ball heavy (no effect on the teammate), for the opponents
 		{
 			Settings set; set.power[0] = POWER_KOLOSS;
 			Match m({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, set);
@@ -742,8 +821,41 @@ static void powerChecks()
 				Input in[4];
 				m.step(in);
 			}
-			CHECK(!m.state().blob[0].power.heavy && m.state().blob[1].power.fx != FX_HEAVY && m.state().ballVel.y < 0,
-				"koloss: a heavy ball touched by a teammate is a normal ball");
+			CHECK(m.state().blob[0].power.heavy && m.state().blob[1].power.fx != FX_HEAVY && m.state().ballVel.y < 0,
+				"koloss: a heavy ball touched by a teammate stays heavy");
+		}
+		// a team's power hits stay with the ball and stack: the speed of the next touch (blob 1, the left
+		// back blob) with the ball carrying boost from boostSlot's hit; smash: blob 1 is a blitz with its smash armed
+		{
+			auto next = [](int boost, int boostSlot, bool smash) {
+				Settings set; set.power[1] = smash ? POWER_BLITZ : POWER_NONE;
+				Match m({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}, set);
+				State st = m.state();
+				st.running = true;
+				st.boost = boost;
+				st.boostSlot = boostSlot;
+				st.blob[1].power.armed = smash ? SMASH_WINDOW : 0;
+				st.ballPos = Vector2(st.blob[1].pos.x - 20, st.blob[1].pos.y - 170);
+				st.ballVel = Vector2(4, 11);
+				m.setState(st);
+				for (int f = 0; f < 40 && m.state().ballVel.y >= 0; ++f)
+				{
+					Input in[4];
+					m.step(in);
+				}
+				return std::make_pair(m.state().ballVel.length(), m.state().boost);
+			};
+			const float plain = next(100, -1, false).first;
+			const float carried = next(140, 0, false).first, fromOpp = next(140, 2, false).first, own = next(140, 1, false).first;
+			const auto stack = next(110, 0, true), capped = next(150, 0, true);
+			std::printf("next touch: plain %.1f, a teammate's smash %.1f, the opponents' %.1f, its own %.1f, "
+				"heavy hit + smash %.1f (boost %d), smash on a stacked ball %.1f (boost %d)\n",
+				plain, carried, fromOpp, own, stack.first, stack.second, capped.first, capped.second);
+			CHECK(std::fabs(carried / plain - 1.4f) < 0.03f, "power: a teammate's smash stays with the ball");
+			CHECK(std::fabs(fromOpp / plain - 1) < 0.02f && std::fabs(own / plain - 1) < 0.02f,
+				"power: no carry from the opponents or from the own hit before");
+			CHECK(stack.second == 154 && std::fabs(stack.first / plain - 1.54f) < 0.03f, "power: a smash on a koloss's hit stacks");
+			CHECK(capped.second == BOOST_MAX, "power: a team's stack is capped");
 		}
 		// which koloss hits are heavy: in the air, running towards the opponents (a left blob)
 		{

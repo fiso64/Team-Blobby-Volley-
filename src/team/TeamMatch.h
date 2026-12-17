@@ -105,6 +105,10 @@ struct State
 	uint32_t frame = 0;
 	uint8_t input[MAX_SLOTS] = {0, 0, 0, 0};   // input bits each blob used in the last step
 	int squishGround = 0, squishWall = 0;
+	// a power hit's speed (smash, koloss air hit, swift hit) stays with the ball for the team: the next touch by
+	// a teammate hits with it too, times its own (Power.h powerCarry); in hundredths (100: none), from boostSlot's hit
+	int boost = 100;
+	int boostSlot = -1;
 };
 
 class Match
