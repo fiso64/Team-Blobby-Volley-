@@ -171,9 +171,10 @@ bool Match::hitBall(int i)
 	if (mS.ballValid)
 	{
 		const float own = powerHit(b.power, p, mS.running, b.pos.y < GROUND_PLANE_HEIGHT, running);
-		// a teammate's power hit stays with the ball and stacks with this one (not the own again: a lone blob
-		// hits as before); from the opponents it starts afresh
-		const bool mate = mS.running && mS.boostSlot >= 0 && mS.boostSlot != i && mS.blob[mS.boostSlot].side == b.side;
+		// a teammate's power hit stays with the ball and stacks with this one, if this is a power hit too (a
+		// plain touch hits as any, and the ball's speed is gone: it does not pass round the team); not the own
+		// again (a lone blob hits as before); from the opponents it starts afresh
+		const bool mate = mS.running && own > 1.f && mS.boostSlot >= 0 && mS.boostSlot != i && mS.blob[mS.boostSlot].side == b.side;
 		mS.boost = powerCarry(own, mate ? mS.boost : 100);
 		mS.boostSlot = i;
 		speed *= mS.boost / 100.f;

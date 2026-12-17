@@ -66,7 +66,9 @@ This fork is not made by them and is not supported by them.
   degrees up), or from further back a hard flat drive (at most about 15 degrees up). The next opponent to touch a heavy
   ball keeps part of its speed, so a spike received from above goes out low and a drive pushes the
   receive on, but a receive that touches the ball still goes up and forward. Other hits are normal, and a teammate's touch keeps the ball heavy for the opponents; the faster the heavy ball comes, the harder it pushes. Jumping, running or dashing into a heavy ball still feels the weight: the push into it counts only in part.
-  A team's power hits stay with the ball: a teammate's next touch hits with the smash, heavy hit or swift hit before it, times its own (a koloss's hit in the air then a smash: 1.54 times as fast, and heavy if the koloss's hit was), up to 1.8 times the normal speed. The power key in the air stomps: it dives down, and its landing
+  A team's power hits stack: a teammate's power hit (a smash, a koloss's hit in the air, a swift hit) right after one
+  hits with both (a koloss's hit in the air then a smash: 1.54 times as fast, and heavy if the koloss's hit was), up to
+  1.8 times the normal speed; a plain touch hits as any, and the ball's extra speed is gone. The power key in the air stomps: it dives down, and its landing
   bounces a low ball next to it back up (once per rally); the faster it hits the ground (from higher, or out of a down dash),
   the further the stomp reaches. BLITZ: the power key just before a hit
   sends the ball 1.4 times as fast with one orb circling it; each of its own touches while the smash is there adds an orb,

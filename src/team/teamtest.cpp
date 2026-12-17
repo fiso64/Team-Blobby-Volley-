@@ -1144,10 +1144,11 @@ static void powerChecks()
 			const float plain = next(100, -1, false).first;
 			const float carried = next(140, 0, false).first, fromOpp = next(140, 2, false).first, own = next(140, 1, false).first;
 			const auto stack = next(110, 0, true), capped = next(150, 0, true);
-			std::printf("next touch: plain %.1f, a teammate's smash %.1f, the opponents' %.1f, its own %.1f, "
+			std::printf("next touch: plain %.1f, plain after a teammate's smash %.1f, the opponents' %.1f, its own %.1f, "
 				"heavy hit + smash %.1f (boost %d), smash on a stacked ball %.1f (boost %d)\n",
 				plain, carried, fromOpp, own, stack.first, stack.second, capped.first, capped.second);
-			CHECK(std::fabs(carried / plain - 1.4f) < 0.03f, "power: a teammate's smash stays with the ball");
+			CHECK(std::fabs(carried / plain - 1) < 0.02f && next(140, 0, false).second == 100,
+				"power: a plain touch after a teammate's smash hits as any, the ball's boost gone");
 			CHECK(std::fabs(fromOpp / plain - 1) < 0.02f && std::fabs(own / plain - 1) < 0.02f,
 				"power: no carry from the opponents or from the own hit before");
 			CHECK(stack.second == 154 && std::fabs(stack.first / plain - 1.54f) < 0.03f, "power: a smash on a koloss's hit stacks");

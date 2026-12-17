@@ -235,9 +235,10 @@ corrections (`TEAMTEST_SMOOTH`, 6 matches of 4 minutes); every other value is wo
 32.8 px but jerk 3.57 against 33.5 px / 0.30; 0.95: 43.3 px; ball 0.60: 4.3 px but jerk 1.04 against 5.7 / 0.85;
 0.90 worse in both). team-test measures what client 0 draws against the server's state for the same frame, only while
 a rally runs; `TEAMTEST_POINTS` sets the points to win, `TEAMTEST_DELAY` the input delay of every player.
-Power stacking (team protocol 19): a hit's power factor (`powerHit`: smash, koloss air hit, swift hit) times what the
-ball carries from a teammate's last hit (`State::boost` in hundredths, `boostSlot` the blob that hit it; not from the
-opponents, not from the same blob again, cleared at the serve) is the hit's factor and the new carried value
+Power stacking (team protocol 19): a power hit's factor (`powerHit`: smash, koloss air hit, swift hit) times what
+the ball carries from a teammate's last hit (`State::boost` in hundredths, `boostSlot` the blob that hit it; not from
+the opponents, not from the same blob again, cleared at the serve; since protocol 25 only for a power hit: a plain
+touch hits as any and clears it, so a smash's speed does not pass round the team) is the hit's factor and the new carried value
 (`powerCarry`, at most `BOOST_MAX` 180 since the orbs, 160 before). The dash hit boost is not carried. Both are sent with the state.
 One touch lasts while the same blob stays in contact within `TOUCH_FRAMES` (11, the debounce) of its hit: both engines
 then call `powerRecontact` instead of hitting afresh (before, the next contact frame of a jump into the ball redid the hit
