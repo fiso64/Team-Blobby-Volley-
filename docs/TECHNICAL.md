@@ -469,7 +469,7 @@ many: the winners in front stand in the lineup's idles (`stageIdle`, `neckCrack`
 the headline's slam powered up (`blobCharge` beating with it, trembling); the beaten
 ones lie behind (tilted 86 degrees about the feet, dark, twitching now and then). `step` returns the button pressed
 (`Finale::COG`: the cog); no buttons: drawn only, for a prompt over it. Its sounds: `finale_rush.wav` is made by
-`tools/finalesounds.py` (with `stagesounds.py`'s helpers); `finale_touchdown.wav` (one big long boom),
+`tools/finalesounds.py` (with `stagesounds.py`'s helpers); `finale_touchdown.wav` (a slam, the energy draining, a long rumble; its own seed),
 `finale_game.wav` (GAME!, at 0.7 under the boom),
 `finale_land.wav` (a winner landing), `finale_victory.wav` and `finale_defeat.wav` (the headline) by
 `tools/pointsounds.py`. `start`'s `mySide` (the device's side, -1 none of its own) picks them: won (or watching) the

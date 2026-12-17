@@ -7,7 +7,7 @@ finale_defeat), in the style of the power sounds (tools/powersounds.py, its laye
   point_lose.wav  a point for the other side: a heavy low thud with a dark crunch, a dark chord (A, C, E: minor)
                   sinking a semitone as it closes and fades; a blow, not a joke
   (with no side of one's own, two players on both sides or watching: point_win, softer, at the scoring side)
-  finale_touchdown.wav  the winning point landing as time stops: one big long boom, thunder rolling off
+  finale_touchdown.wav  the winning point landing as time stops: a heavy slam, the energy draining, a long rumble
   finale_game.wav     GAME! slammed in as time stops (state/Finale.cpp): a huge strike, a gong ringing out over a
                       sub falling away
   finale_land.wav     a winner slamming down on the stage: a heavy slam, stone knocked, debris settling
@@ -134,20 +134,19 @@ def defeat():
 
 
 def touchdown():
-    """the winning point landing as time stops: one big long boom. A crack, a huge sub falling slowly (its octave
-    above for small speakers), a dark explosion, thunder rolling off and a long rumble under the slow motion, sand
-    settling; fading out as the camera rushes in (3 s)"""
-    n = P.n_of(4.2)
+    """the winning point landing as time stops (won or lost alike): a heavy slam, the energy draining away (a roar
+    falling), a long rumble under the slow motion"""
+    keep = P.rng
+    P.rng = np.random.default_rng(23)   # its own: the other sounds keep theirs
+    n = P.n_of(3.2)
     x = np.zeros(n)
-    x += P.crack(n, 0, 0.005, 1800, 2.6)
-    x += P.thump(n, 0, 27, 210, 5.5, 1.5) * 3.2
-    x += P.thump(n, 0, 54, 380, 7, 2.2) * 1.3
-    x += P.blast(n, 0, 3.2, 1.9, cut=2800)
-    x += P.body(n, 900, 3.5, 0, 1.4)
-    x += P.thunder(n, 0.1, 3.0, 1.0)
-    x += P.rumble(n, 0.02, 3.4, 140, 2.6)
-    x += P.settle(n, 0.35, 2.2, 45, 800, 5000, 0.6)
-    return P.hall(tail(P.drive(x, 1.5), 1.0), 3.0, 1.5, 0.3, bright=2500)
+    x += P.crack(n, 0, 0.004, 1800, 1.8) + P.thump(n, 0, 34, 190, 14, 5) * 2.8 + P.blast(n, 0, 6, 1.3, cut=2500)
+    x += P.body(n, 1200, 10, 0, 1.2)
+    x += P.roar(n, 0.04, 2.2, 150, 42, 2600, 250, 1.6, curve=0.8, falling=True)
+    x += P.rumble(n, 0.1, 2.6, 150, 1.8)
+    y = P.hall(tail(P.drive(x, 1.3), 0.6), 2.4, 1.8, 0.26, bright=2600)
+    P.rng = keep
+    return y
 
 
 def main():

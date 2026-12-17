@@ -135,7 +135,7 @@ This fork is not made by them and is not supported by them.
   burns like the VS, the winners power up with it, their auras beating to it, and
   the beaten ones lie knocked flat in the dark behind. A click or Escape cuts the slow motion short;
   OK, PLAY AGAIN, the cog (NEXT MATCH first) and SAVE REPLAY (1 vs 1) come up under them. Its sounds are your
-  side's: the touchdown one big long boom, thunder rolling off, GAME! a gong strike under it, each winner slamming
+  side's: the touchdown a heavy slam, the energy draining away into a long rumble, GAME! a gong strike under it, each winner slamming
   down, and with the headline a victory or a defeat; under the stage a warm glow when you won (or watched), dark
   and quiet when you lost.
 - Points are felt: won for your side, a heavy thud and a bright chord rising, a flash and a ring in your colour where the ball
