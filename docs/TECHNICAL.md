@@ -318,7 +318,26 @@ or hit (`GameState`); the rest (whistle, menus, stage, finale) in the middle. Fo
 SDL gives here) `handleCallback` mixes itself: each sound with an equal power gain per ear (the middle as loud as
 before, the same loudness anywhere), a fade per sample, all summed in floats and clipped once; another format falls
 back to `SDL_MixAudioFormat` without placing. A hidden run takes `HIDDEN_AUDIO` as its SDL audio driver (default
-dummy; `disk` with `SDL_DISKAUDIOFILE` writes the mix to a file, to check it). `PowerState` (4 bytes in
+dummy; `disk` with `SDL_DISKAUDIOFILE` writes the mix to a file, to check it). The ambience (`Ambience`, owned by
+`BlobbyApp` and stepped after each state step, so it goes on across the states; files from `tools/ambiencesounds.py`,
+which downloads its recordings into `build/ambience-src` and cuts them, and makes the stage's: credits in AUTHORS)
+plays what the picture shows. `setBackground` (at the start, from the options) tells it the background chosen:
+strand1 is the stadium, any other the palm beach. At the beach: the beach loop (30 s, seamless: recorded waves in
+three distances, darkened, overlapping, over a surf, in the open air) and gulls at random times and pans, no crowd
+(`point` and `win` cheer only at the stadium). At the stadium: the murmur (in the menus at 0.3). The main menu's
+own pictures (nightly: a camera over both, fading from one to the other) are heard as they are seen: its states
+pass `RenderManager::menuStadium()` (how much of the stadium is in view, in the fade too) to `menu()` each frame,
+the beach and the murmur crossfading with it. The lineup (`MatchStage::draw`'s states) calls `lineup()` each frame:
+its stage alone (`amb_stage.wav`, made: a breathing drone, a heartbeat at 90 bpm, risers, electric buzz and
+sparks). A state showing a match or its finale calls `inMatch()` each frame; at the stadium two crowd loops play
+then, the murmur and the caught up one, their mix by `max(rally, surge)`: the rally's touches (`touch`, from 3 to 14), a big moment's surge
+(`moment`: `PowerSounds`' `Audio::moment` at a two or three orb smash, a big stomp, a heavy receive; a ball faster
+than 17 received by the other side), dying away in 3.5 s. A point (`point`: team `Event::POINT`, a classic score
+going up) cheers, big after 8 touches or within 2.5 s of a big moment; `win` roars. The team states pass their events
+and the state before them to `crowdOf`; online the predicted ones, as for the sounds. The loops are `startLoop`
+sounds (wrapping in the mixer, their gain gliding to `setLoopVolume`'s at 1 a second, restarted by `Ambience` when not
+`playing`, as after unmuting); all of it is `ambient`, under `setAmbience` (config `ambience_volume`, the options'
+"ambience" button: 100, 75, 50, 25 %, off). `PowerState` (4 bytes in
 the team state since protocol 17; in `PhysicState` for the classic engine) carries the visual event (`fx`, `fxAge`) for the effects
 in `RenderManagerSDL::drawCourt`. Each character's look: `blobTexture(set, frame, colour, shadow, power)` bakes it into the coloured
 blob (`decorateBlob`: SPRINGER's headband, KOLOSS's cracks, painted on the blob's own pixels so they squash, lean

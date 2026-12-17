@@ -3302,6 +3302,27 @@ namespace
 	const float WORD_RUN = 0.42f;
 }
 
+// the menu camera's timing (drawMenuBackground): each shot SHOT seconds, the next fading in over its last FADE
+static const float MENU_SHOT = 16.f, MENU_FADE = 3.f;
+
+float RenderManagerSDL::menuStadium() const
+{
+	if (!mMenuBgTried || !mMenuBg[0])
+		return -1.f;
+	const int pictures = mMenuBg[1] ? 2 : 1;
+	const float STEP = MENU_SHOT - MENU_FADE;
+	const float T = (SDL_GetTicks() - mMenuBgStart) / 1000.f;
+	const int k = (int)(T / STEP);
+	const float into = T - k * STEP;
+	const float now = mMenuBgStadium[k % pictures] ? 1.f : 0.f;
+	if (k > 0 && into < MENU_FADE)
+	{
+		const float f = into / MENU_FADE, w = f * f * (3 - 2 * f);
+		return (mMenuBgStadium[(k - 1) % pictures] ? 1.f : 0.f) * (1 - w) + now * w;
+	}
+	return now;
+}
+
 void RenderManagerSDL::drawMenuBackground()
 {
 	// the two wide beaches, one after the other: a slow camera over each (a pan across the beach, drifting
@@ -3321,6 +3342,7 @@ void RenderManagerSDL::drawMenuBackground()
 				SDL_Surface* s = loadSurface(names[second ? 1 - k : k]);
 				if (s->w == 1400 && s->h == 1050)
 					mMenuBg[k] = SDL_CreateTextureFromSurface(mRenderer, s);
+				mMenuBgStadium[k] = std::string(names[second ? 1 - k : k]).find("strand1") != std::string::npos;
 				SDL_FreeSurface(s);
 			}
 			catch (...)
@@ -3335,7 +3357,7 @@ void RenderManagerSDL::drawMenuBackground()
 		return;
 	}
 	const int pictures = mMenuBg[1] ? 2 : 1;
-	const float SHOT = 16.f, FADE = 3.f, STEP = SHOT - FADE;
+	const float SHOT = MENU_SHOT, FADE = MENU_FADE, STEP = SHOT - FADE;
 	const float T = (SDL_GetTicks() - mMenuBgStart) / 1000.f;
 	auto shot = [&](int k, float alpha) {
 		SDL_Texture* tex = mMenuBg[k % pictures];

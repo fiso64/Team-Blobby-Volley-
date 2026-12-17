@@ -65,6 +65,7 @@ set (blobby_SRC ${common_SRC} ${inputdevice_SRC}
 	RenderManagerNull.cpp RenderManagerNull.h
 	ScriptedInputSource.cpp ScriptedInputSource.h
 	SoundManager.cpp SoundManager.h
+	Ambience.cpp Ambience.h
 	Vector.h
 	replays/ReplayPlayer.cpp replays/ReplayPlayer.h
 	replays/ReplayLoader.cpp

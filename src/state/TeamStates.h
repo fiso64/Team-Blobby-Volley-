@@ -271,6 +271,7 @@ private:
 	bool mIntroPlayed = false;   // this match's entrances
 	Finale mFinale;              // this match is over: the touchdown, the winners' stage
 	PowerSounds mPowerSounds;    // the characters' power moments, in the state drawn
+	team::State mCrowdBefore;    // the state drawn last frame (for the crowd: Ambience)
 	void openRoom(team::Mode mode, const team::Settings& set);
 	void game();
 	void playSounds();

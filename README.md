@@ -90,7 +90,13 @@ This fork is not made by them and is not supported by them.
   gaining an orb and coming back; and the smash itself, an energy blast: a snap at the contact, the energy charging
   through the hit-stop in a deep rising roar, the explosion at its release, the ball ripping away and the crackle
   dying off. The sounds are heard where they happen (stereo): a blob's powers at the blob, a hit where the ball is,
-  left to right across the court (gently: never only in one ear); "stereo" in the options turns it off. Each
+  left to right across the court (gently: never only in one ear); "stereo" in the options turns it off. Around it
+  what you see: at the palm beach the sea out behind the palms and a gull now and then; at the stadium its crowd,
+  murmuring in the menus (the main menu's sound following its camera from one to the other), in a match caught up
+  by a long rally or a big moment (a two or three orb smash, a big stomp, a crushing receive, a hard ball
+  saved), cheering every point (a long rally's or a big moment's with a roar) and roaring the match won; on the
+  lineup's dark stage a deep pulsing drone with electric crackle before the fight; "ambience"
+  in the options sets its volume (a click steps it down to off and back). Recorded sounds (credits in AUTHORS). Each
   power has its own effects,
   and each character its own look, in any colour, everywhere: SPRINGER wears an athletic headband,
   KOLOSS is cracked at the bottom like stone, BLITZ has electricity flickering inside it.

@@ -5,6 +5,7 @@
 #include <functional>
 #include <string>
 
+#include "Ambience.h"
 #include "SoundManager.h"
 #include "team/Power.h"
 
@@ -24,12 +25,14 @@ public:
 		std::function<void(const std::string&, float, float)> play;      // name, volume, pan
 		std::function<unsigned(const std::string&, float, float)> start;
 		std::function<void(unsigned)> fade;
+		std::function<void(float)> moment;   // a big moment for the crowd (Ambience::moment), 0 .. 1
 	};
-	static Audio of(SoundManager& sm)
+	static Audio of(SoundManager& sm, Ambience& amb)
 	{
 		return Audio{[&sm](const std::string& s, float v, float pan) { sm.playSound(s, v, pan); },
 			[&sm](const std::string& s, float v, float pan) { return sm.startSound(s, v, pan); },
-			[&sm](unsigned id) { sm.fadeOut(id, 0.15f); }};   // a smooth end, not a cut
+			[&sm](unsigned id) { sm.fadeOut(id, 0.15f); },   // a smooth end, not a cut
+			[&amb](float strength) { amb.moment(strength); }};
 	}
 
 	/// blob i, its character p, in the state drawn this frame; mine: played on this device by its own player; hover:
@@ -71,6 +74,8 @@ public:
 					{
 						const int orbs = std::max(1, std::min(team::SMASH_ORBS, (int)s.orbs));
 						play("sounds/power_smash" + std::to_string(orbs) + ".wav", 0.85f + 0.05f * orbs);
+						if (orbs >= 2)   // the crowd goes up with it
+							audio.moment(orbs >= team::SMASH_ORBS ? 1.f : 0.6f);
 					}
 					else
 						play("sounds/power_swift.wav", 0.75f);
@@ -83,10 +88,16 @@ public:
 					break;
 				case team::FX_STOMP:
 					// louder the further it reaches (from higher, faster)
-					play("sounds/power_stomp.wav", 0.65f + 0.35f * std::min(1.f, (team::stompReach(s) - 0.8f) / 1.4f));
+				{
+					const float reach = std::min(1.f, (team::stompReach(s) - 0.8f) / 1.4f);
+					play("sounds/power_stomp.wav", 0.65f + 0.35f * reach);
+					if (reach > 0.5f)
+						audio.moment(0.6f);
+				}
 					break;
 				case team::FX_HEAVY:
 					play("sounds/power_crush.wav", 0.9f);
+					audio.moment(0.5f);
 					break;
 				default:
 					break;

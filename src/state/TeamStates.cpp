@@ -14,6 +14,7 @@
 #include "MatchSettings.h"
 #include "RenderManager.h"
 #include "SoundManager.h"
+#include "Ambience.h"
 #include "UserConfig.h"
 #include "PlayerIdentity.h"
 #include "InputDevice.h"
@@ -852,14 +853,41 @@ team::Input TeamOnlineState::localInput()
 		mPrevTarget);
 }
 
+// the crowd (Ambience) for a team match's events; before: the state they came from (the ball's speed, who touched
+// it last)
+static void crowdOf(Ambience& crowd, const std::vector<team::Event>& events, const team::State& before)
+{
+	int last = before.lastTouch >= 0 && before.lastTouch < before.slots ? before.blob[before.lastTouch].side : -1;
+	bool point = false, won = false;
+	for (const auto& e : events)
+	{
+		if (e.type == team::Event::HIT && e.slot >= 0 && e.slot < before.slots)
+		{
+			const int side = before.blob[e.slot].side;
+			crowd.touch(before.ballVel.length(), last >= 0 && last != side);
+			last = side;
+		}
+		point = point || e.type == team::Event::POINT;
+		won = won || e.type == team::Event::WIN;
+	}
+	if (won)
+		crowd.win();
+	else if (point)
+		crowd.point();
+}
+
 void TeamOnlineState::playSounds()
 {
-	for (const auto& e : mClient->takeEvents())
+	getApp().getAmbience().inMatch();
+	const auto events = mClient->takeEvents();
+	for (const auto& e : events)
 	{
 		if (e.type == team::Event::HIT)   // heard where the ball is
 			getApp().getSoundManager().playSound(SoundManager::IMPACT, e.intensity + BALL_HIT_PLAYER_SOUND_VOLUME,
 				SoundManager::panOf(mClient->display().ballPos.x, mClient->settings().width));
 	}
+	crowdOf(getApp().getAmbience(), events, mCrowdBefore);
+	mCrowdBefore = mClient->display();
 	// the characters' powers, as drawn (predicted)
 	const team::State shown = mClient->display();
 	for (int i = 0; i < shown.slots; ++i)
@@ -868,7 +896,7 @@ void TeamOnlineState::playSounds()
 		const int p = mClient->settings().power[i];
 		const float hover = team::powerHover(b.power, p, b.vel.y, b.pos.y < GROUND_PLANE_HEIGHT - 4);
 		mPowerSounds.step(i, b.power, p, i == mClient->mySeat(), hover, SoundManager::panOf(b.pos.x, mClient->settings().width),
-			PowerSounds::of(getApp().getSoundManager()));
+			PowerSounds::of(getApp().getSoundManager(), getApp().getAmbience()));
 	}
 	const auto& c = mClient->confirmed();
 	if (c.score[0] != mLastScore[0] || c.score[1] != mLastScore[1])
@@ -1974,6 +2002,7 @@ void TeamOnlineState::room(const team::RoomInfo& r)
 		st.preview = &demoView;
 	}
 
+	getApp().getAmbience().lineup();   // the crowd waiting for the fight
 	const MatchStage::Result res = mStage.draw(imgui, st, [this](const std::string& s, float v) { playSound(s, v); });
 	if (res.whiteOut)
 		getApp().getRenderManager().whiteIn(0.3f, 0.55f);
@@ -2307,6 +2336,7 @@ void MatchSetupState::step_impl()
 		st.preview = &demoView;
 	}
 
+	getApp().getAmbience().lineup();   // the crowd waiting for the fight
 	const MatchStage::Result res = mStage.draw(imgui, st, [this](const std::string& s, float v) { playSound(s, v); });
 
 	if (res.whiteOut)
@@ -2426,6 +2456,7 @@ void LocalTeamState::makeInputs()
 void LocalTeamState::step_impl()
 {
 	IMGUI& imgui = getIMGUI();
+	getApp().getAmbience().inMatch();   // the match and its finale: the crowd is there
 	const bool ended = mMatch->state().winner >= 0;
 	if (!mInput[0])
 		makeInputs();   // here: the app is known once the state runs
@@ -2456,18 +2487,21 @@ void LocalTeamState::step_impl()
 			else
 				in[i] = mBots[i].think(*mMatch, (int)i);
 		}
+		const team::State before = mMatch->state();
 		mMatch->step(in);
-		for (const auto& e : mMatch->takeEvents())
+		const auto events = mMatch->takeEvents();
+		for (const auto& e : events)
 			if (e.type == team::Event::HIT)   // heard where the ball is
 				getApp().getSoundManager().playSound(SoundManager::IMPACT, e.intensity + BALL_HIT_PLAYER_SOUND_VOLUME,
 					SoundManager::panOf(mMatch->state().ballPos.x, mSet.width));
+		crowdOf(getApp().getAmbience(), events, before);
 		const team::State& c = mMatch->state();
 		for (int i = 0; i < c.slots; ++i)
 		{
 			const auto& b = c.blob[i];
 			const float hover = team::powerHover(b.power, mSet.power[i], b.vel.y, b.pos.y < GROUND_PLANE_HEIGHT - 4);
 			mPowerSounds.step(i, b.power, mSet.power[i], i < (int)mSeats.size() && mSeats[i].player >= 0, hover,
-				SoundManager::panOf(b.pos.x, mSet.width), PowerSounds::of(getApp().getSoundManager()));
+				SoundManager::panOf(b.pos.x, mSet.width), PowerSounds::of(getApp().getSoundManager(), getApp().getAmbience()));
 		}
 		if (c.score[0] != mLastScore[0] || c.score[1] != mLastScore[1])
 		{
@@ -2611,6 +2645,7 @@ void TeamOnlineState::game()
 		}
 		InputManager& im = getInputMgr();
 		const bool chatOpen = mChatActive;
+		getApp().getAmbience().inMatch();   // the crowd stays for the finale
 		const int r = mFinale.step(imgui, getApp().getRenderManager(), {"OK", "PLAY AGAIN"},
 			im.exit() && !chatOpen, im.click() && !chatOpen, [this](const std::string& s, float v) { playSound(s, v); });
 		chatStrip(mFinale.onStage());

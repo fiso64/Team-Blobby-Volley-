@@ -170,6 +170,7 @@ private:
 	float mVolume;
 	bool mMute;
 	bool mStereo = true;
+	float mAmbienceVolume = 1.f;
 	int mGameFPS;
 	bool mShowFPS;
 	bool mShowBlood;

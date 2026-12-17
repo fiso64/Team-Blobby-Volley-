@@ -28,6 +28,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "DuelMatch.h"
 #include "BlobbyApp.h"
 #include "SoundManager.h"
+#include "Ambience.h"
 #include "IMGUI.h"
 #include "Updater.h"
 #include "Blood.h"
@@ -64,11 +65,15 @@ void GameState::presentGame()
 		rmanager.setBlobColor(RIGHT_PLAYER, mMatch->getPlayer(RIGHT_PLAYER).getStaticColor());
 	}
 
+	Ambience& crowd = getApp().getAmbience();
+	crowd.inMatch();
 	auto events = mMatch->getEvents( );
 	for(const auto& e : events )
 	{
 		if( e.event == MatchEvent::BALL_HIT_BLOB )
 		{
+			crowd.touch(mCrowdBallSpeed, mCrowdLastSide >= 0 && mCrowdLastSide != e.side);
+			mCrowdLastSide = e.side;
 			/// \todo save that position inside the event
 			Vector2 hitPos = mMatch->getBallPosition() + (mMatch->getBlobPosition(e.side) - mMatch->getBallPosition()).normalise().scale(31.5);
 			getApp().getSoundManager().playSound(SoundManager::IMPACT, e.intensity + BALL_HIT_PLAYER_SOUND_VOLUME,
@@ -79,6 +84,19 @@ void GameState::presentGame()
 		if( e.event == MatchEvent::PLAYER_ERROR )
 			playSound(SoundManager::WHISTLE, ROUND_START_SOUND_VOLUME);
 	}
+	// the crowd: a point cheered (the match won roared)
+	const int s0 = mMatch->getScore(LEFT_PLAYER), s1 = mMatch->getScore(RIGHT_PLAYER);
+	if (mCrowdScore[0] >= 0 && (s0 > mCrowdScore[0] || s1 > mCrowdScore[1]))
+	{
+		if (mMatch->winningPlayer() != NO_PLAYER)
+			crowd.win();
+		else
+			crowd.point();
+		mCrowdLastSide = -1;
+	}
+	mCrowdScore[0] = s0;
+	mCrowdScore[1] = s1;
+	mCrowdBallSpeed = mMatch->getBallVelocity().length();
 	// the characters' powers
 	const DuelMatchState st = displayState();
 	for (int i = 0; i < 2; ++i)
@@ -88,7 +106,7 @@ void GameState::presentGame()
 		const float hover = team::powerHover(ps, p, st.getBlobVelocity((PlayerSide)i).y,
 			st.getBlobPosition((PlayerSide)i).y < GROUND_PLANE_HEIGHT - 4);
 		mPowerSounds.step(i, ps, p, ownSide(i), hover,
-			SoundManager::panOf(st.getBlobPosition((PlayerSide)i).x, MatchSettings::courtWidth()), PowerSounds::of(getApp().getSoundManager()));
+			SoundManager::panOf(st.getBlobPosition((PlayerSide)i).x, MatchSettings::courtWidth()), PowerSounds::of(getApp().getSoundManager(), getApp().getAmbience()));
 	}
 }
 
@@ -245,6 +263,7 @@ bool GameState::displayWinningPlayerScreen(PlayerSide winner)
 int GameState::stepFinale(PlayerSide winner, PlayerSide mySide, const bool cpu[2], const std::vector<std::string>& buttons, bool exit)
 {
 	RenderManager& rm = getApp().getRenderManager();
+	getApp().getAmbience().inMatch();   // the crowd stays for the finale
 	if (!mFinale.started())
 	{
 		std::vector<Finale::Player> players;

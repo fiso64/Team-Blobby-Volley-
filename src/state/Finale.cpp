@@ -39,7 +39,6 @@ namespace
 	float clamp01(float x) { return std::max(0.f, std::min(1.f, x)); }
 	float smooth(float x) { x = clamp01(x); return x * x * (3 - 2 * x); }
 	float easeOut(float x) { x = clamp01(x); return 1 - (1 - x) * (1 - x) * (1 - x); }
-	float rnd(float lo, float hi) { return lo + (hi - lo) * (std::rand() % 10000) / 10000.f; }
 	Color brighter(const Color& c, float f)
 	{
 		return Color(Uint8(c.r + (255 - c.r) * f), Uint8(c.g + (255 - c.g) * f), Uint8(c.b + (255 - c.b) * f));

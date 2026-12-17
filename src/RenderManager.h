@@ -203,6 +203,9 @@ class RenderManager : public ObjectCounter<RenderManager>
 		virtual void drawTitle(Vector2 center) { drawImage("gfx/titel.bmp", center); }
 		// the menu's backdrop: here the background as it is; a renderer may move over the wide pictures
 		virtual void drawMenuBackground() { drawImage("background", Vector2(400, 300)); }
+		/// how much the menu background now shows the stadium (0 the palm beach .. 1, between them in its fade);
+		/// below 0: it shows the background chosen (no camera of its own)
+		virtual float menuStadium() const { return -1.f; }
 		virtual void drawBigText(const std::string& text, Vector2 center, float height, Color col, float alpha,
 			Color glowCol, float glow) {};
 

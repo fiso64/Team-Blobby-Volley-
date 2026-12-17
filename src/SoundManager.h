@@ -47,6 +47,9 @@ struct Sound : public ObjectCounter<Sound>
 	float volume = 1.f;
 	unsigned id = 0;                  // to fade it out (SoundManager::fadeOut)
 	float pan = 0.f;                  // -1 left .. 1 right (SoundManager::panOf), 0 the middle
+	bool loop = false;                // starts again at its end (an ambience bed) until faded out
+	bool ambient = false;             // under the ambience volume (SoundManager::setAmbience)
+	float gain = 1.f, target = 1.f;   // a loop's volume, gliding to target (SoundManager::setLoopVolume)
 	int fadeTotal = 0, fadeLeft = 0;  // fading out: bytes, 0 when not
 };
 
@@ -73,6 +76,14 @@ class SoundManager : public ObjectCounter<SoundManager>
 			return std::max(-1.f, std::min(1.f, u)) * PAN_WIDTH;
 		}
 		static constexpr float PAN_WIDTH = 0.3f;
+		/// the ambience (Ambience.h): a loop (volume 1 times gain, gliding: setLoopVolume) and one-off sounds, all
+		/// under the ambience volume
+		unsigned startLoop(const std::string& filename, float gain, float pan = 0.f);
+		void setLoopVolume(unsigned id, float gain);
+		bool playAmbient(const std::string& filename, float volume, float pan = 0.f);
+		/// still playing (a loop not started while muted, or one faded out, is not)
+		bool playing(unsigned id) const;
+		void setAmbience(float volume) { mAmbience = std::max(0.f, std::min(1.f, volume)); }
 		/// stereo sound (config stereo_sound): off, every sound is in the middle
 		void setStereo(bool stereo) { mStereo = stereo; }
 		/// ends a sound from startSound with a short fade (no click); nothing if it is over
@@ -99,6 +110,8 @@ class SoundManager : public ObjectCounter<SoundManager>
 		float mVolume;
 		bool mMute;
 		bool mStereo = true;
+		float mAmbience = 1.f;
+		unsigned start(const std::string& filename, float volume, float pan, bool loop, bool ambient);
 		std::vector<float> mMix;   // the mixing buffer (16 bit stereo: each sound's own left and right gain)
 
 		void handleCallback(Uint8* stream, int length);

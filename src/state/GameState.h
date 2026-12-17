@@ -82,6 +82,10 @@ protected:
 	int stepFinale(PlayerSide winner, PlayerSide mySide, const bool cpu[2], const std::vector<std::string>& buttons, bool exit);
 	Finale mFinale;
 	PowerSounds mPowerSounds;   // the characters' power moments (presentGame)
+	// for the crowd (Ambience): the score last seen, who touched the ball last, its speed the frame before
+	int mCrowdScore[2] = {-1, -1};
+	int mCrowdLastSide = -1;
+	float mCrowdBallSpeed = 0;
 	/// a side played by a player on this device (its own power sounds: PowerSounds); none by default (a replay)
 	virtual bool ownSide(int side) const { (void)side; return false; }
 
