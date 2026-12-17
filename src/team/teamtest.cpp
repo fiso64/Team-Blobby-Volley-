@@ -318,6 +318,42 @@ static void engineChecks()
 		CHECK(hits >= 2 && touchesAfter2 == 1, ("serve toss: toss and hit by the server are allowed, the hit is touch 1" + t).c_str());
 		CHECK(fault && hits == 3, ("serve toss: a third touch in a row is a fault" + t).c_str());
 	}
+	// 0b) the wall does not give touches back: a team with its touches used up (last by the teammate in 2v2),
+	//     the ball off the wall onto the blob: too many touches
+	for (int team : {1, 2})
+	{
+		Settings set;
+		set.maxTouches = 3;
+		std::vector<int> sides = team == 2 ? std::vector<int>{SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT}
+		                                   : std::vector<int>{SIDE_LEFT, SIDE_RIGHT};
+		Match m(sides, set);
+		m.takeEvents();
+		State s = m.state();
+		s.running = true;
+		s.touches[0] = 3;
+		s.lastTouch = team == 2 ? 1 : 0;
+		s.blob[0].pos.x = 60;
+		if (team == 2) s.blob[1].pos.x = 330;
+		s.ballPos = Vector2(LEFT_PLANE + BALL_RADIUS + 4, s.blob[0].pos.y - 110);
+		s.ballVel = Vector2(-4, 1);
+		m.setState(s);
+		Input none[4];
+		bool wall = false, tooMany = false, ground = false;
+		int touchesAfterWall = -1;
+		for (int i = 0; i < 120 && !tooMany && !ground; ++i)
+		{
+			m.step(none);
+			for (auto& e : m.takeEvents())
+			{
+				if (e.type == Event::WALL && !wall) { wall = true; touchesAfterWall = m.state().touches[0]; }
+				if (e.type == Event::FAULT_TOUCHES) tooMany = true;
+				if (e.type == Event::GROUND) ground = true;
+			}
+		}
+		const std::string t = team == 2 ? " (2v2)" : " (1v1)";
+		CHECK(wall && touchesAfterWall == 3, ("the wall keeps the team's touches" + t).c_str());
+		CHECK(tooMany, ("a fourth touch after the wall is too many" + t).c_str());
+	}
 	// 1) double touch in a team of two is a fault
 	{
 		Match m({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT});
@@ -334,7 +370,8 @@ static void engineChecks()
 		CHECK(m.state().score[1] == 1, "2v2: the other team gets the point");
 		CHECK(m.state().servingSide == SIDE_RIGHT, "2v2: the other team serves");
 	}
-	// 1b) the same blob again after the ball came off the wall: not a double touch (a receive into the wall)
+	// 1b) the same blob again after the ball came off the wall: still a double touch (walls mean nothing to
+	//     the touch rules, as in the classic game)
 	{
 		Match m({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT});
 		State s = m.state();
@@ -356,8 +393,7 @@ static void engineChecks()
 				hit |= e.type == Event::HIT && e.slot == 0 && wall;
 			}
 		}
-		CHECK(wall && hit && !doubleFault && m.state().touches[0] == 2,
-			"2v2: the same blob may play the ball again after it came off the wall");
+		CHECK(wall && hit && doubleFault, "2v2: the same blob again after the wall is a double touch");
 	}
 	// 2) a pass to the teammate is fine, the fourth team touch is a fault
 	{
