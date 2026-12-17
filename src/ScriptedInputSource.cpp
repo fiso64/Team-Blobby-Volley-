@@ -339,6 +339,7 @@ PlayerInputAbs ScriptedInputSource::getNextInput()
 		v.armed = power == team::POWER_BLITZ ? ps.armed : 0;
 		v.smashReady = power == team::POWER_BLITZ && ps.charged && ps.armed == 0 && !ps.keyHeld &&
 			state.logicState.isGameRunning;
+		v.smashBoost = team::smashBoost(ps);
 		if (power == team::POWER_BLITZ && level >= 3)
 			powerKey = team::botSmash(v);
 		const team::DashChoice c = v.mode != team::DASH_OFF ? team::botDash(v) : team::DashChoice();

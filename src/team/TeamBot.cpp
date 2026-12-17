@@ -195,6 +195,7 @@ Input Bot::think(const Match& m, int slot)
 		v.attacks = mDashAttack;
 		v.armed = p == POWER_BLITZ ? me.power.armed : 0;
 		v.smashReady = p == POWER_BLITZ && me.power.charged && me.power.armed == 0 && !me.power.keyHeld;
+		v.smashBoost = smashBoost(me.power);
 		// a blitz of a high level judges its smash by the hit it foresees: flat attacks, not up
 		if (p == POWER_BLITZ && v.level >= 3)
 			in.power = botSmash(v, false);

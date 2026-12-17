@@ -102,7 +102,8 @@ struct DashView
 	int level = 4;           // botlevel: 0 beginner ... 4 expert
 	bool attacks = true;     // this ball may get a dash hit (rolled once per visit of the ball, BOT_DASH_ATTACK)
 	int armed = 0;           // BLITZ: frames its smash stays armed (Power.h)
-	bool smashReady = false; // BLITZ: a press of the power key now would arm the smash
+	bool smashReady = false; // BLITZ: a press of the power key now would arm the smash ...
+	float smashBoost = SMASH_BOOST;   // ... that fast (its orbs)
 	bool setUp = false;      // a set (a hit kept on this side) is worth the dash hit it sets up (botDash: expert)
 };
 
@@ -310,7 +311,7 @@ namespace botdash
 			else if ((b - upperSphere(me, v.power)).length() < BALL_RADIUS + upperRadius(v.power)) c = upperSphere(me, v.power);
 			else return false;
 			const float speed = BALL_COLLISION_VELOCITY * (v.boost && dashHit(d) ? DASH_HIT_BOOST : 1.f) *
-				(smashNow ? SMASH_BOOST : 1.f);
+				(smashNow ? v.smashBoost : 1.f);
 			out = dashHitDirection(d, (b - c).normalise()).scale(speed);
 			return true;
 		};

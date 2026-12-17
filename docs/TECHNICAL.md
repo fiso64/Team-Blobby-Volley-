@@ -230,7 +230,7 @@ a rally runs; `TEAMTEST_POINTS` sets the points to win, `TEAMTEST_DELAY` the inp
 Power stacking (team protocol 19): a hit's power factor (`powerHit`: smash, koloss air hit, swift hit) times what the
 ball carries from a teammate's last hit (`State::boost` in hundredths, `boostSlot` the blob that hit it; not from the
 opponents, not from the same blob again, cleared at the serve) is the hit's factor and the new carried value
-(`powerCarry`, at most `BOOST_MAX` 160). The dash hit boost is not carried. Both are sent with the state.
+(`powerCarry`, at most `BOOST_MAX` 180 since the orbs, 160 before). The dash hit boost is not carried. Both are sent with the state.
 One touch lasts while the same blob stays in contact within `TOUCH_FRAMES` (11, the debounce) of its hit: both engines
 then call `powerRecontact` instead of hitting afresh (before, the next contact frame of a jump into the ball redid the hit
 plain, losing a smash, a team's boost or a heavy receive). It keeps the touch's speed factor; after a heavy receive
@@ -259,7 +259,13 @@ dive's speed each frame in quarter px, counted as the fall from `STOMP_SPEED` it
 dive started): 1 as from `STOMP_HEIGHT` 130 (about a jump's top), up to 2.2, e.g. out of a down dash; the effect with it), BLITZ (a press arms it for `SMASH_WINDOW` 16 frames; a
 hit while armed is 1.4 times as fast; a missed window fizzles; recharged while no rally runs, and since protocol 17 also `SMASH_COOLDOWN` 15 s after a
 use or a fizzle, `PowerState::recharge`; its passive: each touch in a rally takes `TOUCH_CHARGE` 2.5 s off, in `powerHit`; since protocol 21 it may be armed while the ball waits for the serve, and the serve hit
-uses it; a miss then only fizzles, the smash stays). Speed and jump
+uses it; a miss then only fizzles, the smash stays; its orbs, `PowerState::orbs` (the seventh packed byte): 1 when the
+smash is there (back after the cooldown or at the serve), each own touch in a rally while it is there adds one
+(`powerHit`), up to `SMASH_ORBS` 3, the smash goes at `SMASH_BOOST_ORB` 1.4 / 1.55 / 1.7 by them (`smashBoost`, also for
+the bots' dash planner); after a smash `orbs` keeps the ones it used until the smash is back with 1 (the renderer scales
+the smash's effect by them, `smashLevel`: more sparks, bigger shock waves, a longer impact frame, a wider and longer
+trail, with all three an electric ring, sparks and lightning round the flying ball); the renderer draws them circling, a new one popping in (`orbsShown`,
+`orbSpread`, `orbPop`), and with all three the electricity inside (`blitzInside` intense)). Speed and jump
 changes apply only while a rally runs, so the Lua bots line up for the serve as before. `PowerState` (4 bytes in
 the team state since protocol 17; in `PhysicState` for the classic engine) carries the visual event (`fx`, `fxAge`) for the effects
 in `RenderManagerSDL::drawCourt`. Each character's look: `blobTexture(set, frame, colour, shadow, power)` bakes it into the coloured

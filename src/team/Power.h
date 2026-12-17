@@ -23,7 +23,8 @@ the same in local games, team games and online.
             without a hit wastes it. Recharged SMASH_COOLDOWN after (15 s), or for the
             next serve, whichever comes first. Passive: building charge, each touch of the
             ball takes TOUCH_CHARGE (2.5 s) off the wait. It may be armed for the serve
-            too (a miss before the serve costs nothing).
+            too (a miss before the serve costs nothing). Its orbs: one when it is back, each
+            own touch while it is there adds one up to SMASH_ORBS, each faster (SMASH_BOOST_ORB).
 
 The power key is a key of its own (input options), apart from jump and dash;
 every character may dash when the rules let its side dash.
@@ -90,7 +91,9 @@ inline float powerSize(int p) { return p == POWER_KOLOSS ? 1.25f : 1.f; }
 const float AIR_JUMP = 0.85f;       // the air jump starts at this share of a jump's speed (0.72 of a jump's height)
 const int HOVER_UNTIL = 75;         // jump held after the air jump: up to this many frames after it (1 s) ...
 const float HOVER_FALL = 1.5f;      // ... the springer falls no faster than this (a slow sink)
-const float SMASH_BOOST = 1.4f;     // ball speed of a smash (times the normal hit)
+const float SMASH_BOOST = 1.4f;     // ball speed of a smash with one orb (times the normal hit) ...
+const int SMASH_ORBS = 3;           // ... the orbs it may build up (each own touch while it is there adds one) ...
+const float SMASH_BOOST_ORB[SMASH_ORBS + 1] = {1.f, SMASH_BOOST, 1.55f, 1.7f};   // ... and the speed with that many
 const int SMASH_WINDOW = 16;        // frames a press of the power key stays armed
 const int SMASH_COOLDOWN = 15 * 75; // frames (15 s) until a used or wasted smash is back (or the next serve)
 const int TOUCH_CHARGE = 75 * 5 / 2; // frames (2.5 s) each touch of the ball takes off that wait
@@ -99,7 +102,7 @@ const float HEAVY_CARRY = 0.55f;    // share of a heavy ball's speed that a rece
 const float HEAVY_OWN = 0.85f;      // ... added to this share of a normal hit
 const float HEAVY_KEEP = 0.55f;     // a heavy receive keeps at least this share of the normal hit's rise and forward speed
 const float SWIFT_HIT = 1.08f;      // ball speed of a springer hit in the air on the run (times the normal hit)
-const int BOOST_MAX = 160;          // a team's power hits stack up to this (hundredths of the normal hit's speed)
+const int BOOST_MAX = 180;          // a team's power hits stack up to this (hundredths of the normal hit's speed)
 const float STOMP_SPEED = 20.f;     // the stomp dives down at this speed
 const float STOMP_REACH = 190.f;    // a ball this far to the side ...
 const float STOMP_LOW = 280.f;      // ... and its middle this low over the ground bounces up from a stomp
@@ -138,9 +141,10 @@ struct PowerState
 	uint8_t armed = 0;       // BLITZ: frames the smash stays armed (at most 63)
 	uint8_t fx = FX_NONE;    // the last effect ...
 	uint8_t fxAge = 255;     // ... and frames since it, up to 255
+	uint8_t orbs = 1;        // BLITZ: the smash's orbs (1 .. SMASH_ORBS): its speed (SMASH_BOOST_ORB); after a smash the ones it used
 
-	/// six bytes for the network
-	static const int PACKED = 6;
+	/// seven bytes for the network
+	static const int PACKED = 7;
 	void pack(uint8_t out[PACKED]) const
 	{
 		out[0] = (uint8_t)((upHeld ? 1 : 0) | (keyHeld ? 2 : 0) | (airJump ? 4 : 0) | (charged ? 8 : 0) | ((fx & 7) << 4) | (inAir ? 128 : 0));
@@ -149,6 +153,7 @@ struct PowerState
 		out[3] = stompSpeed;
 		out[4] = (uint8_t)(recharge & 255);
 		out[5] = (uint8_t)(recharge >> 8);
+		out[6] = orbs;
 	}
 	void unpack(const uint8_t in[PACKED])
 	{
@@ -164,6 +169,7 @@ struct PowerState
 		fxAge = in[2];
 		stompSpeed = in[3];
 		recharge = (uint16_t)(in[4] | (in[5] << 8));
+		orbs = (uint8_t)std::max(1, std::min(SMASH_ORBS, (int)in[6]));
 	}
 	void effect(PowerFx f) { fx = f; fxAge = 0; }
 };
@@ -224,6 +230,8 @@ inline void powerStep(PowerState& s, int p, bool up, bool key, bool onGround, bo
 		{
 			// the ball waits for the serve: the smash is there, and may be armed for the serve itself (a miss
 			// costs nothing, it is back for the serve anyway)
+			if (!s.charged)
+				s.orbs = 1;   // back for the serve: one orb (a smash kept from the rally keeps its orbs)
 			s.charged = true;
 			s.recharge = 0;
 			if (s.armed > 0 && --s.armed == 0)
@@ -240,11 +248,15 @@ inline void powerStep(PowerState& s, int p, bool up, bool key, bool onGround, bo
 			{
 				s.charged = false;   // pressed, but no hit in time: wasted
 				s.recharge = SMASH_COOLDOWN;
+				s.orbs = 1;
 				s.effect(FX_FIZZLE);
 			}
 			// back after the cooldown, even in the same rally
 			if (!s.charged && s.armed == 0 && s.recharge > 0 && --s.recharge == 0)
+			{
 				s.charged = true;
+				s.orbs = 1;
+			}
 			if (key && !s.keyHeld && s.charged && s.armed == 0)
 			{
 				s.armed = SMASH_WINDOW;
@@ -283,7 +295,10 @@ inline bool powerStomp(PowerState& s, int p, const Vector2& pos, const Vector2& 
 	return true;
 }
 
-/// a hit: the factor for the ball speed (SMASH_BOOST if an armed smash is used now, HEAVY_HIT for
+/// a blitz's smash speed now, by its orbs
+inline float smashBoost(const PowerState& s) { return SMASH_BOOST_ORB[std::max(1, std::min(SMASH_ORBS, (int)s.orbs))]; }
+
+/// a hit: the factor for the ball speed (SMASH_BOOST_ORB by the orbs if an armed smash is used now, HEAVY_HIT for
 /// a koloss hit in the air, SWIFT_HIT for a springer hit in the air on the run; from the ground they hit like
 /// any blob). running: the blob runs towards the opponents (onTheRun)
 inline float powerHit(PowerState& s, int p, bool rally, bool air, bool running)
@@ -307,16 +322,20 @@ inline float powerHit(PowerState& s, int p, bool rally, bool air, bool running)
 	{
 		if (!rally)
 			return 1.f;
-		// building charge: a touch brings the smash closer (back the next frame if this ends the wait)
+		// building charge: a touch brings the smash closer (back the next frame if this ends the wait); with the
+		// smash there, it adds an orb
 		if (!s.charged && s.recharge > 0)
 			s.recharge = (uint16_t)std::max(1, s.recharge - TOUCH_CHARGE);
+		else if (s.charged && s.orbs < SMASH_ORBS)
+			s.orbs++;
 		return 1.f;
 	}
+	const float boost = smashBoost(s);
 	s.armed = 0;
 	s.charged = false;
 	s.recharge = SMASH_COOLDOWN;
-	s.effect(FX_SMASH);
-	return SMASH_BOOST;
+	s.effect(FX_SMASH);   // the orbs stay (how strong this smash was, for its effect) until the smash is back with one
+	return boost;
 }
 
 /// frames one touch of the ball lasts: contacts by the same blob this soon after its hit are the same touch

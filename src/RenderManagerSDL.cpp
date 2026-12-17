@@ -1013,7 +1013,7 @@ void RenderManagerSDL::decorateBlob(SDL_Surface* s, int frame, int power, const 
 	SDL_UnlockSurface(s);
 }
 
-SDL_Texture* RenderManagerSDL::blitzInside(int set, int frame, unsigned tick)
+SDL_Texture* RenderManagerSDL::blitzInside(int set, int frame, unsigned tick, bool intense)
 {
 	// electricity inside the blob: a few jagged bolts in it, new every few frames, never out of its shape
 	const SDL_Surface* bs = mStandardBlob[frame];
@@ -1051,7 +1051,7 @@ SDL_Texture* RenderManagerSDL::blitzInside(int set, int frame, unsigned tick)
 	// one is dark. In a burst the bolts are new every 2 or 3 ticks
 	auto hash = [](unsigned a) { a ^= a >> 16; a *= 0x7feb352du; a ^= a >> 15; a *= 0x846ca68bu; a ^= a >> 16; return a; };
 	const unsigned slot = tick / 9;
-	const bool burst = hash(slot * 31u + set * 7919u) % 100 < 34;
+	const bool burst = hash(slot * 31u + set * 7919u) % 100 < (intense ? 85u : 34u);
 	const unsigned shot = tick / (2 + hash(slot) % 2);
 	unsigned seed = shot * 2654435761u + set * 97u + 1;
 	auto rnd = [&seed](float lo, float hi) {
@@ -1073,8 +1073,8 @@ SDL_Texture* RenderManagerSDL::blitzInside(int set, int frame, unsigned tick)
 					light[(iy + dy) * W + ix + dx] = std::max(light[(iy + dy) * W + ix + dx], a * 0.6f * std::exp(-d2 / 5.f));
 				}
 	};
-	const float flick = burst ? rnd(0.5f, 1.f) : 0.f;
-	const int bolts = burst ? 1 + (int)rnd(0, 2.99f) : 0;
+	const float flick = burst ? (intense ? rnd(0.85f, 1.3f) : rnd(0.5f, 1.f)) : 0.f;
+	const int bolts = burst ? (intense ? 3 + (int)rnd(0, 2.99f) : 1 + (int)rnd(0, 2.99f)) : 0;
 	for (int b = 0; b < bolts; ++b)
 	{
 		// from a point deep inside, jagged, turning back where it would leave the blob
@@ -1108,7 +1108,7 @@ SDL_Texture* RenderManagerSDL::blitzInside(int set, int frame, unsigned tick)
 		// seen through the blob: soft, half see-through, its light mixed with the blob's colour; fading out
 		// towards the edge
 		const float edge = std::min(1.f, depth[p] / 4.f);
-		const float a = std::min(1.f, l) * edge * 0.6f;
+		const float a = std::min(1.f, l) * edge * (intense ? 0.85f : 0.6f);
 		const float hot = core[p];
 		const int r = 255, g = (int)(215 + 40 * hot), b = (int)(110 + 120 * hot);
 		out[p] = ((Uint32)(a * 255) << 24) | ((Uint32)b << 16) | ((Uint32)g << 8) | (Uint32)r;
@@ -1300,10 +1300,17 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 		fx.ballTrail.push_back(v.ball);
 		if (fx.ballTrail.size() > 16) fx.ballTrail.erase(fx.ballTrail.begin());
 		const float fade = std::min(1.f, fx.trailFrames / 25.f);
-		drawRibbon(fx.ballTrail, oy, 50, Color(200, 40, 0), 0.7f * fade, false);
-		drawRibbon(fx.ballTrail, oy, 34, Color(255, 140, 20), 0.9f * fade, true);
-		drawRibbon(fx.ballTrail, oy, 14, Color(255, 250, 210), fade, true);
-		for (int e = 0; e < 3 && fade > 0.3f; ++e)
+		// wider and hotter with the smash's orbs; with all three, lightning crackles round the ball
+		const float lv = (fx.smashLevel - 1) / float(team::SMASH_ORBS - 1), wide = 1 + 0.4f * lv;
+		drawRibbon(fx.ballTrail, oy, 50 * wide, Color(200, 40, 0), 0.7f * fade, false);
+		drawRibbon(fx.ballTrail, oy, 34 * wide, Color(255, 140, 20), 0.9f * fade, true);
+		drawRibbon(fx.ballTrail, oy, 14 * wide, Color(255, 250, 210), fade, true);
+		if (fx.smashLevel >= team::SMASH_ORBS && fade > 0.3f && fx.tick % 2 == 0)
+		{
+			const float ea = rnd(0, 6.283f), er = rnd(40, 80);
+			drawBolt(at(v.ball), at(v.ball + Vector2(std::cos(ea) * er, std::sin(ea) * er)), Color(220, 240, 255), 1);
+		}
+		for (int e = 0; e < 3 + 3 * lv && fade > 0.3f; ++e)
 		{
 			Particle q;
 			q.kind = P_STREAK;
@@ -1357,8 +1364,9 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 	if (fx.trailFrames > 0)
 	{
 		const float fade = std::min(1.f, fx.trailFrames / 25.f);
-		drawGlow(at(v.ball), 150, Color(255, 120, 0), 0.6f * fade, false);
-		drawGlow(at(v.ball), 110, Color(255, 220, 120), 0.9f * fade, true);
+		const float big = 1 + 0.35f * (fx.smashLevel - 1) / float(team::SMASH_ORBS - 1);
+		drawGlow(at(v.ball), 150 * big, Color(255, 120, 0), 0.6f * fade, false);
+		drawGlow(at(v.ball), 110 * big, Color(255, 220, 120), 0.9f * fade, true);
 	}
 	if (heavyBall)
 		SDL_SetTextureColorMod(ballTex, 150, 115, 100);   // heavy: a ball like stone
@@ -1465,7 +1473,8 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 		}
 		SDL_Texture* tex = blobTexture(i, int(v.blobAnim[i]) % 5, v.blobColor[i], false, p);
 		// BLITZ: the electricity inside it, drawn over the body the same way
-		SDL_Texture* inside = p == team::POWER_BLITZ ? blitzInside(i, int(v.blobAnim[i]) % 5, fx.tick) : nullptr;
+		const bool fullOrbs = p == team::POWER_BLITZ && team::powerGlow(ps, p) > 0 && ps.orbs >= team::SMASH_ORBS;
+		SDL_Texture* inside = p == team::POWER_BLITZ ? blitzInside(i, int(v.blobAnim[i]) % 5, fx.tick, fullOrbs) : nullptr;
 		if (inside)
 		{
 			// lit through the blob: its light half in the blob's own colour
@@ -1657,20 +1666,60 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 		}
 
 		// over the blob
-		if (glowLevel >= 1)
+		// BLITZ: its orbs, one for each step of the smash's speed (1 when it is back, up to 3 by its touches)
+		const int orbs = p == team::POWER_BLITZ && glowLevel >= 1 ? std::max(1, std::min(team::SMASH_ORBS, (int)ps.orbs)) : 0;
+		if (orbs > fx.orbsShown[i])
+			fx.orbPop[i] = 0;   // a new one: its entrance below
+		fx.orbsShown[i] = orbs;
+		fx.orbSpread[i] += (orbs - fx.orbSpread[i]) * 0.18f;
+		if (orbs == 0)
+			fx.orbSpread[i] = 0;
+		if (orbs > 0)
 		{
-			// electric sparks orbiting the blob, faster when armed
-			const int count = glowLevel == 2 ? 4 : 3;
+			// electric orbs circling the blob, faster when armed; a new one splits off the one before it (the
+			// first from the blob) and glides to its place as they spread out evenly
 			const float speed = glowLevel == 2 ? 0.32f : 0.14f;
 			const float rad = (glowLevel == 2 ? 58 : 50) * k;
-			for (int n = 0; n < count; ++n)
+			const float spread = std::max(1.f, fx.orbSpread[i]);
+			const int pop = fx.orbPop[i];
+			for (int n = 0; n < orbs; ++n)
 			{
-				const float a = fx.tick * speed + n * 6.2831853f / count + i;
-				const Vector2 c(mid.x + std::cos(a) * rad, mid.y + std::sin(a) * rad * 0.8f);
+				const bool newest = n == orbs - 1 && pop < 20;
+				const float a = fx.tick * speed + n * 6.2831853f / spread + i;
+				// the first one comes out of the blob: from the middle to its circle
+				const float r = newest && orbs == 1 ? rad * std::min(1.f, pop / 10.f) : rad;
+				const Vector2 c(mid.x + std::cos(a) * r, mid.y + std::sin(a) * r * 0.8f);
 				const Vector2 tang(-std::sin(a), std::cos(a) * 0.8f);
-				drawStreak(c, tang, 26, 7, Color(255, 230, 120), 0.9f, true);
-				drawGlow(c, 22, Color(255, 255, 220), 1.f, true);
+				// its entrance: big and white, settling to its size
+				const float grow = newest ? 1 + 1.6f * (1 - pop / 20.f) * (1 - pop / 20.f) : 1.f;
+				drawStreak(c, tang, 26 * grow, 7 * grow, Color(255, 230, 120), 0.9f, true);
+				drawGlow(c, 22 * grow, Color(255, 255, 220), 1.f, true);
+				if (newest)
+				{
+					drawGlow(c, 70 * (1 - pop / 20.f) + 20, Color(255, 240, 160), 0.8f * (1 - pop / 20.f), true);
+					if (pop < 7)
+						drawBolt(mid, c, Color(255, 250, 200), 2);
+					if (pop == 0)
+					{
+						Ring rg; rg.pos = c; rg.maxAge = 14; rg.radius = 60; rg.width = 9; rg.col = Color(255, 235, 140);
+						rg.additive = true;
+						fx.rings.push_back(rg);
+						for (int s = 0; s < 10; ++s)
+						{
+							Particle q; q.kind = P_STREAK;
+							const float sa = rnd(0, 6.283f), sp = rnd(2.5f, 6);
+							q.pos = c;
+							q.vel = Vector2(std::cos(sa) * sp, std::sin(sa) * sp);
+							q.maxLife = rnd(7, 12); q.size = rnd(3, 5); q.drag = 0.85f;
+							q.col = Color(255, 255, 230); q.col2 = Color(255, 160, 20); q.additive = true;
+							fx.parts.push_back(q);
+						}
+						fx.armFlash[i] = std::max(fx.armFlash[i], 3);
+					}
+				}
 			}
+			if (fx.orbPop[i] < 99)
+				fx.orbPop[i]++;
 		}
 		if (glowLevel == 2)
 		{
@@ -2171,21 +2220,26 @@ void RenderManagerSDL::spawnPowerFx(FxChannel& fx, const CourtView& v)
 				Vector2 dir = v.ball - mid;
 				const float dl = dir.length();
 				dir = dl > 0.01f ? dir / dl : Vector2(0, -1);
-				fx.impact = 3;
+				// the more orbs it had, the bigger all of it (1 .. 3: lv 0 .. 1)
+				const int level = std::max(1, std::min(team::SMASH_ORBS, (int)ps.orbs));
+				const float lv = (level - 1) / float(team::SMASH_ORBS - 1);
+				fx.smashLevel = level;
+				fx.impact = 3 + (level - 1);
 				fx.impactBlob = i;
 				fx.flash = 1.f;
 				fx.trauma = 1.f;
-				fx.kick = dir * 14.f;
-				fx.punch = 0.05f;
-				fx.trailFrames = 60;
+				fx.kick = dir * (14.f + 8 * lv);
+				fx.punch = 0.05f + 0.03f * lv;
+				fx.trailFrames = 60 + (int)(40 * lv);
 				fx.ballTrail.clear();
-				for (int n = 0; n < 46; ++n)
+				const int sparks = (int)(46 * (1 + 1.2f * lv));
+				for (int n = 0; n < sparks; ++n)
 				{
 					Particle q; q.kind = P_STREAK;
-					const bool along = n < 30;
+					const bool along = n < sparks * 2 / 3;
 					const float base = std::atan2(dir.y, dir.x);
 					const float a = along ? base + rnd(-0.7f, 0.7f) : rnd(0, 6.283f);
-					const float sp = along ? rnd(8, 18) : rnd(4, 10);
+					const float sp = (along ? rnd(8, 18) : rnd(4, 10)) * (1 + 0.3f * lv);
 					q.pos = v.ball;
 					q.vel = Vector2(std::cos(a) * sp, std::sin(a) * sp);
 					q.maxLife = rnd(14, 28); q.size = rnd(5, 10); q.gravity = 0.18f; q.drag = 0.92f;
@@ -2201,12 +2255,29 @@ void RenderManagerSDL::spawnPowerFx(FxChannel& fx, const CourtView& v)
 					q.col = Color(255, 200, 80); q.col2 = Color(120, 60, 40);
 					fx.parts.push_back(q);
 				}
-				Ring a; a.pos = v.ball; a.maxAge = 14; a.radius = 140; a.width = 26; a.col = Color(255, 255, 230); a.additive = true;
-				Ring b = a; b.maxAge = 26; b.radius = 230; b.width = 34; b.col = Color(255, 130, 20); b.additive = false;
-				Ring c = a; c.maxAge = 28; c.radius = 300; c.width = 20; c.col = Color(255, 200, 80);
+				const float big = 1 + 0.35f * lv;
+				Ring a; a.pos = v.ball; a.maxAge = 14; a.radius = 140 * big; a.width = 26 * big; a.col = Color(255, 255, 230); a.additive = true;
+				Ring b = a; b.maxAge = 26; b.radius = 230 * big; b.width = 34 * big; b.col = Color(255, 130, 20); b.additive = false;
+				Ring c = a; c.maxAge = 28; c.radius = 300 * big; c.width = 20 * big; c.col = Color(255, 200, 80);
 				fx.rings.push_back(a);
 				fx.rings.push_back(b);
 				fx.rings.push_back(c);
+				if (level >= team::SMASH_ORBS)
+				{
+					// all three: an electric ring too, and electric sparks thrown off the ball all round
+					Ring e = a; e.maxAge = 20; e.radius = 200; e.width = 16; e.col = Color(170, 220, 255);
+					fx.rings.push_back(e);
+					for (int n = 0; n < 24; ++n)
+					{
+						Particle q; q.kind = P_STREAK;
+						const float ea = rnd(0, 6.283f), sp = rnd(10, 22);
+						q.pos = v.ball;
+						q.vel = Vector2(std::cos(ea) * sp, std::sin(ea) * sp);
+						q.maxLife = rnd(8, 14); q.size = rnd(3, 6); q.drag = 0.85f;
+						q.col = Color(240, 250, 255); q.col2 = Color(90, 170, 255); q.additive = true;
+						fx.parts.push_back(q);
+					}
+				}
 				SpeedLines s; s.pos = v.ball;
 				for (int m = 0; m < 28; ++m) { s.ang[m] = rnd(0, 6.283f); s.len[m] = rnd(60, 160); }
 				fx.lines.push_back(s);

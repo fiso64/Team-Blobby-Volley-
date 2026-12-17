@@ -119,7 +119,8 @@ class RenderManagerSDL : public RenderManager
 		SDL_Texture* blobTexture(int set, int frame, const Color& color, bool shadow, int power = 0);
 		void decorateBlob(SDL_Surface* s, int frame, int power, const Color& color);
 		// BLITZ: electricity flickering inside the blob (drawn over it like the body, added)
-		SDL_Texture* blitzInside(int set, int frame, unsigned tick);
+		/// intense: more and brighter bolts, nearly all the time (a smash with all its orbs)
+		SDL_Texture* blitzInside(int set, int frame, unsigned tick, bool intense = false);
 		SDL_Texture* mBlitzTex[4] = {};
 		std::vector<uint8_t> mBlobDepth[5];   // per frame: how deep inside the blob each pixel is (0 outside)
 		struct ColoredSet { SDL_Texture* tex[5] = {}; SDL_Texture* shadow[5] = {}; Color col[5]; Color shadowCol[5]; int power[5] = {}; };
@@ -166,6 +167,11 @@ class RenderManagerSDL : public RenderManager
 			int impact = 0;          // frames of the impact frame (dark court, glowing silhouettes)
 			int impactBlob = -1;
 			int armFlash[4] = {0, 0, 0, 0};
+			// BLITZ: the orbs shown (0: no smash), how far apart they stand (gliding to the count), the newest's age
+			int orbsShown[4] = {0, 0, 0, 0};
+			float orbSpread[4] = {0, 0, 0, 0};
+			int orbPop[4] = {99, 99, 99, 99};
+			int smashLevel = 1;      // the last blitz smash's orbs: how big its effect and trail are
 			float stageFlash[4] = {0, 0, 0, 0};
 			float lastCrack[4] = {2, 2, 2, 2};   // the stage: a koloss's last breath phase (a new breath: the floor gives)
 			// the stage: the cracks a koloss has made in the floor, growing with every heavy breath, staying

@@ -790,6 +790,69 @@ static void powerChecks()
 	std::printf("hit speed: %.1f, smash %.1f\n", plain, smash);
 	CHECK(plain > 0 && smash > plain * 1.3f, "blitz: power key just before the hit smashes the ball");
 	CHECK(hitSpeed(POWER_NONE, 2, true) < plain * 1.05f, "normal blob: the power key does nothing");
+	// the smash's orbs: one when it is there, each own touch adds one up to three, each faster
+	{
+		PowerState s;
+		const int start = s.orbs;
+		powerHit(s, POWER_BLITZ, true, false, false);
+		const int afterOne = s.orbs;
+		powerHit(s, POWER_BLITZ, true, false, false);
+		powerHit(s, POWER_BLITZ, true, false, false);
+		const int afterThree = s.orbs;
+		s.armed = SMASH_WINDOW;
+		const float full = powerHit(s, POWER_BLITZ, true, false, false);
+		const int afterSmash = s.orbs;
+		// while it recharges a touch takes time off the wait, no orb
+		powerHit(s, POWER_BLITZ, true, false, false);
+		const int recharging = s.orbs;
+		std::printf("blitz orbs: %d, after a touch %d, after three %d, smash with them %.2f, then %d (recharging, a touch: %d)\n",
+			start, afterOne, afterThree, full, afterSmash, recharging);
+		CHECK(start == 1 && afterOne == 2 && afterThree == SMASH_ORBS && afterSmash == SMASH_ORBS && recharging == SMASH_ORBS && !s.charged,
+			"blitz: one orb, each own touch adds one up to three, the smash uses them (kept for its effect, no new ones)");
+		CHECK(std::fabs(full - SMASH_BOOST_ORB[3]) < 1e-4f && SMASH_BOOST_ORB[1] == SMASH_BOOST
+			&& SMASH_BOOST_ORB[2] > SMASH_BOOST_ORB[1] && SMASH_BOOST_ORB[3] > SMASH_BOOST_ORB[2],
+			"blitz: the more orbs, the faster the smash");
+		// back after the cooldown, and at the serve: one orb; a wasted smash loses them
+		PowerState w; w.orbs = 3; w.armed = 1;
+		Vector2 vel;
+		powerStep(w, POWER_BLITZ, false, false, true, true, vel, 0);
+		const bool wasted = !w.charged && w.orbs == 1;
+		w.recharge = 1;
+		powerStep(w, POWER_BLITZ, false, false, true, true, vel, 0);
+		const bool back = w.charged && w.orbs == 1;
+		PowerState sv; sv.charged = false; sv.orbs = 2; sv.recharge = 500;
+		powerStep(sv, POWER_BLITZ, false, false, true, false, vel, 0);
+		PowerState kept; kept.orbs = 3;
+		powerStep(kept, POWER_BLITZ, false, false, true, false, vel, 0);
+		CHECK(wasted && back && sv.charged && sv.orbs == 1 && kept.orbs == 3,
+			"blitz: a wasted smash loses its orbs, back with one, at the serve one (a smash kept keeps them)");
+	}
+	// in a match: a smash with three orbs against one
+	{
+		auto smashWith = [](int orbs) {
+			Settings set; set.power[0] = POWER_BLITZ;
+			Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+			State st = m.state();
+			st.running = true;
+			st.blob[0].power.orbs = (uint8_t)orbs;
+			st.ballPos = Vector2(st.blob[0].pos.x, st.blob[0].pos.y - 150);
+			st.ballVel = Vector2(0, 2);
+			m.setState(st);
+			for (int f = 0; f < 60; ++f)
+			{
+				Input in[4];
+				in[0].power = f == 2;
+				const Vector2 before = m.state().ballVel;
+				m.step(in);
+				if (m.state().ballVel.y < 0 && before.y > 0)
+					return m.state().ballVel.length();
+			}
+			return 0.f;
+		};
+		const float one = smashWith(1), three = smashWith(3);
+		std::printf("smash with one orb %.1f, with three %.1f\n", one, three);
+		CHECK(std::fabs(three / one - SMASH_BOOST_ORB[3] / SMASH_BOOST_ORB[1]) < 0.03f, "blitz: three orbs smash faster in a match");
+	}
 	// the serve: the blitz jumps into the hanging ball, the power key pressed pressAt frames before the contact
 	// (-1: not at all); returns the ball's speed off the serve and whether the smash is still there after it
 	{
@@ -918,7 +981,7 @@ static void powerChecks()
 		// the koloss's 1.1 within the team's cap: about twice as fast) pushes on more than twice as hard; it goes
 		// out lower at least as much (no more: HEAVY_KEEP, the receive still rises)
 		{
-			const float fast = DASH_HIT_BOOST * BOOST_MAX / 100.f;
+			const float fast = 2.f;   // a dash hit's 1.25 times a team's 1.6 (faster still, the receive's own angle turns)
 			const auto plainFast = receive(false, fast), heavyFast = receive(true, fast);
 			const float pushNormal = heavyRecv.first.x - plainRecv.first.x, pushFast = heavyFast.first.x - plainFast.first.x;
 			const float lowNormal = heavyRecv.first.y - plainRecv.first.y, lowFast = heavyFast.first.y - plainFast.first.y;
@@ -1056,9 +1119,9 @@ static void powerChecks()
 	}
 	{
 		PowerState a, b;
-		a.heavy = true; a.stomping = true; a.armed = 16; a.charged = false; a.stompSpeed = 77; a.recharge = 1000;
+		a.heavy = true; a.stomping = true; a.armed = 16; a.charged = false; a.stompSpeed = 77; a.recharge = 1000; a.orbs = 3;
 		uint8_t buf[PowerState::PACKED]; a.pack(buf); b.unpack(buf);
-		CHECK(b.heavy && b.stomping && b.armed == 16 && !b.charged && b.stompSpeed == 77 && b.recharge == 1000,
+		CHECK(b.heavy && b.stomping && b.armed == 16 && !b.charged && b.stompSpeed == 77 && b.recharge == 1000 && b.orbs == 3,
 			"the power state goes through the network");
 	}
 	{

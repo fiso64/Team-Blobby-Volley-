@@ -63,10 +63,12 @@ This fork is not made by them and is not supported by them.
   faster, and a hit in the air while running towards the other side makes the ball heavy. The next opponent to touch a heavy
   ball keeps part of its speed, so a spike received from above goes out low and a drive pushes the
   receive on, but a receive that touches the ball still goes up and forward. Other hits are normal, and a teammate's touch keeps the ball heavy for the opponents; the faster the heavy ball comes, the harder it pushes. Jumping, running or dashing into a heavy ball still feels the weight: the push into it counts only in part.
-  A team's power hits stay with the ball: a teammate's next touch hits with the smash, heavy hit or swift hit before it, times its own (a heavy hit then a smash: 1.54 times as fast, and heavy), up to 1.6 times the normal speed. The power key in the air stomps: it dives down, and its landing
+  A team's power hits stay with the ball: a teammate's next touch hits with the smash, heavy hit or swift hit before it, times its own (a heavy hit then a smash: 1.54 times as fast, and heavy), up to 1.8 times the normal speed. The power key in the air stomps: it dives down, and its landing
   bounces a low ball next to it back up (once per rally), heavy, and the koloss's own touches keep a heavy ball heavy too; the faster it hits the ground (from higher, or out of a down dash),
   the further the stomp reaches. BLITZ: the power key just before a hit
-  sends the ball 1.4 times as fast; a try (used or wasted) is back after 15 seconds or at the next
+  sends the ball 1.4 times as fast with one orb circling it; each of its own touches while the smash is there adds an orb,
+  up to three (1.55 and 1.7 times as fast; with three the lightning inside it crackles hard), each arriving in a flash; the
+  more orbs, the bigger the smash's blast and fire trail, and with three, lightning crackles round the flying ball; a try (used or wasted) is back after 15 seconds or at the next
   serve, whichever comes first, and every touch of the ball takes 2.5 seconds off that wait. It works for the serve too:
   press it just before hitting the hanging ball (too early before the serve costs nothing, try again). The speed and jump
   changes only apply during a rally. CPU players use the powers too. Each power has its own effects,
