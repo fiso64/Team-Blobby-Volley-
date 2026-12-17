@@ -111,6 +111,9 @@ void DuelMatch::step()
 			b.power = b.power || (n.power && !u.power);
 		}
 		mPhysicWorld->holdStep();
+		// nothing happens in it: only what came in meanwhile (online: the server's) is handed on, so the hit that
+		// started it is not given again every frozen frame (its sound rattled, its blood spilled again)
+		updateEvents();
 		return;
 	}
 	for (int i = 0; i < MAX_PLAYERS; ++i)
