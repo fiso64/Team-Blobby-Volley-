@@ -126,6 +126,9 @@ DuelResult duel(std::string left, std::string right, bool verbose) {
 	bool watchOver = false;
 	// blitz smashes: used (flat or down, steeply up) and wasted
 	int smashFlat[2] = {0, 0}, smashUp[2] = {0, 0}, smashWasted[2] = {0, 0};
+	// combos: a dash touch, then another one by the same side before the ball crossed (a set, then the dash hit)
+	int combos[2] = {0, 0}, lastTouch[2] = {-100, -100};
+	bool dashSet[2] = {false, false};
 	int lastScore[2] = {0, 0};
 	bool wasRunning = false, crossed = false;
 	int waiting = 0;
@@ -144,11 +147,20 @@ DuelResult duel(std::string left, std::string right, bool verbose) {
 			const Vector2 bv = w.ballVelocity;
 			if (std::fabs(bv.x - lastBallVel.x) > 0.5f || std::fabs(bv.y - lastBallVel.y - BALL_GRAVITATION) > 0.5f)
 				for (int s = 0; s < 2; ++s)
+				{
+					if ((w.ballPosition - w.blobPosition[s]).length() < 110 && timer - lastTouch[s] > 12)
+					{
+						lastTouch[s] = timer;
+						const bool dashed = team::dashHit(w.blobDash[s]);
+						if (dashed && dashSet[s]) combos[s]++;
+						dashSet[s] = dashed;
+					}
 					if ((w.ballPosition - w.blobPosition[s]).length() < 110 && team::dashHit(w.blobDash[s]))
 					{
 						dashHits[s]++;
 						if (watch != s) { watch = s; watchOver = false; watchFrames = 0; }
 					}
+				}
 			for (int s = 0; s < 2; ++s)
 				if (w.blobPower[s].recharge == team::SMASH_COOLDOWN)
 				{
@@ -158,6 +170,9 @@ DuelResult duel(std::string left, std::string right, bool verbose) {
 					else smashFlat[s]++;
 				}
 			lastBallVel = bv;
+			for (int s = 0; s < 2; ++s)
+				if ((s == 0) != (w.ballPosition.x < MatchSettings::net()))
+					dashSet[s] = false;
 			if (watch >= 0)
 			{
 				const bool across = watch == 0 ? w.ballPosition.x > MatchSettings::net() : w.ballPosition.x < MatchSettings::net();
@@ -222,7 +237,7 @@ DuelResult duel(std::string left, std::string right, bool verbose) {
 			std::cout << (s == 0 ? "left" : "right") << " serves: " << serves[s] << ", over the net: " << over[s]
 			          << ", hung: " << stuck[s] << ", dashes: " << dashes[s] << ", dash hits: " << dashHits[s] << " (over " << dashOver[s] << ", rally won "
 			          << dashWon[s] << ", lost " << dashLost[s] << "), smashes flat " << smashFlat[s] << ", up "
-			          << smashUp[s] << ", wasted " << smashWasted[s] << "\n";
+			          << smashUp[s] << ", wasted " << smashWasted[s] << ", combos " << combos[s] << "\n";
 
 	recorder.record( match.getState() );
 	recorder.finalize( match.getScore(LEFT_PLAYER), match.getScore(RIGHT_PLAYER) );

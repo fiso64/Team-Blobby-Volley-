@@ -123,8 +123,9 @@ and a second player on the same device. Where the rules let a side dash, its CPU
 the script's own play: it foresees what each dash it may start now would do (a ball reached in
 time, or a hit and whether the other side can still get it) and dashes when that is clearly better,
 in any direction the rules allow. The stronger the CPU, the more it dares: easy ones dash rarely and
-almost never hit on purpose from a dash, beginners never dash. A strong blitz CPU smashes for flat
-attacks, not on balls it would only send up high, and sometimes with a dash at once.
+almost never hit on purpose from a dash, beginners never dash. An expert now and then pops the ball
+up with a dash to smash it down with the next one, where the ball allows it. A strong blitz CPU smashes
+for flat attacks, not on balls it would only send up high, and sometimes with a dash at once.
 
 Controls on desktop: you (left) arrow keys, second local player (right) A, D, W. SWAP KEYS in
 Options, INPUT switches you to A, D, W and the second player to the arrow keys.

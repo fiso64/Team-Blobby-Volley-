@@ -103,6 +103,7 @@ struct DashView
 	bool attacks = true;     // this ball may get a dash hit (rolled once per visit of the ball, BOT_DASH_ATTACK)
 	int armed = 0;           // BLITZ: frames its smash stays armed (Power.h)
 	bool smashReady = false; // BLITZ: a press of the power key now would arm the smash
+	bool setUp = false;      // a set (a hit kept on this side) is worth the dash hit it sets up (botDash: expert)
 };
 
 /// the dash the planner chose (dash false: none)
@@ -122,6 +123,8 @@ const float BOT_OWN_PLAY = 1.2f;
 // up and down dashes leave the blob where its own play does not expect it (high up, or down early): they must
 // look this much better again
 const float BOT_VERTICAL_MARGIN = 0.4f;
+// a set (expert, DashView::setUp) counts only for a follow-up dash hit worth this much (BOT_HIT_BEST at most)
+const float BOT_SET_UP_MIN = 1.95f;
 // what spending blitz's smash costs the planner (it is gone for a while)
 const float BOT_SMASH_COST = 0.25f;
 // what a hit the opponent cannot reach is worth (hitValue)
@@ -150,11 +153,66 @@ namespace botdash
 {
 	const float BALL_GROUND = GROUND_PLANE_HEIGHT_MAX - BALL_RADIUS;
 
-	/// how good a ball hit from p with speed vel is for the side whose net direction is v.dir
-	inline float hitValue(const DashView& v, Vector2 p, Vector2 vel)
+	inline float simulate(const DashView& v, bool dash, int dx, int dy, float landX, bool smash = false,
+		Vector2* hit = nullptr, int* hitFrame = nullptr, int after = 2);
+
+	/// one touch further: a set from p with speed vel, the blob at me (speed mv, dash d) just after it. As the ball
+	/// flies on, the bot goes under it (its own play); is there a moment its next dash would make a strong hit of it
+	/// (an up dash under a ball popped up at the net, then down on it...)? The best of those, a little less sure.
+	/// A set that sets nothing up is just a pass (0.1)
+	inline float setUpValue(const DashView& v, Vector2 p, Vector2 vel, Vector2 me, Vector2 mv, Dash d)
+	{
+		const float run = BLOBBY_SPEED * powerSpeed(v.power);
+		float best = 0.1f;
+		int f = 0;
+		for (int k = 6; k <= 48; k += 6)
+		{
+			for (; f < k; ++f)
+			{
+				ballStep(p, vel, v.width, v.net);
+				me.x += botClamp(p.x - me.x, -run, run);
+				me += Vector2(0, 0.5f * GRAVITATION + mv.y);
+				mv.y += GRAVITATION;
+				if (me.y > GROUND_PLANE_HEIGHT) { me.y = GROUND_PLANE_HEIGHT; mv.y = 0; }
+				if (d.age < 255) d.age++;
+			}
+			if (p.y >= BALL_GROUND || (p.x - v.net) * v.dir > 0)
+				break;
+			DashView w = v;
+			w.me = me; w.meVel = mv; w.ball = p; w.ballVel = vel;
+			w.touches = v.touches + 1;
+			w.runDir = p.x > me.x + 3 ? 1 : p.x < me.x - 3 ? -1 : 0;
+			w.jump = false;
+			w.setUp = false;
+			w.smashReady = false;
+			w.dash = d;
+			w.dash.frames = 0;
+			w.dash.armed = true;
+			w.dash.charged = true;
+			if (!botCanDash(w))
+				continue;
+			int steps = 0;
+			const float landX = ballLanding(p, vel, v.width, BOT_HIT_Y, steps);
+			for (int dy = -1; dy <= 1; ++dy)
+				for (int dx = -1; dx <= 1; ++dx)
+					if ((dx != 0 || dy != 0) && (dy == 0 || v.mode == DASH_ALL))
+						best = std::max(best, 0.95f * simulate(w, true, dx, dy, landX));
+		}
+		// the follow-up is planned from where the setting dash leaves the blob, so a vertical one pays no extra
+		// margin for that (botDash)
+		// and only a follow-up that is close to out of the opponent's reach makes the set worth it (a set gives the
+		// script one more thing to get right)
+		return best >= BOT_SET_UP_MIN ? best + BOT_VERTICAL_MARGIN : 0.1f;
+	}
+
+	/// how good a ball hit from p with speed vel is for the side whose net direction is v.dir; me, mv, d (if
+	/// given): the blob just after the hit, for a set (DashView::setUp)
+	inline float hitValue(const DashView& v, Vector2 p, Vector2 vel, const Vector2* me = nullptr,
+		const Vector2* mv = nullptr, const Dash* d = nullptr)
 	{
 		if (v.maxTouches > 0 && v.touches >= v.maxTouches)
 			return -1.f;   // no touch left: any hit is a fault
+		const Vector2 p0 = p, vel0 = vel;
 		// the opponent as it moves now (up or falling in a jump, still sideways): a ball into its block comes back
 		Vector2 o = v.opp, ov = v.oppVel;
 		bool blocked = false;
@@ -183,8 +241,12 @@ namespace botdash
 		if (blocked && (p.x - v.net) * v.dir < 0)
 			return -0.8f;   // blocked back down on this side
 		const bool over = (p.x - v.net) * v.dir > 0;
-		if (!over)   // stays on the own side: a pass if a touch is left, else a fault
-			return v.maxTouches == 0 || v.touches + 1 < v.maxTouches ? 0.1f : -1.f;
+		if (!over)   // stays on the own side: a pass (or a set) if a touch is left, else a fault
+		{
+			if (v.maxTouches > 0 && v.touches + 1 >= v.maxTouches)
+				return -1.f;
+			return v.setUp && me && vel0.y < 0 ? setUpValue(v, p0, vel0, *me, *mv, *d) : 0.1f;
+		}
 		// over: how far the opponent is from getting under it in time (running, and a dash if it may), from an easy
 		// ball (0.9, less than the bot's own play) to one it cannot reach (2.2)
 		// (it starts BOT_OPP_REACT frames late: a fast ball leaves it less time)
@@ -199,8 +261,8 @@ namespace botdash
 	/// hit (if not null): the ball's speed right after the hit, hitFrame: in how many frames it comes (-1: none)
 	/// after: once the dash is over (without one: from now), the bot runs this way (-1, 0, 1), or (2) its own way
 	/// towards where the ball comes down; it may change its mind, so a hit is judged by the worst of them
-	inline float simulate(const DashView& v, bool dash, int dx, int dy, float landX, bool smash = false,
-		Vector2* hit = nullptr, int* hitFrame = nullptr, int after = 2)
+	inline float simulate(const DashView& v, bool dash, int dx, int dy, float landX, bool smash,
+		Vector2* hit, int* hitFrame, int after)
 	{
 		if (hitFrame) *hitFrame = -1;
 		const int armed = smash ? SMASH_WINDOW : v.armed;
@@ -282,15 +344,18 @@ namespace botdash
 				if (contact(false, out)) bv = out;
 			}
 			// a smash pressed now and not used (no hit in time) is wasted
-			return hitValue(v, b, bv) - (smash ? BOT_SMASH_COST : 0.f);
+			return hitValue(v, b, bv, &me, &mv, &d) - (smash ? BOT_SMASH_COST : 0.f);
 		}
 		return smash ? -BOT_SMASH_COST : 0.f;
 	}
 }
 
 /// the planner: the best dash now, if it beats not dashing by the level's margin
-inline DashChoice botDash(const DashView& v)
+inline DashChoice botDash(const DashView& in)
 {
+	// an expert, on a ball it may attack, also looks one touch further: a set is worth what it sets up
+	DashView v = in;
+	v.setUp = in.level >= 4 && in.attacks;
 	DashChoice best;
 	if (v.level <= 0 || !botCanDash(v))
 		return best;

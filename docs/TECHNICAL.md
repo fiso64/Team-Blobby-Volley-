@@ -264,7 +264,12 @@ height or low) or a jump gets it there: the planner trusts the script, it cannot
 that only gets the blob there is worth the same, so it is taken only to save a ball; a dash hit must beat that by
 the level's `BOT_DASH_MARGIN` (vertical dashes `BOT_VERTICAL_MARGIN` more), and also when the bot moves either way
 once the dash is over. A dash hit on purpose only on balls rolled for it (`BOT_DASH_ATTACK` by level, once per visit
-of the ball). Blitz: each dash is tried with the smash pressed too (`BOT_SMASH_COST`), only for flat attacks
+of the ball). An expert also looks one touch further on those balls (`DashView::setUp`, `setUpValue`): a dash hit
+that keeps the ball on its side with a touch left (a set, the ball going up) is worth the best dash hit the bot
+could follow it with as the ball flies on (the blob going under it), if that one is close to out of reach
+(`BOT_SET_UP_MIN`), so the pop-up-then-smash-down combo comes out of the scoring when the ball allows it; without
+the vertical margin for the setting dash, since the follow-up is planned from where it leaves the blob. Against
+gintonic it is about even (it rarely pays off against a bot that reacts at once). Blitz: each dash is tried with the smash pressed too (`BOT_SMASH_COST`), only for flat attacks
 (`botFlat`: towards the opponents, at most about 35 degrees up); `botSmash` presses it without a dash when the hit
 in 2 to 6 frames goes flat, jumping or not (the Lua bots also only if it makes the ball harder to take; the team
 bot, which aims by standing behind the ball, also attacks with the flat spike of the koloss when its smash is
