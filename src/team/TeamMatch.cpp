@@ -244,12 +244,14 @@ void Match::ballWorld()
 		v = v.reflectX();
 		p.x = LEFT_PLANE + BALL_RADIUS;
 		mEvents.push_back({Event::WALL, -1, SIDE_LEFT, 0});
+		mS.lastTouch = -1;   // off a wall the same blob may play the ball again (not a double touch)
 	}
 	else if (p.x + BALL_RADIUS >= mSet.width && v.x > 0)
 	{
 		v = v.reflectX();
 		p.x = mSet.width - BALL_RADIUS;
 		mEvents.push_back({Event::WALL, -1, SIDE_RIGHT, 0});
+		mS.lastTouch = -1;
 	}
 	else if (p.y > NET_SPHERE_POSITION && std::fabs(p.x - (mSet.width / 2)) < BALL_RADIUS + NET_RADIUS)
 	{
@@ -257,6 +259,7 @@ void Match::ballWorld()
 		v = v.reflectX();
 		p.x = (mSet.width / 2) + (right ? (BALL_RADIUS + NET_RADIUS) : (-BALL_RADIUS - NET_RADIUS));
 		mEvents.push_back({Event::NET, -1, (int8_t)(right ? SIDE_RIGHT : SIDE_LEFT), 0});
+		mS.lastTouch = -1;   // the same off the net
 	}
 	else
 	{
@@ -272,6 +275,7 @@ void Match::ballWorld()
 			v = Vector2(v.reflect(normal).normalise().scale(speed));
 			p = top - normal * (NET_RADIUS + BALL_RADIUS);
 			mEvents.push_back({Event::NET, -1, -1, 0});
+			mS.lastTouch = -1;
 		}
 	}
 }

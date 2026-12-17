@@ -370,8 +370,7 @@ static void engineChecks()
 		CHECK(m.state().score[1] == 1, "2v2: the other team gets the point");
 		CHECK(m.state().servingSide == SIDE_RIGHT, "2v2: the other team serves");
 	}
-	// 1b) the same blob again after the ball came off the wall: still a double touch (walls mean nothing to
-	//     the touch rules, as in the classic game)
+	// 1b) the same blob again after the ball came off the wall: not a double touch (a receive into the wall)
 	{
 		Match m({SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT});
 		State s = m.state();
@@ -393,7 +392,8 @@ static void engineChecks()
 				hit |= e.type == Event::HIT && e.slot == 0 && wall;
 			}
 		}
-		CHECK(wall && hit && doubleFault, "2v2: the same blob again after the wall is a double touch");
+		CHECK(wall && hit && !doubleFault && m.state().touches[0] == 2,
+			"2v2: the same blob may play the ball again after it came off the wall");
 	}
 	// 2) a pass to the teammate is fine, the fourth team touch is a fault
 	{
