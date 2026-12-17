@@ -169,6 +169,7 @@ private:
 	unsigned mRule = 0;
 	float mVolume;
 	bool mMute;
+	bool mStereo = true;
 	int mGameFPS;
 	bool mShowFPS;
 	bool mShowBlood;

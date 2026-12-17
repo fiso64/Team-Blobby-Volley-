@@ -69,9 +69,10 @@ void GameState::presentGame()
 	{
 		if( e.event == MatchEvent::BALL_HIT_BLOB )
 		{
-			playSound(SoundManager::IMPACT, e.intensity + BALL_HIT_PLAYER_SOUND_VOLUME);
 			/// \todo save that position inside the event
 			Vector2 hitPos = mMatch->getBallPosition() + (mMatch->getBlobPosition(e.side) - mMatch->getBallPosition()).normalise().scale(31.5);
+			getApp().getSoundManager().playSound(SoundManager::IMPACT, e.intensity + BALL_HIT_PLAYER_SOUND_VOLUME,
+				SoundManager::panOf(hitPos.x, MatchSettings::courtWidth()));   // heard where it is hit
 			getApp().getRenderManager().getBlood().spillBlood(hitPos, e.intensity, e.side);
 		}
 
@@ -86,7 +87,8 @@ void GameState::presentGame()
 		const int p = MatchSettings::power(i);
 		const float hover = team::powerHover(ps, p, st.getBlobVelocity((PlayerSide)i).y,
 			st.getBlobPosition((PlayerSide)i).y < GROUND_PLANE_HEIGHT - 4);
-		mPowerSounds.step(i, ps, p, ownSide(i), hover, PowerSounds::of(getApp().getSoundManager()));
+		mPowerSounds.step(i, ps, p, ownSide(i), hover,
+			SoundManager::panOf(st.getBlobPosition((PlayerSide)i).x, MatchSettings::courtWidth()), PowerSounds::of(getApp().getSoundManager()));
 	}
 }
 

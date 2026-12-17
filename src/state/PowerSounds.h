@@ -21,29 +21,30 @@ public:
 	/// how the sounds are played: play a sound; start one that may end early (its id), and fade one out
 	struct Audio
 	{
-		std::function<void(const std::string&, float)> play;
-		std::function<unsigned(const std::string&, float)> start;
+		std::function<void(const std::string&, float, float)> play;      // name, volume, pan
+		std::function<unsigned(const std::string&, float, float)> start;
 		std::function<void(unsigned)> fade;
 	};
 	static Audio of(SoundManager& sm)
 	{
-		return Audio{[&sm](const std::string& s, float v) { sm.playSound(s, v); },
-			[&sm](const std::string& s, float v) { return sm.startSound(s, v); },
+		return Audio{[&sm](const std::string& s, float v, float pan) { sm.playSound(s, v, pan); },
+			[&sm](const std::string& s, float v, float pan) { return sm.startSound(s, v, pan); },
 			[&sm](unsigned id) { sm.fadeOut(id, 0.15f); }};   // a smooth end, not a cut
 	}
 
 	/// blob i, its character p, in the state drawn this frame; mine: played on this device by its own player; hover:
-	/// a springer's hover this frame (team::powerHover, 0 when it does not hover)
-	void step(int i, const team::PowerState& s, int p, bool mine, float hover, const Audio& audio)
+	/// a springer's hover this frame (team::powerHover, 0 when it does not hover); pan: where the blob is
+	/// (SoundManager::panOf), each of its sounds heard there, its own player's too
+	void step(int i, const team::PowerState& s, int p, bool mine, float hover, float pan, const Audio& audio)
 	{
 		if (i < 0 || i >= 4)
 			return;
-		const auto& play = audio.play;
+		auto play = [&](const std::string& name, float v) { audio.play(name, v, pan); };
 		Last& l = mLast[i];
 		// a springer's hover (its own player only): air held under it as long as it hovers, gone when it lets go
 		const bool hovering = mine && p == team::POWER_SPRINGER && hover > 0;
 		if (hovering && !l.hovering)
-			l.hoverSound = audio.start("sounds/power_hover.wav", 0.55f);
+			l.hoverSound = audio.start("sounds/power_hover.wav", 0.55f, pan);
 		else if (!hovering && l.hovering)
 		{
 			audio.fade(l.hoverSound);

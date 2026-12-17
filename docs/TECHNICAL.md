@@ -309,8 +309,16 @@ hit-stop (`FPS` 75 in the script). The style is epic, not arcade and not a wash 
 any speaker (`thump`, a sine falling to ~50 Hz), a crack, for the koloss stone (`knock`) and its `growl`; the
 blitz's power energy charging (`roar`, a deep rising doubled saw) and going off (`blast`), with a `rumble`;
 whooshes only where air moves; crackle only where it means something (`settle`: the rubble after a stomp, the
-static after a smash); a small room; the files peak at 0.6 after a smooth limiter (`limit`), because SDL mixes the
-sounds playing with a hard clip. `PowerState` (4 bytes in
+static after a smash); a small room; the files peak at 0.6 after a smooth limiter (`limit`), because the sounds
+playing are summed and clipped. Stereo (config `stereo_sound`, "stereo" in the options, `SoundManager::setStereo`):
+`playSound` and `startSound` take a pan (-1 left .. 1 right); `SoundManager::panOf(x, width)` gives it for a place on
+the court, `PAN_WIDTH` 0.3 at the edges (the other ear about 4.5 dB quieter there: clear, never one-sided). The power sounds are at their blob (`PowerSounds::step`'s
+pan, its own player's sounds too: they are still where the blob is), the ball hits where the ball is (team states)
+or hit (`GameState`); the rest (whistle, menus, stage, finale) in the middle. For 16 bit stereo (asked for, and what
+SDL gives here) `handleCallback` mixes itself: each sound with an equal power gain per ear (the middle as loud as
+before, the same loudness anywhere), a fade per sample, all summed in floats and clipped once; another format falls
+back to `SDL_MixAudioFormat` without placing. A hidden run takes `HIDDEN_AUDIO` as its SDL audio driver (default
+dummy; `disk` with `SDL_DISKAUDIOFILE` writes the mix to a file, to check it). `PowerState` (4 bytes in
 the team state since protocol 17; in `PhysicState` for the classic engine) carries the visual event (`fx`, `fxAge`) for the effects
 in `RenderManagerSDL::drawCourt`. Each character's look: `blobTexture(set, frame, colour, shadow, power)` bakes it into the coloured
 blob (`decorateBlob`: SPRINGER's headband, KOLOSS's cracks, painted on the blob's own pixels so they squash, lean

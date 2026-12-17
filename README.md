@@ -89,7 +89,9 @@ This fork is not made by them and is not supported by them.
   it, a spike's hammer blow and the crush of a heavy receive, the smash armed, fizzling and, for its own player only,
   gaining an orb and coming back; and the smash itself, an energy blast: a snap at the contact, the energy charging
   through the hit-stop in a deep rising roar, the explosion at its release, the ball ripping away and the crackle
-  dying off. Each power has its own effects,
+  dying off. The sounds are heard where they happen (stereo): a blob's powers at the blob, a hit where the ball is,
+  left to right across the court (gently: never only in one ear); "stereo" in the options turns it off. Each
+  power has its own effects,
   and each character its own look, in any colour, everywhere: SPRINGER wears an athletic headband,
   KOLOSS is cracked at the bottom like stone, BLITZ has electricity flickering inside it.
   Not in the classic 1 vs 1 lobby.

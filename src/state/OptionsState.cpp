@@ -959,6 +959,7 @@ void MiscOptionsState::save()
 	mOptionConfig.setBool("blood", mShowBlood);
 	mOptionConfig.setFloat("global_volume", mVolume);
 	mOptionConfig.setBool("mute", mMute);
+	mOptionConfig.setBool("stereo_sound", mStereo);
 	mOptionConfig.setInteger("gamefps", mGameFPS);
 	mOptionConfig.setInteger("network_side", mNetworkSide);
 	mOptionConfig.setString("language", mLanguage);
@@ -971,6 +972,7 @@ void MiscOptionsState::save()
 	getApp().getRenderManager().getBlood().enable(mOptionConfig.getBool("blood"));
 	getApp().getSoundManager().setVolume(mOptionConfig.getFloat("global_volume"));
 	getApp().getSoundManager().setMute(mOptionConfig.getBool("mute"));
+	getApp().getSoundManager().setStereo(mOptionConfig.getBool("stereo_sound", true));
 	getApp().getRenderManager().setBackground(std::string("backgrounds/") + mOptionConfig.getString("background"));
 	getIMGUI().setTextMgr(mOptionConfig.getString("language"));
 }
@@ -1015,6 +1017,17 @@ void MiscOptionsState::step_impl()
 	if (mMute)
 	{
 		imgui.doImage(GEN_ID, Vector2(513.0, 92.0), "gfx/pfeil_rechts.bmp");
+	}
+	// stereo: each sound heard where it happens on the court (SoundManager::panOf); a hit on the right to try it
+	if (imgui.doButton(GEN_ID, Vector2(650.0, 80.0), "stereo"))
+	{
+		mStereo = !mStereo;
+		getApp().getSoundManager().setStereo(mStereo);
+		getApp().getSoundManager().playSound(SoundManager::IMPACT, 1.0, SoundManager::PAN_WIDTH);
+	}
+	if (mStereo)
+	{
+		imgui.doImage(GEN_ID, Vector2(632.0, 92.0), "gfx/pfeil_rechts.bmp");
 	}
 
 #if BLOBBY_ON_DESKTOP
@@ -1131,6 +1144,7 @@ void MiscOptionsState::init()
 	mShowBlood = mOptionConfig.getBool("blood");
 	mVolume = mOptionConfig.getFloat("global_volume");
 	mMute = mOptionConfig.getBool("mute");
+	mStereo = mOptionConfig.getBool("stereo_sound", true);
 	mGameFPS = mOptionConfig.getInteger("gamefps");
 	mNetworkSide = mOptionConfig.getInteger("network_side");
 	mLanguage = mOptionConfig.getString("language");

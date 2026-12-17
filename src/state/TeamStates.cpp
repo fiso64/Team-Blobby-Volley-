@@ -856,8 +856,9 @@ void TeamOnlineState::playSounds()
 {
 	for (const auto& e : mClient->takeEvents())
 	{
-		if (e.type == team::Event::HIT)
-			playSound(SoundManager::IMPACT, e.intensity + BALL_HIT_PLAYER_SOUND_VOLUME);
+		if (e.type == team::Event::HIT)   // heard where the ball is
+			getApp().getSoundManager().playSound(SoundManager::IMPACT, e.intensity + BALL_HIT_PLAYER_SOUND_VOLUME,
+				SoundManager::panOf(mClient->display().ballPos.x, mClient->settings().width));
 	}
 	// the characters' powers, as drawn (predicted)
 	const team::State shown = mClient->display();
@@ -866,7 +867,8 @@ void TeamOnlineState::playSounds()
 		const auto& b = shown.blob[i];
 		const int p = mClient->settings().power[i];
 		const float hover = team::powerHover(b.power, p, b.vel.y, b.pos.y < GROUND_PLANE_HEIGHT - 4);
-		mPowerSounds.step(i, b.power, p, i == mClient->mySeat(), hover, PowerSounds::of(getApp().getSoundManager()));
+		mPowerSounds.step(i, b.power, p, i == mClient->mySeat(), hover, SoundManager::panOf(b.pos.x, mClient->settings().width),
+			PowerSounds::of(getApp().getSoundManager()));
 	}
 	const auto& c = mClient->confirmed();
 	if (c.score[0] != mLastScore[0] || c.score[1] != mLastScore[1])
@@ -2456,14 +2458,16 @@ void LocalTeamState::step_impl()
 		}
 		mMatch->step(in);
 		for (const auto& e : mMatch->takeEvents())
-			if (e.type == team::Event::HIT)
-				playSound(SoundManager::IMPACT, e.intensity + BALL_HIT_PLAYER_SOUND_VOLUME);
+			if (e.type == team::Event::HIT)   // heard where the ball is
+				getApp().getSoundManager().playSound(SoundManager::IMPACT, e.intensity + BALL_HIT_PLAYER_SOUND_VOLUME,
+					SoundManager::panOf(mMatch->state().ballPos.x, mSet.width));
 		const team::State& c = mMatch->state();
 		for (int i = 0; i < c.slots; ++i)
 		{
 			const auto& b = c.blob[i];
 			const float hover = team::powerHover(b.power, mSet.power[i], b.vel.y, b.pos.y < GROUND_PLANE_HEIGHT - 4);
-			mPowerSounds.step(i, b.power, mSet.power[i], i < (int)mSeats.size() && mSeats[i].player >= 0, hover, PowerSounds::of(getApp().getSoundManager()));
+			mPowerSounds.step(i, b.power, mSet.power[i], i < (int)mSeats.size() && mSeats[i].player >= 0, hover,
+				SoundManager::panOf(b.pos.x, mSet.width), PowerSounds::of(getApp().getSoundManager()));
 		}
 		if (c.score[0] != mLastScore[0] || c.score[1] != mLastScore[1])
 		{

@@ -107,6 +107,7 @@ BlobbyApp::BlobbyApp(std::unique_ptr<State> initState, const IUserConfigReader& 
 
 	mSoundManager->setVolume(config.getFloat("global_volume"));
 	mSoundManager->setMute(config.getBool("mute"));
+	mSoundManager->setStereo(config.getBool("stereo_sound", true));
 	/// \todo play sound is misleading. what we actually want to do is load the sound
 	mSoundManager->playSound(SoundManager::IMPACT, 0.0);
 	mSoundManager->playSound(SoundManager::WHISTLE, 0.0);
