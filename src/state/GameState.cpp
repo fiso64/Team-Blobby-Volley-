@@ -230,6 +230,33 @@ bool GameState::displayWinningPlayerScreen(PlayerSide winner)
 	return false;
 }
 
+int GameState::stepFinale(PlayerSide winner, PlayerSide mySide, const bool cpu[2], const std::vector<std::string>& buttons, bool exit)
+{
+	RenderManager& rm = getApp().getRenderManager();
+	if (!mFinale.started())
+	{
+		std::vector<Finale::Player> players;
+		Color colors[2];
+		for (int i = 0; i < 2; ++i)
+		{
+			const PlayerIdentity& id = mMatch->getPlayer((PlayerSide)i);
+			colors[i] = id.getOscillating() ? rm.getOscillationColor() : id.getStaticColor();
+			Finale::Player p;
+			p.name = id.getName();
+			p.tag = i == mySide ? "YOU" : cpu[i] ? "CPU" : "";
+			p.color = colors[i];
+			p.power = MatchSettings::power(i);
+			p.side = i;
+			players.push_back(p);
+		}
+		const std::string headline = winner == mySide ? "YOU WIN" : players[winner].name + " WINS";
+		mFinale.start(Finale::classicView(mMatch->getState(), colors[0], colors[1]), mMatch->getBallVelocity(), players,
+			winner, mMatch->getScore(LEFT_PLAYER), mMatch->getScore(RIGHT_PLAYER), headline);
+	}
+	return mFinale.step(getIMGUI(), rm, buttons, exit, !buttons.empty() && getInputMgr().click(),
+		[this](const std::string& s, float v) { playSound(s, v); });
+}
+
 void GameState::setDefaultReplayName(const std::string& left, const std::string& right)
 {
 	mFilename = left;

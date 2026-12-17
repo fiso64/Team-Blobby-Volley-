@@ -55,6 +55,7 @@ set (blobby_SRC ${common_SRC} ${inputdevice_SRC}
 	IMGUI.cpp IMGUI.h
 	Updater.cpp Updater.h
 	state/TeamStates.cpp state/TeamStates.h
+	state/Finale.cpp state/Finale.h
 	InputDevice.h
 	InputManager.cpp InputManager.h
 	LocalInputSource.cpp LocalInputSource.h

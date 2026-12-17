@@ -24,6 +24,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "TextManager.h"
 #include "Global.h"
 #include "DuelMatchState.h"
+#include "state/Finale.h"
 
 #include <functional>
 #include <tuple>
@@ -72,6 +73,13 @@ protected:
 	/// this function draws the winning player screen
 	/// does not display any buttons because they depend on the game type
 	bool displayWinningPlayerScreen(PlayerSide winner);
+
+	/// nightly: the match is won, its finale (the touchdown of the winning point, the winner's stage), drawn in
+	/// place of presentGame and presentGameUI. mySide: this device's player's side (NO_PLAYER: none, or both);
+	/// cpu: that side is a bot. buttons, exit: as Finale::step (no buttons: only drawn, under a prompt). Returns the
+	/// button pressed, -1 none
+	int stepFinale(PlayerSide winner, PlayerSide mySide, const bool cpu[2], const std::vector<std::string>& buttons, bool exit);
+	Finale mFinale;
 
 
 	/// calculates the default name for a replay file

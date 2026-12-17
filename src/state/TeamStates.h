@@ -14,6 +14,7 @@ online (rooms, seats, bots, the game itself).
 #include "team/TeamBot.h"
 #include "Color.h"
 #include "RenderManager.h"
+#include "state/Finale.h"
 
 class InputSource;
 class LocalInputSource;
@@ -174,6 +175,14 @@ private:
 
 /// a local team match (2 vs 1, 1 vs 2, 2 vs 2, the team engine): at most the two players of this device, the other
 /// seats CPUs (team::Bot); set up on NEXT MATCH
+/// a blob standing on the stage (the lineup, the winners' stage), by its character: a koloss breathes slow and deep
+/// (the floor cracking under it), a blitz quick and twitchy, a springer hops on its toes like a boxer, a normal one
+/// bobs. t: the stage's clock, seed: which blob (each in its own time), settle: 0..1 how far it has come to rest
+struct StageIdle { float lift = 0, squash = 1, dx = 0, tilt = 0, chest = 0, crack = -1; };
+StageIdle stageIdle(int power, float t, int seed, float settle);
+/// now and then a blob cracks its neck (gaps of 9 to 20 s, each blob by its seed): its tilt in degrees
+float neckCrack(unsigned seed, float t);
+
 class LocalTeamState : public State
 {
 public:
@@ -201,6 +210,7 @@ private:
 	std::vector<Vector2> mTrail[4];
 	bool mIntroPlayed = false, mPaused = false;
 	int mLastScore[2] = {0, 0};
+	Finale mFinale;   // the match is over: the touchdown, the winners' stage
 };
 
 class MatchSetupState : public State
@@ -257,6 +267,7 @@ private:
 	bool mPreview = false;       // PREVIEW: the room's match, played by bots, instead of the lineup
 	DemoMatch mDemo;
 	bool mIntroPlayed = false;   // this match's entrances
+	Finale mFinale;              // this match is over: the touchdown, the winners' stage
 	void openRoom(team::Mode mode, const team::Settings& set);
 	void game();
 	void playSounds();

@@ -387,3 +387,22 @@ play it with the chosen blobs, court length, touches and dash (rebuilt when one 
 (`Setup::preview`); LINEUP goes back. A room has PREVIEW too: its match with a bot on every seat, on this client
 only (`DemoMatch`, shared by both). START and CANCEL both keep the choice; START in the main menu plays with it
 directly. Options, GAME RULES (`RulesState`) keeps the sliders for the exact length.
+
+The end of a match (`Finale`, `state/Finale.cpp`; the classic game's states in nightly only: `GameState::stepFinale`,
+`LocalGameState`, `NetworkGameState`'s PLAYER_WON; the team states `LocalTeamState` and `TeamOnlineState`, where the
+chat stays under it): `start` takes the court as last drawn (a `CourtView`: `viewOf`, `Finale::classicView`), the
+ball's speed at the landing, the players and the headline; from then on the finale draws, not the game. It plays the
+rest itself (engine-free, the same online): the ball bounces out (gravity, a damped bounce, off the blobs' two spheres),
+the blobs finish their jumps, all at a rate that is 0 for the hit, then 0.11 until 2.1 s and back to 1 by 2.6 s
+(`CourtView::timeScale` slows the particles too). The camera is `CourtView::camZoom` and `camFocus`
+(`RenderManagerSDL::drawCourt` copies the world texture so that the focus is in the middle): onto the ball, over to
+the winners at 2 s, at 3.05 s the rush (zoom times 1 + 4.5 rush^2.2) with white over all, the stage at 3.55 s
+(`RenderManager::whiteIn`); a click or Escape after 0.3 s jumps to the rush. Events are stage events with their own
+ids, sent again for a second: `SE_TOUCHDOWN` (the hit's crater, rings, sand and sparks), on the stage `SE_LAND`,
+`SE_BURST`, `SE_SLAM`. The stage is the lineup's (a `CourtView` with `stage` set, drawn by `IMGUI::doCourtPreview`, fx
+channel 150, the rectangle zoomed slowly in, kicked at the slam), lit in the winners' colours, `embers` 1.6 times as
+many: the winners in front stand in the lineup's idles (`stageIdle`, `neckCrack`, shared with `MatchStage::draw`), from
+the headline's slam powered up (`blobCharge` beating with it, trembling); the beaten
+ones lie behind (tilted 86 degrees about the feet, dark, twitching now and then). `step` returns the button pressed
+(`Finale::COG`: the cog); no buttons: drawn only, for a prompt over it. Its sounds, `finale_touchdown.wav` and
+`finale_rush.wav`, are made by `tools/finalesounds.py` (with `stagesounds.py`'s helpers).

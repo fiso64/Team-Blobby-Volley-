@@ -76,7 +76,8 @@ struct CourtView
 	int boltFrom = -1, boltTo = -1;
 	struct Plate { Vector2 center; float w, h; Color col; float alpha; };
 	std::vector<Plate> plates;            // slanted banners (behind names, behind START)
-	enum StageEventKind { SE_LAND, SE_BOOT, SE_BURST, SE_SLAM, SE_COUNT, SE_FIGHT };
+	// SE_TOUCHDOWN: the winning point lands (the court: the ball's impact, in col)
+	enum StageEventKind { SE_LAND, SE_BOOT, SE_BURST, SE_SLAM, SE_COUNT, SE_FIGHT, SE_TOUCHDOWN };
 	struct StageEvent { StageEventKind kind; int blob; Vector2 pos; Color col; unsigned id; };   // id: 0 if left out
 	// what happened lately: dust, bursts, shakes, flashes. Each has its own id (rising) and is handled once: they
 	// are given again for a while, so that none is lost when a frame is not drawn
@@ -84,6 +85,13 @@ struct CourtView
 	// effects that last some frames (particles, the smash trail, shaking) are kept per channel:
 	// 0 = the match on screen, others = previews
 	int fxChannel = 0;
+	// the camera (the finale): zoomed in this much on camFocus (world coordinates), kept inside the court
+	float camZoom = 1;
+	Vector2 camFocus{400, 300};
+	// how fast the effects run (slow motion: below 1)
+	float timeScale = 1;
+	// the stage's embers rising from the floor: this many times as many
+	float embers = 1;
 };
 
 // Text definitions

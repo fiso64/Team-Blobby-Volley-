@@ -199,6 +199,7 @@ class RenderManagerSDL : public RenderManager
 		SDL_Texture* mGlow = nullptr;   // soft white dot, drawn tinted (added or blended)
 		SDL_Texture* glow();
 		void spawnPowerFx(FxChannel& fx, const CourtView& v);
+		void stageEvents(FxChannel& fx, const CourtView& v);   // the view's events not handled yet: dust, bursts, slams
 		void spawnStageFx(FxChannel& fx, const CourtView& v);
 		void introStep(FxChannel& fx, const CourtView& v);
 		void drawStageBack(FxChannel& fx, const CourtView& v, int W, int H, int oy);
@@ -211,6 +212,8 @@ class RenderManagerSDL : public RenderManager
 		void drawRibbon(const std::vector<Vector2>& pts, float oy, float headW, const Color& col, float alpha, bool additive);
 		void drawBolt(const Vector2& from, const Vector2& to, const Color& col, int depth = 1);
 		void drawBlobCopy(SDL_Texture* t, const SDL_Rect& r, const Color& col, float alpha);
+		/// the same, leaning by angle degrees around feet (a point on the screen), as a tilted blob
+		void drawBlobCopy(SDL_Texture* t, const SDL_Rect& r, const Color& col, float alpha, float angle, const Vector2& feet);
 		static SDL_Rect powerBlobRect(const Vector2& pos, float sx, float sy);
 
 #if !BLOBBY_FEATURE_HAS_BACKBUTTON

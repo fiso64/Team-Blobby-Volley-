@@ -101,6 +101,16 @@ This fork is not made by them and is not supported by them.
   burns out to white and the match comes out of it. The
   host also picks the bots' characters. FILL WITH BOTS fills the
   rest. If the host leaves, the next player is the host.
+- The end of a match (every mode, nightly): the moment the winning point lands, time stops for a hit (a crater of
+  sand, rings in the winners' colour, a deep boom), black bars slide in and the camera pushes in on the ball, which
+  bounces out in slow motion under a slammed GAME!, burning like the VS. Then time runs again, the camera swings over
+  to the winners leaping up while the others sag, and rushes into them, burning out to white. Out of it comes the
+  lineup's stage after the fight, lit only in the winners' colours: each winner slams down with its character's burst
+  and stands as in the lineup (the Koloss breathing heavily, the floor cracking, the Blitz twitching, the Springer
+  hopping like a boxer, necks cracking now and then); the headline (YOU WIN, YOUR TEAM WINS, <NAME> WINS) slams in and
+  burns like the VS, the winners power up with it, their auras beating to it, and
+  the beaten ones lie knocked flat in the dark behind. A click or Escape cuts the slow motion short;
+  OK, PLAY AGAIN, the cog (NEXT MATCH first) and SAVE REPLAY (1 vs 1) come up under them.
 - INPUT DELAY in Options (0 to 3 frames, default 1, online team games): your own blob reacts that many
   frames (13 ms each) later, and the other players and the ball need that much less prediction,
   so they are drawn more accurately (80 ms ping, 2 vs 2: the ball 30 % closer to its true place

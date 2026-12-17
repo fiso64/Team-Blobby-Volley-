@@ -1271,6 +1271,7 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 	spawnPowerFx(fx, v);
 	if (v.stage > 0)
 		spawnStageFx(fx, v);
+	stageEvents(fx, v);   // on the court too: the finale's touchdown
 	introStep(fx, v);
 	auto rnd = [](float lo, float hi) { return lo + (hi - lo) * (std::rand() % 1000) / 1000.f; };
 	auto lerpCol = [](const Color& a, const Color& b, float t) {
@@ -1542,7 +1543,7 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 			drawGlow(mid, 160 * k + 20 * pulse, Color(255, 140, 0), 0.4f + 0.2f * pulse, false);
 			SDL_Rect o = b; const int g = 5;
 			o.x -= g; o.y -= g; o.w += 2 * g; o.h += 2 * g;
-			drawBlobCopy(tex, o, Color(255, 190, 40), 0.55f + 0.3f * pulse);
+			drawBlobCopy(tex, o, Color(255, 190, 40), 0.55f + 0.3f * pulse, v.blobTilt[i], Vector2(pos.x, pos.y + 45));
 		}
 		else if (glowLevel == 2)
 		{
@@ -1552,8 +1553,8 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 			drawGlow(mid, 180 * k, Color(255, 220, 80), 0.9f, true);
 			SDL_Rect o = b; const int g = 9 + int(4 * pulse);
 			o.x -= g; o.y -= g; o.w += 2 * g; o.h += 2 * g;
-			drawBlobCopy(tex, o, Color(255, 200, 60), 1.f);
-			drawBlobCopy(tex, o, Color(255, 120, 0), 0.8f);
+			drawBlobCopy(tex, o, Color(255, 200, 60), 1.f, v.blobTilt[i], Vector2(pos.x, pos.y + 45));
+			drawBlobCopy(tex, o, Color(255, 120, 0), 0.8f, v.blobTilt[i], Vector2(pos.x, pos.y + 45));
 		}
 
 		if (v.stage > 0 && v.blobCharge[i] > 0)
@@ -1653,15 +1654,15 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 		}
 		if (fx.stageFlash[i] > 0.02f)
 		{
-			drawBlobCopy(tex, b, fx.stageFlashCol[i], fx.stageFlash[i]);
-			drawBlobCopy(tex, b, Color(255, 255, 255), fx.stageFlash[i] * 0.6f);
+			drawBlobCopy(tex, b, fx.stageFlashCol[i], fx.stageFlash[i], v.blobTilt[i], Vector2(pos.x, pos.y + 45));
+			drawBlobCopy(tex, b, Color(255, 255, 255), fx.stageFlash[i] * 0.6f, v.blobTilt[i], Vector2(pos.x, pos.y + 45));
 			fx.stageFlash[i] *= 0.9f;
 		}
 		else
 			fx.stageFlash[i] = 0;
 		if (fx.armFlash[i] > 0)
 		{
-			drawBlobCopy(tex, b, Color(255, 255, 255), fx.armFlash[i] / 5.f);
+			drawBlobCopy(tex, b, Color(255, 255, 255), fx.armFlash[i] / 5.f, v.blobTilt[i], Vector2(pos.x, pos.y + 45));
 			fx.armFlash[i]--;
 		}
 
@@ -1759,16 +1760,21 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 		}
 	}
 
-	// particles
+	// particles (slower in slow motion)
+	const float ts = std::max(0.f, v.timeScale);
 	for (size_t n = 0; n < fx.parts.size();)
 	{
 		Particle& q = fx.parts[n];
-		q.life += 1;
-		if (q.life >= q.maxLife) { fx.parts.erase(fx.parts.begin() + n); continue; }
-		q.pos = q.pos + q.vel;
-		q.vel.y += q.gravity;
-		q.vel = q.vel * q.drag;
-		q.size += q.grow;
+		q.life += ts;
+		if (q.life >= q.maxLife)
+		{
+			fx.parts.erase(fx.parts.begin() + n);
+			continue;
+		}
+		q.pos = q.pos + q.vel * ts;
+		q.vel.y += q.gravity * ts;
+		q.vel = q.vel * std::pow(q.drag, ts);
+		q.size += q.grow * ts;
 		if (q.kind == P_CHUNK && q.pos.y > q.floor)
 		{
 			q.pos.y = q.floor;
@@ -1790,8 +1796,8 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 			{
 				const float a = std::min(1.f, (1 - t) * 3);
 				SDL_SetRenderDrawBlendMode(mRenderer, SDL_BLENDMODE_BLEND);
-				SDL_SetRenderDrawColor(mRenderer, c.r, c.g, c.b, Uint8(a * 255));
 				const Vector2 w = at(q.pos);
+				SDL_SetRenderDrawColor(mRenderer, c.r, c.g, c.b, Uint8(a * 255));
 				SDL_Rect r = {int(w.x - q.size / 2), int(w.y - q.size / 2), int(q.size), int(q.size)};
 				SDL_RenderFillRect(mRenderer, &r);
 				break;
@@ -1808,7 +1814,7 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 	for (size_t n = 0; n < fx.rings.size();)
 	{
 		Ring& r = fx.rings[n];
-		if (++r.age >= r.maxAge) { fx.rings.erase(fx.rings.begin() + n); continue; }
+		if ((r.age += ts) >= r.maxAge) { fx.rings.erase(fx.rings.begin() + n); continue; }
 		const float t = r.age / r.maxAge;
 		const float ease = 1 - (1 - t) * (1 - t) * (1 - t);
 		drawShock(at(r.pos), r.radius * (0.15f + 0.85f * ease), r.width * (1 - t * 0.6f), r.flat, r.col, 1 - t, r.additive);
@@ -1842,7 +1848,7 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 	for (size_t n = 0; n < fx.lines.size();)
 	{
 		SpeedLines& s = fx.lines[n];
-		if (++s.age >= s.maxAge) { fx.lines.erase(fx.lines.begin() + n); continue; }
+		if ((s.age += ts) >= s.maxAge) { fx.lines.erase(fx.lines.begin() + n); continue; }
 		const float t = s.age / s.maxAge;
 		for (int m = 0; m < 28; ++m)
 		{
@@ -1882,7 +1888,20 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 	}
 	d.x += int(ox); d.y += int(oyy);
 	SDL_RenderSetClipRect(mRenderer, &d0);
-	SDL_RenderCopy(mRenderer, mWorld, nullptr, &d);
+	if (v.camZoom > 1.001f)
+	{
+		// the camera (the finale): camFocus in the middle of dest, as far as the court reaches; drawn in between
+		// pixels, so a slow push in or a pan does not jitter
+		const float z = v.camZoom;
+		const float vw = W / z, vh = H / z;
+		const float cx = std::max(vw / 2, std::min(W - vw / 2, v.camFocus.x));
+		const float cy = std::max(vh / 2, std::min(H - vh / 2, v.camFocus.y + oy));
+		const float kx = d.w * z / W, ky = d.h * z / H;
+		SDL_FRect fd = {d.x + d.w / 2.f - cx * kx, d.y + d.h / 2.f - cy * ky, W * kx, H * ky};
+		SDL_RenderCopyF(mRenderer, mWorld, nullptr, &fd);
+	}
+	else
+		SDL_RenderCopy(mRenderer, mWorld, nullptr, &d);
 	if (impactNow)
 		;   // the white flash follows the dark impact frame
 	else if (fx.flash > 0.01f)
@@ -1954,6 +1973,22 @@ void RenderManagerSDL::drawGlow(const Vector2& at, float size, const Color& col,
 	SDL_SetTextureAlphaMod(t, (Uint8)(std::min(1.f, alpha) * 255));
 	SDL_Rect r = {(int)lround(at.x - size / 2), (int)lround(at.y - size / 2), (int)lround(size), (int)lround(size)};
 	SDL_RenderCopy(mRenderer, t, nullptr, &r);
+}
+
+void RenderManagerSDL::drawBlobCopy(SDL_Texture* t, const SDL_Rect& r, const Color& col, float alpha, float angle, const Vector2& feet)
+{
+	if (angle == 0)
+		return drawBlobCopy(t, r, col, alpha);
+	if (!t || alpha <= 0)
+		return;
+	SDL_SetTextureBlendMode(t, SDL_BLENDMODE_ADD);
+	SDL_SetTextureColorMod(t, col.r, col.g, col.b);
+	SDL_SetTextureAlphaMod(t, (Uint8)(std::min(1.f, alpha) * 255));
+	const SDL_Point pivot = {int(feet.x) - r.x, int(feet.y) - r.y};
+	SDL_RenderCopyEx(mRenderer, t, nullptr, &r, angle, &pivot, SDL_FLIP_NONE);
+	SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+	SDL_SetTextureColorMod(t, 255, 255, 255);
+	SDL_SetTextureAlphaMod(t, 255);
 }
 
 void RenderManagerSDL::drawBlobCopy(SDL_Texture* t, const SDL_Rect& r, const Color& col, float alpha)
@@ -2638,8 +2673,10 @@ void RenderManagerSDL::spawnStageFx(FxChannel& fx, const CourtView& v)
 	const int W = (int)v.width, oyw = 0;
 	(void)oyw;
 	// embers: sparks rising slowly from the floor, in the colour of their half
-	if (std::rand() % 100 < 45)
+	for (float e = v.embers; e > 0; e -= 1)
 	{
+		if (std::rand() % 100 >= 45 * std::min(1.f, e))
+			continue;
 		Particle q; q.kind = P_DOT;
 		q.pos = Vector2(stageRnd(0, (float)W), stageRnd(430, 560));
 		q.vel = Vector2(stageRnd(-0.3f, 0.3f), stageRnd(-1.4f, -0.5f));
@@ -2771,6 +2808,10 @@ void RenderManagerSDL::spawnStageFx(FxChannel& fx, const CourtView& v)
 		// a crack runs fast: the step opens within a few frames
 		net.growth = std::min(net.target, net.growth + 0.2f);
 	}
+}
+
+void RenderManagerSDL::stageEvents(FxChannel& fx, const CourtView& v)
+{
 	unsigned newest = fx.lastEvent;
 	for (const auto& e : v.events)
 	{
@@ -2834,6 +2875,55 @@ void RenderManagerSDL::spawnStageFx(FxChannel& fx, const CourtView& v)
 					fx.stageFlash[e.blob] = 0.8f;
 					fx.stageFlashCol[e.blob] = e.col;
 					fx.introPending[e.blob] = true;
+				}
+				break;
+			}
+			case CourtView::SE_TOUCHDOWN:
+			{
+				// the winning point lands: a dark impact frame (the ball glowing), a flash, the court shaken hard;
+				// shock waves along the sand and in the winner's colour, sand blown up and out, sparks
+				fx.impact = 4;
+				fx.impactBlob = -1;
+				fx.flash = 1.f;
+				fx.trauma = 1.f;
+				fx.punch = std::max(fx.punch, 0.035f);
+				const Color sand(236, 214, 165);
+				Ring a; a.pos = e.pos; a.maxAge = 34; a.radius = 300; a.width = 26; a.flat = true; a.col = sand;
+				fx.rings.push_back(a);
+				Ring b; b.pos = e.pos; b.maxAge = 22; b.radius = 190; b.width = 22; b.col = Color(255, 255, 255); b.additive = true;
+				fx.rings.push_back(b);
+				Ring c; c.pos = e.pos; c.maxAge = 40; c.radius = 420; c.width = 30; c.col = e.col; c.additive = true;
+				fx.rings.push_back(c);
+				for (int n = 0; n < 34; ++n)
+				{
+					Particle q; q.kind = P_SMOKE;
+					const float dir = n % 2 ? 1.f : -1.f;
+					q.pos = e.pos + Vector2(dir * stageRnd(0, 30), stageRnd(-8, 0));
+					q.vel = Vector2(dir * stageRnd(1.f, 7.f), -stageRnd(0.5f, 4.5f));
+					q.drag = 0.94f; q.maxLife = stageRnd(40, 70); q.size = stageRnd(24, 46); q.grow = 1.1f;
+					q.col = sand; q.col2 = Color(170, 150, 110);
+					fx.parts.push_back(q);
+				}
+				for (int n = 0; n < 46; ++n)
+				{
+					Particle q; q.kind = P_CHUNK;
+					const float a = stageRnd(3.3f, 6.1f), sp = stageRnd(3, 11);
+					q.pos = e.pos + Vector2(stageRnd(-14, 14), -2);
+					q.vel = Vector2(std::cos(a) * sp, std::sin(a) * sp);
+					q.gravity = 0.4f; q.drag = 0.985f; q.floor = e.pos.y + stageRnd(-4, 8);
+					q.maxLife = stageRnd(50, 90); q.size = stageRnd(2, 4);
+					q.col = Color(245, 225, 180); q.col2 = Color(190, 160, 110);
+					fx.parts.push_back(q);
+				}
+				for (int n = 0; n < 40; ++n)
+				{
+					Particle q; q.kind = P_STREAK;
+					const float a = stageRnd(3.5f, 5.9f), sp = stageRnd(6, 16);
+					q.pos = e.pos;
+					q.vel = Vector2(std::cos(a) * sp, std::sin(a) * sp);
+					q.gravity = 0.2f; q.drag = 0.93f; q.maxLife = stageRnd(18, 34); q.size = stageRnd(3, 7);
+					q.col = Color(255, 255, 230); q.col2 = e.col; q.additive = true;
+					fx.parts.push_back(q);
 				}
 				break;
 			}
