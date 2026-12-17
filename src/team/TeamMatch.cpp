@@ -78,11 +78,14 @@ void Match::handleBlob(int i, const Input& in)
 	bool ground = b.pos.y >= GROUND_PLANE_HEIGHT;
 	float g = GRAVITATION;
 	// the character's power (Power.h): the air jump, arming the smash
-	const bool wasStomping = b.power.stomping;
+	const bool wasStomping = b.power.stomping, hadAirJump = b.power.airJump;
 	powerStep(b.power, p, in.up, in.power, ground, mS.running, b.vel, GROUND_PLANE_HEIGHT - b.pos.y);
 	// a stomp ends a running dash: it dives at once (the dash set the blob's speed each frame and ate the dive)
 	if (b.power.stomping && !wasStomping)
 		b.dash.frames = 0;
+	// a springer's air jump ends a running dash too, and gives the dash back (Dash.h dashRecharge)
+	if (p == POWER_SPRINGER && hadAirJump && !b.power.airJump && !ground)
+		dashRecharge(b.dash);
 	// KOLOSS: a landing stomp bounces a low ball near it up
 	powerStomp(b.power, p, b.pos, mS.ballPos, mS.ballVel,
 		(mS.ballPos.x < mSet.width / 2) == (b.side == SIDE_LEFT), mS.running && mS.ballValid);

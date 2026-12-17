@@ -292,7 +292,7 @@ PlayerInputAbs ScriptedInputSource::getNextInput()
 			ball, real.getBallVelocity(), (ball.x < MatchSettings::net()) == (mSide == LEFT_PLAYER),
 			real.logicState.isGameRunning, mSide == LEFT_PLAYER ? 1 : -1);
 		// a springer's air jump is a press of jump
-		wantjump = team::botJump(real.getBlobPower(mSide), power, wantjump, powerKey);
+		wantjump = team::botJump(real.getBlobPower(mSide), power, wantjump, powerKey, real.getBlobVelocity(mSide).y);
 		if (power == team::POWER_SPRINGER)
 			powerKey = false;
 	}

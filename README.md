@@ -55,8 +55,9 @@ This fork is not made by them and is not supported by them.
   (to its POINTS TO WIN): player 1 and at most PLAYER 2 on one of the other seats, each with its own controls,
   the rest CPUs. START in the main menu and PLAY AGAIN play the mode last chosen.
 - Blob characters: for local matches on NEXT MATCH, online on your own seat card in the room (the host: the bots' too); a click on its name picks the next one. NORMAL: no power. SPRINGER: jumps 15 % higher
-  and once more in the air by pressing jump again (on the way up it adds to the jump, up to as high
-  as from the top), runs 10 % faster; a hit in the air while running
+  and once more in the air by pressing jump again, about three quarters of a jump (on the way up it adds to the jump, up to as high
+  as a jump from the top); the air jump gives the dash back (no cooldown left, the ball's dash again once per ball; little use with
+  the short cooldown) and ends a running dash, and holding jump after it hovers for a moment, sinking slowly on a cushion of air (rings spreading under its feet, gusts blowing out); runs 10 % faster; a hit in the air while running
   towards the other side is 8 % faster, with a gust of wind (its power key does nothing for now).
   KOLOSS: a quarter bigger (blocks and reaches more), runs 10 % slower; its hits in the air are 10 %
   faster, and a hit in the air while running towards the other side makes the ball heavy. The next opponent to touch a heavy

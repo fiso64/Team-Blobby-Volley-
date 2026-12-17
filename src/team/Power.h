@@ -86,7 +86,9 @@ inline float powerJump(int p, bool rally = true) { return !rally ? 1.f : p == PO
 // body size (collision spheres and picture)
 inline float powerSize(int p) { return p == POWER_KOLOSS ? 1.25f : 1.f; }
 
-const float AIR_JUMP = 0.7f;        // the air jump starts at this share of a jump's speed
+const float AIR_JUMP = 0.85f;       // the air jump starts at this share of a jump's speed (0.72 of a jump's height)
+const int HOVER_UNTIL = 75;         // jump held after the air jump: up to this many frames after it (1 s) ...
+const float HOVER_FALL = 1.5f;      // ... the springer falls no faster than this (a slow sink)
 const float SMASH_BOOST = 1.4f;     // ball speed of a smash (times the normal hit)
 const int SMASH_WINDOW = 16;        // frames a press of the power key stays armed
 const int SMASH_COOLDOWN = 15 * 75; // frames (15 s) until a used or wasted smash is back (or the next serve)
@@ -185,6 +187,9 @@ inline void powerStep(PowerState& s, int p, bool up, bool key, bool onGround, bo
 			s.airJump = false;
 			s.effect(FX_AIRJUMP);
 		}
+		// hover: jump held after the air jump, it sinks slowly for a moment (to time a hit, to wait for the ball)
+		else if (up && !onGround && s.fx == FX_AIRJUMP && s.fxAge <= HOVER_UNTIL && vel.y > HOVER_FALL)
+			vel.y = HOVER_FALL;
 	}
 	else if (p == POWER_KOLOSS)
 	{
@@ -364,6 +369,17 @@ inline Vector2 heavyReceive(PowerState& owner, PowerState& receiver, const Vecto
 	return out;
 }
 
+/// for the renderer: a springer hovering (jump held after its air jump, the fall held back), how much of the hover
+/// is left (1 at the air jump, 0 at its end); 0 when it does not hover. velY: its speed down after the frame
+inline float powerHover(const PowerState& s, int p, float velY, bool inAir)
+{
+	if (p != POWER_SPRINGER || !inAir || !s.upHeld || s.fx != FX_AIRJUMP || s.fxAge > HOVER_UNTIL)
+		return 0;
+	if (velY <= 0 || velY > HOVER_FALL + GRAVITATION + 0.01f)
+		return 0;
+	return std::max(0.05f, 1 - s.fxAge / (float)HOVER_UNTIL);
+}
+
 /// for the renderer: 0 no glow, 1 charged, 2 armed
 inline int powerGlow(const PowerState& s, int p)
 {
@@ -372,12 +388,14 @@ inline int powerGlow(const PowerState& s, int p)
 }
 
 /// CPU players: a bot's jump key. A springer that wants its air jump (powerBot) lets go of jump for a frame and
-/// presses it again
-inline bool botJump(const PowerState& s, int p, bool up, bool wantPower)
+/// presses it again; falling after it, it lets go (the bots plan with a plain fall, no hover)
+inline bool botJump(const PowerState& s, int p, bool up, bool wantPower, float velY)
 {
-	if (p != POWER_SPRINGER || !wantPower)
+	if (p != POWER_SPRINGER)
 		return up;
-	return !s.upHeld;
+	if (wantPower)
+		return !s.upHeld;
+	return up && !(s.fx == FX_AIRJUMP && s.fxAge <= HOVER_UNTIL && velY > 0);   // falling (on the ground it is 0)
 }
 /// whether a bot presses its power key now (a springer: whether it wants its air jump, see botJump). me: blob position and
 /// velocity, ball: position and velocity, ballHere: the ball is on the bot's side,

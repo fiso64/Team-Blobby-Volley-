@@ -83,6 +83,16 @@ struct Dash
 	}
 };
 
+/// a springer's air jump: a running dash ends (the air jump's speed counts, not the dash's), and the next may start at
+/// once: the cooldown is over and, once per ball, this ball's dash is back (with the short cooldown it is back soon
+/// anyway: the reset matters with the long one and once per ball)
+inline void dashRecharge(Dash& d)
+{
+	d.frames = 0;
+	d.age = 255;
+	d.charged = true;
+}
+
 /// one frame: remember the direction pressed and start a dash if the key asks for one
 /// and the cooldown is over. towardsNet: 1 for the left side, -1 for the right; ballHere:
 /// the ball is on the blob's side. Returns true when a dash starts.

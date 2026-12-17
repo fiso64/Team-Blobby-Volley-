@@ -1485,6 +1485,32 @@ void RenderManagerSDL::drawCourt(const CourtView& v, const SDL_Rect* dest)
 		// under the blob
 		if (p == team::POWER_KOLOSS)
 			drawGlow(Vector2(pos.x, pos.y + 40), 170, Color(0, 0, 0), 0.3f, false);
+		const float hover = team::powerHover(ps, p, v.blobVel[i].y, inAir);
+		if (hover > 0)
+		{
+			// hovering: a cushion of air under the feet, its ripples spreading flat, gusts blown down and out;
+			// it thins out as the hover runs out
+			const Vector2 feet(pos.x, pos.y + 46);
+			const float a = 0.35f + 0.65f * hover;
+			drawGlow(Vector2(feet.x, feet.y + 8), 120 + 16 * pulse, Color(90, 200, 255), 0.35f * a, false);
+			drawGlow(feet, 70 + 10 * pulse, Color(200, 245, 255), 0.6f * a, true);
+			if (fx.tick % 7 == 0)
+			{
+				Ring r; r.pos = Vector2(v.blobPos[i].x, v.blobPos[i].y + 50); r.maxAge = 18; r.radius = 75 + 25 * hover;
+				r.width = 10; r.col = Color(170, 235, 255); r.flat = true; r.additive = true;
+				fx.rings.push_back(r);
+			}
+			if (fx.tick % 2 == 0)
+				for (int side = -1; side <= 1; side += 2)
+				{
+					Particle q; q.kind = P_STREAK;
+					q.pos = Vector2(v.blobPos[i].x + side * rnd(6, 22), v.blobPos[i].y + 48);
+					q.vel = Vector2(side * rnd(1.5f, 3.5f), rnd(1.5f, 3.f));
+					q.maxLife = rnd(10, 16); q.size = rnd(3, 6);
+					q.col = Color(235, 250, 255); q.col2 = Color(80, 170, 255); q.additive = true;
+					fx.parts.push_back(q);
+				}
+		}
 		if (p == team::POWER_SPRINGER && ps.airJump && inAir)
 		{
 			// the air jump is ready: a jet of light under the feet

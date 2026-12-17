@@ -155,7 +155,7 @@ Input Bot::think(const Match& m, int slot)
 		const bool want = powerBot(me.power, p, me.pos, me.vel, me.pos.y >= GROUND_PLANE_HEIGHT, s.ballPos, s.ballVel,
 			onMySide(s.ballPos.x), s.running, left ? 1 : -1);
 		// a springer's air jump is a press of jump
-		in.up = botJump(me.power, p, in.up, want);
+		in.up = botJump(me.power, p, in.up, want, me.vel.y);
 		in.power = p != POWER_SPRINGER && want;
 	}
 	// the dash planner (BotDash.h, shared with the Lua bots) adds a dash where it pays, around this bot's own run

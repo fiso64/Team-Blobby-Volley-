@@ -145,12 +145,15 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input, bool rally)
 	float currentBlobbyGravity = GRAVITATION;
 	// the blob character's power (team/Power.h, as in team games): air jump, arming the smash
 	const int power = MatchSettings::power(player);
-	const bool wasStomping = mPower[player].stomping;
+	const bool wasStomping = mPower[player].stomping, hadAirJump = mPower[player].airJump;
 	team::powerStep(mPower[player], power, input.up, input.power, blobHitGround(player), rally, mBlobVelocity[player],
 		GROUND_PLANE_HEIGHT - mBlobPosition[player].y);
 	// a stomp ends a running dash: it dives at once (as in team games)
 	if (mPower[player].stomping && !wasStomping)
 		mDash[player].frames = 0;
+	// a springer's air jump ends a running dash too, and gives the dash back (team::dashRecharge)
+	if (power == team::POWER_SPRINGER && hadAirJump && !mPower[player].airJump && !blobHitGround(player))
+		team::dashRecharge(mDash[player]);
 	// KOLOSS: a landing stomp bounces a low ball near it up
 	team::powerStomp(mPower[player], power, mBlobPosition[player], mBallPosition, mBallVelocity,
 		(mBallPosition.x < MatchSettings::net()) == (player == LEFT_PLAYER), rally);

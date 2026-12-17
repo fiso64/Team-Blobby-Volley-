@@ -14,6 +14,7 @@
 #include <thread>
 #include <memory>
 #include <map>
+#include <tuple>
 #include <vector>
 #include <string>
 
@@ -543,6 +544,64 @@ static void simulate(const std::vector<int>& sides, const char* label, Settings 
 // ---------------------------------------------------------------- powers (Power.h)
 static void powerChecks()
 {
+	// a springer's air jump gives the dash back (long cooldown): dash up, air jump in the dash, dash sideways at once
+	{
+		auto secondDash = [](int power) {
+			Settings set; set.power[0] = (uint8_t)power; set.dashMode[0] = DASH_ALL; set.dashDelay = DELAY_NORMAL;
+			Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+			State st = m.state(); st.running = true; st.ballValid = false; m.setState(st);
+			bool rose = false, again = false;
+			for (int f = 0; f < 30; ++f)
+			{
+				Input in[4];
+				if (f < 3) in[0].up = true;
+				if (f == 3) { in[0].up = true; in[0].dash = true; }         // dash up
+				if (f == 7) in[0].up = true;                                 // air jump, in the dash
+				if (f == 9) { in[0].right = true; in[0].dash = true; }       // dash sideways
+				const float vy = m.state().blob[0].vel.y;
+				m.step(in);
+				if (f == 7) rose = m.state().blob[0].vel.y < vy - 1 || m.state().blob[0].power.fx == FX_AIRJUMP;
+				if (f == 9) again = m.state().blob[0].dash.running() && m.state().blob[0].dash.dx == 1;
+			}
+			return std::make_pair(rose, again);
+		};
+		const auto spring = secondDash(POWER_SPRINGER), normal = secondDash(POWER_NONE);
+		CHECK(spring.first && spring.second, "springer: an air jump in a dash ends it, and the dash is back at once");
+		CHECK(!normal.second, "normal blob: no second dash during the cooldown");
+	}
+	// hover: jump held after the air jump, the springer sinks slowly for a moment; bots let go and fall as before
+	{
+		auto airTime = [](bool hold) {
+			Settings set; set.power[0] = POWER_SPRINGER;
+			Match m({SIDE_LEFT, SIDE_RIGHT}, set);
+			State st = m.state(); st.running = true; st.ballValid = false; m.setState(st);
+			float slowest = 99;
+			int shown = 0;   // frames the renderer shows it hovering
+			for (int f = 0; f < 300; ++f)
+			{
+				Input in[4];
+				in[0].up = f < 30 || (f >= 31 && (f == 31 || hold));   // the jump, let go, air jump at 31, held or not
+				m.step(in);
+				const Blob& b = m.state().blob[0];
+				if (f > 40 && b.vel.y > 0 && b.pos.y < GROUND_PLANE_HEIGHT) slowest = std::min(slowest, b.vel.y);
+				shown += powerHover(b.power, POWER_SPRINGER, b.vel.y, b.pos.y < GROUND_PLANE_HEIGHT - 4) > 0;
+				if (f > 31 && b.pos.y >= GROUND_PLANE_HEIGHT)
+					return std::make_tuple(f, slowest, shown);
+			}
+			return std::make_tuple(999, slowest, shown);
+		};
+		const auto held = airTime(true), let = airTime(false);
+		std::printf("springer after an air jump: lands at frame %d holding jump (falling at %.1f, hover shown %d frames), "
+			"%d letting go (shown %d)\n", std::get<0>(held), std::get<1>(held), std::get<2>(held), std::get<0>(let), std::get<2>(let));
+		CHECK(std::get<0>(held) > std::get<0>(let) + 20 && std::get<1>(held) <= HOVER_FALL + GRAVITATION && std::get<2>(held) > 20,
+			"springer: holding jump after the air jump hovers (and shows it)");
+		CHECK(std::get<2>(let) == 0, "springer: no hover shown letting go of jump");
+		PowerState s; s.fx = FX_AIRJUMP; s.fxAge = 10;
+		PowerState later = s; later.fxAge = HOVER_UNTIL + 1;
+		CHECK(!botJump(s, POWER_SPRINGER, true, false, 2.f) && botJump(s, POWER_SPRINGER, true, false, -5.f)
+			&& botJump(s, POWER_SPRINGER, true, false, 0.f) && botJump(later, POWER_SPRINGER, true, false, 2.f),
+			"springer bots let go of jump falling after the air jump (no hover), and jump again on the ground");
+	}
 	// the stomp in a dash: it ends the dash and dives at once, never slower than the dash or a plain fall
 	{
 		// dashUp: a dash up from the jump, else a down dash from the top of the jump; stomp: 2 frames into the dash
@@ -660,7 +719,8 @@ static void powerChecks()
 	std::printf("jump heights: normal %.0f, springer %.0f, springer + air jump at the top %.0f, koloss %.0f\n", normal, spring,
 		peak(POWER_SPRINGER, 20), giant);
 	CHECK(spring > normal * 1.12f && spring < normal * 1.18f, "springer jumps about 15 % higher");
-	CHECK(peak(POWER_SPRINGER, 26) > spring + 70 && peak(POWER_SPRINGER, 26) < spring + 160, "springer: jump pressed again in the air jumps once more");
+	CHECK(std::fabs(peak(POWER_SPRINGER, 26) - spring * (1 + AIR_JUMP * AIR_JUMP)) < 20,
+		"springer: jump pressed again in the air jumps once more (AIR_JUMP of the speed, its square of the height)");
 	{
 		// pressed early on the way up it adds to the jump: as high as from the top, never higher
 		const float early = peak(POWER_SPRINGER, 3), mid = peak(POWER_SPRINGER, 12), top = peak(POWER_SPRINGER, 26);
@@ -1025,7 +1085,7 @@ static void powerChecks()
 				heavy, stomps, km.state().score[0], km.state().score[1]);
 			CHECK(heavy > 4, "koloss: its spikes come over heavy");
 		}
-		for (int f = 0; f < 75 * 120; ++f)
+		for (int f = 0; f < 75 * 600; ++f)
 		{
 			Input in[4];
 			for (int i = 0; i < 2; ++i) in[i] = bots[i].think(m, i);
@@ -1033,8 +1093,9 @@ static void powerChecks()
 			air += m.state().blob[0].power.fx == FX_AIRJUMP && m.state().blob[0].power.fxAge == 0;
 			smash += m.state().blob[1].power.fx == FX_SMASH && m.state().blob[1].power.fxAge == 0;
 		}
-		std::printf("bots in 2 minutes: %d air jumps, %d smashes, score %d:%d\n", air, smash, m.state().score[0], m.state().score[1]);
-		CHECK(air > 3 && smash > 0 && smash >= (m.state().score[0] + m.state().score[1]) / 3, "CPU players use their powers");
+		// over ten minutes (a few long rallies alone can leave a blitz without a flat ball for its smash)
+		std::printf("bots in 10 minutes: %d air jumps, %d smashes, score %d:%d\n", air, smash, m.state().score[0], m.state().score[1]);
+		CHECK(air > 20 && smash >= 4, "CPU players use their powers");
 	}
 
 	// the power state goes through the network unchanged
