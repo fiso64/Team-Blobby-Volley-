@@ -14,7 +14,8 @@ namespace
 	// menus, at rest in a match and caught up at most; the lineup's stage
 	const float BEACH_MENU = 0.8f, BEACH_MATCH = 0.6f;
 	const float CROWD_MENU = 0.3f, CROWD = 0.45f, CROWD_UP = 0.7f;
-	const float STAGE = 0.5f;
+	const float STAGE = 0.5f, STAGE_HOT = 0.75f;
+	const float AFTER = 0.55f;   // the winners' stage
 	const int RALLY_FROM = 3, RALLY_FULL = 14;       // touches: the crowd gets caught up from .. to
 	const float HARD_BALL = 17.f;                     // a ball this fast saved by the other side: a big moment
 	const unsigned BIG_WINDOW = 2500;                 // ms: a point this soon after a big moment is a big one
@@ -96,10 +97,13 @@ void Ambience::step()
 	const unsigned now = SDL_GetTicks();
 	const float dt = mLastTick ? std::min(0.25f, (now - mLastTick) / 1000.f) : 0.f;
 	mLastTick = now;
+	mAfter = mMatchFrame ? -1 : mAfterFrame;
+	mAfterFrame = -1;
 	mMatch = mMatchFrame;
-	mLineup = mLineupFrame && !mMatch;
+	mLineup = mLineupFrame && !mMatch && mAfter < 0;
 	// how much the stadium is in view: the main menu's pictures in their fade, else the background chosen
 	const float stadiumMix = !mMatch && !mLineup && mMenuFrame >= 0 ? mMenuFrame : mStadium ? 1.f : 0.f;
+	const bool staged = mLineup || mAfter >= 0;   // a dark stage: no beach, no crowd
 	mMatchFrame = mLineupFrame = false;
 	mMenuFrame = -1.f;
 	if (!mMatch)
@@ -113,8 +117,33 @@ void Ambience::step()
 	const float up = std::max(rally * 0.7f, mSurge);
 
 	// the lineup: its stage alone; else the beach or the stadium's crowd
-	const float beach = mLineup ? 0.f : 1 - stadiumMix, stadium = mLineup ? 0.f : stadiumMix;
-	loop(mStage, "sounds/amb_stage.wav", mLineup ? STAGE : 0.f, mStageLevel);
+	const float beach = staged ? 0.f : 1 - stadiumMix, stadium = staged ? 0.f : stadiumMix;
+	loop(mAfterWin, "sounds/amb_after_win.wav", mAfter == 1 ? AFTER : 0.f, mWinLevel);
+	loop(mAfterLose, "sounds/amb_after_lose.wav", mAfter == 0 ? AFTER : 0.f, mLoseLevel);
+	// START: the energy charging into the FIGHT, the stage turning hot; cut away in the rush into the match
+	const float count = mLineup ? mCountFrame : -1.f;
+	mCountFrame = -1.f;
+	if (count >= 0 && mCount < 0)
+		mCharge = mSound.playAmbient("sounds/stage_charge.wav", 0.9f);
+	if (count < 0 && mCharge)
+	{
+		if (mCount >= 0 && mCount < 3.f)
+			mSound.fadeOut(mCharge, 0.3f);   // START taken back
+		mCharge = 0;
+	}
+	if (count >= 3.15f && !mRushed)
+	{
+		mSound.fadeOut(mStage, 0.35f);
+		mSound.fadeOut(mStageHot, 0.35f);
+		mStage = mStageHot = 0;
+		mRushed = true;
+	}
+	if (count < 0)
+		mRushed = false;
+	mCount = count;
+	const float h = count >= 0 ? std::min(1.f, count / 3.f) : 0.f, heat = h * h * (3 - 2 * h);
+	loop(mStage, "sounds/amb_stage.wav", mLineup && !mRushed ? STAGE * (1 - 0.6f * heat) : 0.f, mStageLevel);
+	loop(mStageHot, "sounds/amb_stage_hot.wav", mLineup && !mRushed ? STAGE_HOT * heat : 0.f, mHotLevel);
 	loop(mBeach, "sounds/amb_beach.wav", beach * (mMatch ? BEACH_MATCH : BEACH_MENU), mBeachLevel);
 	loop(mCrowd, "sounds/amb_crowd.wav", stadium * (mMatch ? CROWD * (1 - 0.4f * up) : CROWD_MENU), mCrowdLevel);
 	loop(mCrowdUp, "sounds/amb_crowd_up.wav", mMatch ? stadium * CROWD_UP * up : 0.f, mUpLevel);

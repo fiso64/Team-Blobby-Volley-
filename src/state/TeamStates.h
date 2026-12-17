@@ -17,6 +17,29 @@ online (rooms, seats, bots, the game itself).
 #include "state/Finale.h"
 #include "state/PowerSounds.h"
 
+/// a point made felt (the team matches, the classic ones in GameState for its sound): its sound, for this device's
+/// side (mine, -1: none of its own: two players on both sides, or watching) won or lost, at the ball; the court's
+/// hit there (CourtView::SE_POINT / SE_POINT_LOST, given again for a while: none lost) and the score flashing in the
+/// scorers' colour
+class PointShow
+{
+public:
+	/// the sound of a point for side scorer (heard at pan); returns whether it counts as won for this device
+	static bool sound(SoundManager& sm, int scorer, int mine, float pan);
+	/// a point for side scorer, the ball at ball (the court's x), in the scorers' colour
+	void point(SoundManager& sm, int scorer, int mine, const Vector2& ball, float width, const Color& col);
+	/// into the court's view: the hits of the last moments
+	void into(CourtView& v) const;
+	/// the score's flash for side (0 .. 1) and its colour
+	float flash(int side) const;
+	Color color(int side) const { return mCol[side & 1]; }
+private:
+	std::vector<CourtView::StageEvent> mEvents;
+	std::vector<unsigned> mAt;
+	unsigned mFlashAt[2] = {0, 0};
+	Color mCol[2];
+};
+
 class InputSource;
 class LocalInputSource;
 class IMGUI;
@@ -151,6 +174,8 @@ public:
 		bool whiteOut = false;   // the countdown has burnt out to white: the match should come out of it (whiteIn)
 	};
 	Result draw(IMGUI& imgui, const Setup& s, const std::function<void(const std::string&, float)>& sound);
+	/// seconds since START as last drawn (the countdown: 3 to the FIGHT, then the rush), below 0 before it
+	float countSeconds() const { return mCountSeconds; }
 
 private:
 	void label(IMGUI& imgui, const Setup& s, int seat, float cx, float y, float w, int infoLines, Result& out);
@@ -168,6 +193,7 @@ private:
 	bool mShowFull = false;
 	float mSlamTime = -100;
 	int mShowCount = -1;
+	float mCountSeconds = -1.f;
 	float mCountTime = -100;
 	float mCountStart = -100;   // when this countdown began
 	bool mWhiteSent = false;
@@ -211,6 +237,7 @@ private:
 	std::vector<Vector2> mTrail[4];
 	bool mIntroPlayed = false, mPaused = false;
 	int mLastScore[2] = {0, 0};
+	PointShow mPoints;           // a point made felt: its sound, the court's hit, the score flashing
 	Finale mFinale;   // the match is over: the touchdown, the winners' stage
 	PowerSounds mPowerSounds;
 };
@@ -310,6 +337,7 @@ private:
 	bool mQuitAsked = false;
 	RulesEditor mEditor;
 	int mLastScore[2] = {0, 0};
+	PointShow mPoints;           // a point made felt: its sound, the court's hit, the score flashing
 	// the own blob (team/Power.h; config.xml power_left)
 	int mPower = 0;
 

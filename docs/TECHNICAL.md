@@ -329,7 +329,10 @@ own pictures (nightly: a camera over both, fading from one to the other) are hea
 pass `RenderManager::menuStadium()` (how much of the stadium is in view, in the fade too) to `menu()` each frame,
 the beach and the murmur crossfading with it. The lineup (`MatchStage::draw`'s states) calls `lineup()` each frame:
 its stage alone (`amb_stage.wav`, made: a breathing drone, a heartbeat at 90 bpm, risers, electric buzz and
-sparks). A state showing a match or its finale calls `inMatch()` each frame; at the stadium two crowd loops play
+sparks). `lineup(count)` takes `MatchStage::countSeconds()` (seconds since START): with START `stage_charge.wav`
+plays once (3 s, into the FIGHT; faded if START is taken back) and `amb_stage_hot.wav` (the heartbeat at 180 bpm, the
+drone open wider, crackling) crossfades in over the countdown; at 3.15 s both stage loops fade out in 0.35 s (the
+rush). A state showing a match or its finale calls `inMatch()` each frame; at the stadium two crowd loops play
 then, the murmur and the caught up one, their mix by `max(rally, surge)`: the rally's touches (`touch`, from 3 to 14), a big moment's surge
 (`moment`: `PowerSounds`' `Audio::moment` at a two or three orb smash, a big stomp, a heavy receive; a ball faster
 than 17 received by the other side), dying away in 3.5 s. A point (`point`: team `Event::POINT`, a classic score
@@ -465,5 +468,20 @@ channel 150, the rectangle zoomed slowly in, kicked at the slam), lit in the win
 many: the winners in front stand in the lineup's idles (`stageIdle`, `neckCrack`, shared with `MatchStage::draw`), from
 the headline's slam powered up (`blobCharge` beating with it, trembling); the beaten
 ones lie behind (tilted 86 degrees about the feet, dark, twitching now and then). `step` returns the button pressed
-(`Finale::COG`: the cog); no buttons: drawn only, for a prompt over it. Its sounds, `finale_touchdown.wav` and
-`finale_rush.wav`, are made by `tools/finalesounds.py` (with `stagesounds.py`'s helpers).
+(`Finale::COG`: the cog); no buttons: drawn only, for a prompt over it. Its sounds: `finale_rush.wav` is made by
+`tools/finalesounds.py` (with `stagesounds.py`'s helpers); `finale_touchdown.wav` (one big long boom),
+`finale_game.wav` (GAME!, at 0.7 under the boom),
+`finale_land.wav` (a winner landing), `finale_victory.wav` and `finale_defeat.wav` (the headline) by
+`tools/pointsounds.py`. `start`'s `mySide` (the device's side, -1 none of its own) picks them: won (or watching) the
+victory, else the defeat. On the stage the states call `Ambience::afterMatch(Finale::won())`, not `inMatch()`:
+`amb_after_win.wav` (a warm major pad breathing, embers) or `amb_after_lose.wav` (a low minor pad, a cold wind, a
+far rumble), made by `tools/ambiencesounds.py`; not the beach, the crowd or the lineup's tension. The court's events share
+one rising id (`nextCourtEventId`), the renderer handling each once.
+
+A point (team matches: `PointShow`, the state's `mPoints`): `PointShow::sound` plays `point_win.wav` (0.9) for this
+device's side, `point_lose.wav` (0.7) for the other (none of its own: `point_win` at 0.6), at the ball; `point` adds
+`SE_POINT` or `SE_POINT_LOST` where the ball came down (won: a flash, a shake, a ring in the scorers' colour, sparks;
+lost: a dull shake, a dark ring, dull sand, no flash), given again for half a second, and the score's flash (0.7 s, in
+the scorers' colour, `drawTeamMatch`). Online it follows the confirmed score, as the whistle does (a jump of more
+than a point, joining late, plays nothing). The classic matches play the sound only (`GameState::presentGame`, by
+`ownSide`). The winning point is the finale's.

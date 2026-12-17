@@ -168,9 +168,9 @@ unsigned SoundManager::startLoop(const std::string& filename, float gain, float 
 	return id;
 }
 
-bool SoundManager::playAmbient(const std::string& filename, float volume, float pan)
+unsigned SoundManager::playAmbient(const std::string& filename, float volume, float pan)
 {
-	return start(filename, volume, pan, false, true) != 0;
+	return start(filename, volume, pan, false, true);
 }
 
 void SoundManager::setLoopVolume(unsigned id, float gain)

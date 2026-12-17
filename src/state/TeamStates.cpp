@@ -94,9 +94,12 @@ namespace
 	/// a team match on the screen (online and local games): the court with the blobs' labels and dash trails
 	/// (recent positions of each dashing blob, kept in trail), and the score of scored (online: the confirmed state)
 	void drawTeamMatch(IMGUI& imgui, RenderManager& rm, const team::State& st, const team::State& scored, const team::Settings& set,
-		const std::vector<Color>& colors, const std::vector<std::string>& labels, std::vector<Vector2> (&trail)[4])
+		const std::vector<Color>& colors, const std::vector<std::string>& labels, std::vector<Vector2> (&trail)[4],
+		const PointShow* points = nullptr)
 	{
 		CourtView view = viewOf(st, set.width, colors, set.power);
+		if (points)
+			points->into(view);
 		for (int i = 0; i < view.blobs && i < (int)labels.size(); ++i)
 			view.label[i] = labels[i];
 		for (int i = 0; i < st.slots && i < 4; ++i)
@@ -115,6 +118,11 @@ namespace
 		rm.drawCourt(view);
 
 		imgui.doOverlay(imgui.getNextId(), Vector2(320, 4), Vector2(480, 50), Color(0, 0, 0), 0.45);
+		// a point: its side of the score flashes in the scorers' colour
+		for (int s = 0; points && s < 2; ++s)
+			if (points->flash(s) > 0)
+				imgui.doOverlay(imgui.getNextId(), Vector2(s ? 400 : 320, 4), Vector2(s ? 480 : 400, 50), points->color(s),
+					0.75f * points->flash(s));
 		imgui.doText(imgui.getNextId(), Vector2(390, 9), std::to_string(scored.score[0]), TF_ALIGN_RIGHT);
 		imgui.doText(imgui.getNextId(), Vector2(400, 9), ":", TF_ALIGN_CENTER);
 		imgui.doText(imgui.getNextId(), Vector2(410, 9), std::to_string(scored.score[1]));
@@ -853,6 +861,58 @@ team::Input TeamOnlineState::localInput()
 		mPrevTarget);
 }
 
+bool PointShow::sound(SoundManager& sm, int scorer, int mine, float pan)
+{
+	// won: a hit and a bright chord ringing; lost: a heavy thud and a dark chord sinking; none of one's own: the
+	// scorers', softer
+	if (mine < 0)
+		sm.playSound("sounds/point_win.wav", 0.6f, pan);
+	else if (mine == scorer)
+		sm.playSound("sounds/point_win.wav", 0.9f, pan);
+	else
+		sm.playSound("sounds/point_lose.wav", 0.7f, pan);
+	return mine < 0 || mine == scorer;
+}
+
+void PointShow::point(SoundManager& sm, int scorer, int mine, const Vector2& ball, float width, const Color& col)
+{
+	const bool won = sound(sm, scorer, mine, SoundManager::panOf(ball.x, width));
+	CourtView::StageEvent e;
+	e.kind = won ? CourtView::SE_POINT : CourtView::SE_POINT_LOST;
+	e.blob = -1;
+	e.pos = Vector2(std::max(20.f, std::min(width - 20, ball.x)), GROUND_PLANE_HEIGHT_MAX - 6);
+	e.col = col;
+	e.id = nextCourtEventId();
+	const unsigned now = SDL_GetTicks();
+	mEvents.push_back(e);
+	mAt.push_back(now);
+	mFlashAt[scorer & 1] = now;
+	mCol[scorer & 1] = col;
+	// kept for a while (a frame not drawn loses none), then let go
+	while (!mAt.empty() && now - mAt.front() > 1500)
+	{
+		mAt.erase(mAt.begin());
+		mEvents.erase(mEvents.begin());
+	}
+}
+
+void PointShow::into(CourtView& v) const
+{
+	const unsigned now = SDL_GetTicks();
+	for (size_t i = 0; i < mEvents.size(); ++i)
+		if (now - mAt[i] < 500)
+			v.events.push_back(mEvents[i]);
+}
+
+float PointShow::flash(int side) const
+{
+	const unsigned at = mFlashAt[side & 1];
+	if (at == 0)
+		return 0;
+	const float t = (SDL_GetTicks() - at) / 1000.f;
+	return t < 0.7f ? (1 - t / 0.7f) * (1 - t / 0.7f) : 0.f;
+}
+
 // the crowd (Ambience) for a team match's events; before: the state they came from (the ball's speed, who touched
 // it last)
 static void crowdOf(Ambience& crowd, const std::vector<team::Event>& events, const team::State& before)
@@ -902,6 +962,15 @@ void TeamOnlineState::playSounds()
 	if (c.score[0] != mLastScore[0] || c.score[1] != mLastScore[1])
 	{
 		playSound(SoundManager::WHISTLE, ROUND_START_SOUND_VOLUME);
+		// the point made felt (the winning one is the finale's): for this player's side (watching: none)
+		const int scorer = c.score[1] > mLastScore[1] ? 1 : 0;
+		const bool fresh = c.score[0] + c.score[1] == mLastScore[0] + mLastScore[1] + 1;   // not a jump (joining late)
+		if (c.winner < 0 && fresh)
+		{
+			const int mine = mClient->spectating() || mClient->mySeat() < 0 ? -1 : mClient->side(mClient->mySeat());
+			mPoints.point(getApp().getSoundManager(), scorer, mine, mClient->display().ballPos, mClient->settings().width,
+				TEAM_COLOR[scorer][0]);
+		}
 		mLastScore[0] = c.score[0];
 		mLastScore[1] = c.score[1];
 	}
@@ -1504,6 +1573,7 @@ MatchStage::Result MatchStage::draw(IMGUI& imgui, const Setup& st, const std::fu
 		mShowCount = st.countdown;
 	}
 	const float charge = counting ? std::min(1.f, (3 - st.countdown + std::min(1.f, t - mCountTime)) / 3.f) : 0.f;
+	mCountSeconds = counting ? 3 - st.countdown + std::min(1.f, t - mCountTime) : -1.f;
 	const bool pv = st.preview != nullptr;
 
 	// START pressed: the lineup turns into a scene. Black bars slide in, the controls slide out, the camera
@@ -2002,8 +2072,8 @@ void TeamOnlineState::room(const team::RoomInfo& r)
 		st.preview = &demoView;
 	}
 
-	getApp().getAmbience().lineup();   // the crowd waiting for the fight
 	const MatchStage::Result res = mStage.draw(imgui, st, [this](const std::string& s, float v) { playSound(s, v); });
+	getApp().getAmbience().lineup(mStage.countSeconds());   // the stage's sound, flaring up with START
 	if (res.whiteOut)
 		getApp().getRenderManager().whiteIn(0.3f, 0.55f);
 	if (res.togglePreview)
@@ -2336,8 +2406,8 @@ void MatchSetupState::step_impl()
 		st.preview = &demoView;
 	}
 
-	getApp().getAmbience().lineup();   // the crowd waiting for the fight
 	const MatchStage::Result res = mStage.draw(imgui, st, [this](const std::string& s, float v) { playSound(s, v); });
+	getApp().getAmbience().lineup(mStage.countSeconds());   // the stage's sound, flaring up with START
 
 	if (res.whiteOut)
 		getApp().getRenderManager().whiteIn(0.3f, 0.55f);
@@ -2456,7 +2526,11 @@ void LocalTeamState::makeInputs()
 void LocalTeamState::step_impl()
 {
 	IMGUI& imgui = getIMGUI();
-	getApp().getAmbience().inMatch();   // the match and its finale: the crowd is there
+	// the match and the finale's touchdown: the crowd (or the beach); the winners' stage its own (won or lost)
+	if (mFinale.started() && mFinale.onStage())
+		getApp().getAmbience().afterMatch(mFinale.won());
+	else
+		getApp().getAmbience().inMatch();
 	const bool ended = mMatch->state().winner >= 0;
 	if (!mInput[0])
 		makeInputs();   // here: the app is known once the state runs
@@ -2506,6 +2580,22 @@ void LocalTeamState::step_impl()
 		if (c.score[0] != mLastScore[0] || c.score[1] != mLastScore[1])
 		{
 			playSound(SoundManager::WHISTLE, ROUND_START_SOUND_VOLUME);
+			// the point made felt (the winning one is the finale's): won or lost for the side the players here
+			// are on (none of their own: players on both sides, or only bots)
+			const int scorer = c.score[1] > mLastScore[1] ? 1 : 0;
+			if (c.winner < 0)
+			{
+				int mine = -1;
+				bool both = false;
+				for (int i = 0; i < c.slots && i < (int)mSeats.size(); ++i)
+					if (mSeats[i].player >= 0)
+					{
+						both = both || (mine >= 0 && mine != c.blob[i].side);
+						mine = c.blob[i].side;
+					}
+				mPoints.point(getApp().getSoundManager(), scorer, both ? -1 : mine, c.ballPos, mSet.width,
+					TEAM_COLOR[scorer][0]);
+			}
 			mLastScore[0] = c.score[0];
 			mLastScore[1] = c.score[1];
 		}
@@ -2542,7 +2632,7 @@ void LocalTeamState::step_impl()
 				players.push_back(p);
 			}
 			mFinale.start(viewOf(st, mSet.width, colors, mSet.power), st.ballVel, players, st.winner, st.score[0], st.score[1],
-				winHeadline(players, st.winner, mySide));
+				winHeadline(players, st.winner, mySide), mySide);
 		}
 		InputManager& im = getInputMgr();
 		const int r = mFinale.step(imgui, getApp().getRenderManager(), {"OK", "PLAY AGAIN", Finale::COG}, im.exit(), im.click(),
@@ -2555,7 +2645,7 @@ void LocalTeamState::step_impl()
 			switchState(new MatchSetupState());              // NEXT MATCH first
 		return;
 	}
-	drawTeamMatch(imgui, getApp().getRenderManager(), st, st, mSet, colors, labels, mTrail);
+	drawTeamMatch(imgui, getApp().getRenderManager(), st, st, mSet, colors, labels, mTrail, &mPoints);
 
 	// pause: the box under the score, as in the other game modes; Escape or a click on it
 	if (!mPaused)
@@ -2641,11 +2731,16 @@ void TeamOnlineState::game()
 			}
 			const team::State last = mClient->display();
 			mFinale.start(viewOf(last, mClient->settings().width, colors, mClient->settings().power), last.ballVel, players, w,
-				c.score[0], c.score[1], winHeadline(players, w, mClient->mySeat() >= 0 ? mClient->side(mClient->mySeat()) : -1));
+				c.score[0], c.score[1], winHeadline(players, w, mClient->mySeat() >= 0 ? mClient->side(mClient->mySeat()) : -1),
+				mClient->spectating() || mClient->mySeat() < 0 ? -1 : mClient->side(mClient->mySeat()));
 		}
 		InputManager& im = getInputMgr();
 		const bool chatOpen = mChatActive;
-		getApp().getAmbience().inMatch();   // the crowd stays for the finale
+		// the crowd stays for the touchdown; the winners' stage its own (won or lost)
+		if (mFinale.onStage())
+			getApp().getAmbience().afterMatch(mFinale.won());
+		else
+			getApp().getAmbience().inMatch();
 		const int r = mFinale.step(imgui, getApp().getRenderManager(), {"OK", "PLAY AGAIN"},
 			im.exit() && !chatOpen, im.click() && !chatOpen, [this](const std::string& s, float v) { playSound(s, v); });
 		chatStrip(mFinale.onStage());
@@ -2665,7 +2760,7 @@ void TeamOnlineState::game()
 		}
 		return;
 	}
-	drawTeamMatch(imgui, getApp().getRenderManager(), mClient->display(), c, mClient->settings(), colors, labels, mTrail);
+	drawTeamMatch(imgui, getApp().getRenderManager(), mClient->display(), c, mClient->settings(), colors, labels, mTrail, &mPoints);
 	if (std::getenv("BLOBBY_TEAM_DEBUG"))
 		imgui.doText(GEN_ID, Vector2(8, 584), "ahead " + std::to_string(mClient->framesAhead()) + " lead " +
 			std::to_string(mClient->lead()) + " ping " + std::to_string(mClient->ping()), TF_SMALL_FONT);

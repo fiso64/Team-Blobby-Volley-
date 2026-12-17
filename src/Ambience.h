@@ -18,8 +18,12 @@ public:
 
 	/// this frame shows a match (or its finale): the crowd is there
 	void inMatch() { mMatchFrame = true; }
-	/// this frame shows the lineup (the build-up to a match, on its dark stage): the stage's sound
-	void lineup() { mLineupFrame = true; }
+	/// this frame shows the lineup (the build-up to a match, on its dark stage): the stage's sound; count: seconds
+	/// since START (the countdown: 3 to the FIGHT, then the rush into the match), below 0 before it. With START the
+	/// stage flares up: the energy charging into the FIGHT, the stage turning hot; it cuts away in the rush
+	void lineup(float count = -1.f) { mLineupFrame = true; mCountFrame = count; }
+	/// this frame shows the winners' stage after the match: won (or watching) a warm glow, lost dark and quiet
+	void afterMatch(bool won) { mAfterFrame = won ? 1 : 0; }
 	/// the background shown in the menus and the matches (its file name): the stadium's crowd or the beach
 	void setBackground(const std::string& file);
 	/// this frame shows the main menu's own pictures: how much of the stadium (0 the palm beach .. 1;
@@ -41,10 +45,15 @@ private:
 	SoundManager& mSound;
 	bool mMatchFrame = false, mLineupFrame = false;
 	bool mMatch = false, mLineup = false;
+	int mAfterFrame = -1, mAfter = -1;   // the winners' stage: 1 won, 0 lost, -1 not shown
 	bool mStadium = false;
 	float mMenuFrame = -1.f;
-	unsigned mBeach = 0, mCrowd = 0, mCrowdUp = 0, mStage = 0;
-	float mBeachLevel = -1, mCrowdLevel = -1, mUpLevel = -1, mStageLevel = -1;
+	unsigned mBeach = 0, mCrowd = 0, mCrowdUp = 0, mStage = 0, mStageHot = 0, mAfterWin = 0, mAfterLose = 0;
+	float mBeachLevel = -1, mCrowdLevel = -1, mUpLevel = -1, mStageLevel = -1, mHotLevel = -1, mWinLevel = -1,
+		mLoseLevel = -1;
+	float mCountFrame = -1.f, mCount = -1.f;   // the lineup's countdown (seconds since START)
+	unsigned mCharge = 0;                      // its charge (stage_charge.wav)
+	bool mRushed = false;                      // the stage cut away (the rush into the match)
 	int mTouches = 0;           // in this rally
 	float mSurge = 0;           // a big moment's surge, dying away
 	unsigned mLastMoment = 0;   // ms

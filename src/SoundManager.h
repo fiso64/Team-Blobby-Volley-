@@ -80,7 +80,7 @@ class SoundManager : public ObjectCounter<SoundManager>
 		/// under the ambience volume
 		unsigned startLoop(const std::string& filename, float gain, float pan = 0.f);
 		void setLoopVolume(unsigned id, float gain);
-		bool playAmbient(const std::string& filename, float volume, float pan = 0.f);
+		unsigned playAmbient(const std::string& filename, float volume, float pan = 0.f);
 		/// still playing (a loop not started while muted, or one faded out, is not)
 		bool playing(unsigned id) const;
 		void setAmbience(float volume) { mAmbience = std::max(0.f, std::min(1.f, volume)); }

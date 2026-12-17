@@ -34,7 +34,6 @@ namespace
 	const float SLAM_AT = 1.3f;      // the headline
 	const float BUTTONS_AT = 2.0f;
 
-	unsigned gFinaleEventId = 1u << 28;
 
 	float clamp01(float x) { return std::max(0.f, std::min(1.f, x)); }
 	float smooth(float x) { x = clamp01(x); return x * x * (3 - 2 * x); }
@@ -78,7 +77,7 @@ CourtView Finale::classicView(const DuelMatchState& s, const Color& left, const 
 }
 
 void Finale::start(const CourtView& court, const Vector2& ballVel, const std::vector<Player>& players, int winner,
-	int scoreLeft, int scoreRight, const std::string& headline)
+	int scoreLeft, int scoreRight, const std::string& headline, int mySide)
 {
 	*this = Finale();
 	mStarted = true;
@@ -90,6 +89,7 @@ void Finale::start(const CourtView& court, const Vector2& ballVel, const std::ve
 		l.clear();
 	mPlayers = players;
 	mWinner = winner;
+	mWon = mySide < 0 || mySide == winner;
 	mScore[0] = scoreLeft;
 	mScore[1] = scoreRight;
 	mHeadline = headline;
@@ -115,6 +115,14 @@ bool Finale::onStage() const
 	return mStarted && (SDL_GetTicks() - mStartTicks) / 1000.f + mSkipBy >= STAGE_AT;
 }
 
+// the court's events (the finale's, the points': PointShow) share one rising count: the renderer handles each id once,
+// none lower than the last
+static unsigned gFinaleEventId = 1u << 28;
+unsigned nextCourtEventId()
+{
+	return ++gFinaleEventId;
+}
+
 void Finale::event(CourtView& v, CourtView::StageEventKind kind, int blob, const Vector2& pos, const Color& col)
 {
 	CourtView::StageEvent e;
@@ -122,7 +130,7 @@ void Finale::event(CourtView& v, CourtView::StageEventKind kind, int blob, const
 	e.blob = blob;
 	e.pos = pos;
 	e.col = col;
-	e.id = ++gFinaleEventId;
+	e.id = nextCourtEventId();
 	mEvents.push_back(e);
 	mEventTime.push_back(SDL_GetTicks() / 1000.f);
 	(void)v;
@@ -252,7 +260,7 @@ void Finale::court(IMGUI& imgui, RenderManager& rm, float t, const Sound& sound)
 	{
 		mTouchSent = true;
 		event(v, CourtView::SE_TOUCHDOWN, -1, Vector2(v.ball.x, GROUND_PLANE_HEIGHT_MAX - 6), brighter(mWinColor, 0.3f));
-		sound("sounds/finale_touchdown.wav", 1.f);
+		sound("sounds/finale_touchdown.wav", 1.f);   // one big long boom, alone
 	}
 
 	// the camera: pushing in on the ball, then over to the winners, then rushing into the first of them
@@ -304,7 +312,7 @@ void Finale::court(IMGUI& imgui, RenderManager& rm, float t, const Sound& sound)
 		if (!mGameSent)
 		{
 			mGameSent = true;
-			sound("sounds/stage_boom.wav", 0.9f);
+			sound("sounds/finale_game.wav", 0.7f);   // under the touchdown's boom
 		}
 		const float u = t - FREEZE;
 		float scale = 1 + 0.03f * std::sin(u * 5);
@@ -402,7 +410,7 @@ int Finale::stage(IMGUI& imgui, RenderManager& rm, float s, const std::vector<st
 				mLanded[k] = true;
 				event(v, CourtView::SE_LAND, -2 - k, Vector2(), Color());
 				event(v, CourtView::SE_BURST, -2 - k, Vector2(), powerColor(p.power));
-				sound("sounds/stage_boom.wav", 0.6f);
+				sound("sounds/finale_land.wav", 0.8f);
 				sound("sounds/stage_power_" + std::to_string(std::max(0, std::min(3, p.power))) + ".wav", 0.6f);
 			}
 			const float l = w - DROP;
@@ -438,7 +446,7 @@ int Finale::stage(IMGUI& imgui, RenderManager& rm, float s, const std::vector<st
 		}
 	}
 
-	// the headline slams in: the stage shakes, the crowd roars, each winner's power bursts out again
+	// the headline slams in: the stage shakes, the victory or the defeat sounds, each winner's power bursts out again
 	if (u >= 0 && !mSlamSent)
 	{
 		mSlamSent = true;
@@ -449,8 +457,10 @@ int Finale::stage(IMGUI& imgui, RenderManager& rm, float s, const std::vector<st
 			if (mPlayers[won[k]].power == team::POWER_KOLOSS)
 				event(v, CourtView::SE_LAND, -2 - k, Vector2(), Color());
 		}
-		sound("sounds/stage_boom.wav", 1.f);
-		sound("sounds/stage_crowd.wav", 0.8f);
+		// the stage shakes; the victory (bright brass stabs into a big chord) or the defeat (a bell tolling, a dark
+		// chord sinking): no crowd here, the stage is dark and empty
+		sound("sounds/stage_boom.wav", 0.7f);
+		sound(mWon ? "sounds/finale_victory.wav" : "sounds/finale_defeat.wav", 1.f);
 	}
 	const int firstWinner = (int)lost.size();
 	for (auto e : mEvents)

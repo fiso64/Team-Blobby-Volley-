@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """The finale's sounds (state/Finale.cpp), made from scratch like the stage's (tools/stagesounds.py):
 
-  finale_touchdown.wav  the winning point landing: a hit that stops time, then a deep, slowed-down boom with a long
-                        rumbling tail, sand hissing out
+  (finale_touchdown.wav, the winning point landing, is made by tools/pointsounds.py now: a big long boom)
   finale_rush.wav       the camera rushing into the winners: a whoosh rising into the white
 
 Run: python3 tools/finalesounds.py   (the same files every time: a fixed random seed)
@@ -76,8 +75,7 @@ def rush(rnd):
 
 def main():
     rnd = random.Random(4711)
-    l, r = touchdown(rnd)
-    write("finale_touchdown.wav", l, r)
+    touchdown(rnd)   # the old touchdown, not written (pointsounds.py makes it): drawn so the rush stays the same
     l, r = rush(rnd)
     write("finale_rush.wav", l, r)
 

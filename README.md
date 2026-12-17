@@ -95,7 +95,8 @@ This fork is not made by them and is not supported by them.
   murmuring in the menus (the main menu's sound following its camera from one to the other), in a match caught up
   by a long rally or a big moment (a two or three orb smash, a big stomp, a crushing receive, a hard ball
   saved), cheering every point (a long rally's or a big moment's with a roar) and roaring the match won; on the
-  lineup's dark stage a deep pulsing drone with electric crackle before the fight; "ambience"
+  lineup's dark stage a deep pulsing drone with electric crackle before the fight, flaring up with START (the
+  heartbeat doubling, the energy charging through the countdown into the FIGHT, cut in the rush); "ambience"
   in the options sets its volume (a click steps it down to off and back). Recorded sounds (credits in AUTHORS). Each
   power has its own effects,
   and each character its own look, in any colour, everywhere: SPRINGER wears an athletic headband,
@@ -133,7 +134,13 @@ This fork is not made by them and is not supported by them.
   hopping like a boxer, necks cracking now and then); the headline (YOU WIN, YOUR TEAM WINS, <NAME> WINS) slams in and
   burns like the VS, the winners power up with it, their auras beating to it, and
   the beaten ones lie knocked flat in the dark behind. A click or Escape cuts the slow motion short;
-  OK, PLAY AGAIN, the cog (NEXT MATCH first) and SAVE REPLAY (1 vs 1) come up under them.
+  OK, PLAY AGAIN, the cog (NEXT MATCH first) and SAVE REPLAY (1 vs 1) come up under them. Its sounds are your
+  side's: the touchdown one big long boom, thunder rolling off, GAME! a gong strike under it, each winner slamming
+  down, and with the headline a victory or a defeat; under the stage a warm glow when you won (or watched), dark
+  and quiet when you lost.
+- Points are felt: won for your side, a short arena stinger (da-DAAA), a flash and a ring in your colour where the ball
+  came down, sparks; lost, a heavy thud and a dark chord sinking, a dark ring on the sand, no flash (watching, or
+  players on both sides: the scorers' version, softer). The score flashes in the scorers' colour.
 - INPUT DELAY in Options (0 to 3 frames, default 1, online team games): your own blob reacts that many
   frames (13 ms each) later, and the other players and the ball need that much less prediction,
   so they are drawn more accurately (80 ms ping, 2 vs 2: the ball 30 % closer to its true place

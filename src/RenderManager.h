@@ -77,7 +77,9 @@ struct CourtView
 	struct Plate { Vector2 center; float w, h; Color col; float alpha; };
 	std::vector<Plate> plates;            // slanted banners (behind names, behind START)
 	// SE_TOUCHDOWN: the winning point lands (the court: the ball's impact, in col)
-	enum StageEventKind { SE_LAND, SE_BOOT, SE_BURST, SE_SLAM, SE_COUNT, SE_FIGHT, SE_TOUCHDOWN };
+	// SE_POINT: a point for this device's side (or, with none of its own, any), where the ball came down, in the
+	// scorers' colour: a flash, a ring, sparks. SE_POINT_LOST: one for the other side: a dark ring, dull sand, no flash
+	enum StageEventKind { SE_LAND, SE_BOOT, SE_BURST, SE_SLAM, SE_COUNT, SE_FIGHT, SE_TOUCHDOWN, SE_POINT, SE_POINT_LOST };
 	struct StageEvent { StageEventKind kind; int blob; Vector2 pos; Color col; unsigned id; };   // id: 0 if left out
 	// what happened lately: dust, bursts, shakes, flashes. Each has its own id (rising) and is handled once: they
 	// are given again for a while, so that none is lost when a frame is not drawn

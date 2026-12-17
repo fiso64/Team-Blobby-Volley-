@@ -14,6 +14,12 @@ recordings, downloaded here (into build/ambience-src, not in the repository):
                        open air
   amb_stage.wav        the lineup's dark stage before the fight, a seamless loop (16 s), made: a deep drone
                        breathing, a heartbeat of sub thumps, risers, a faint electric buzz and sparks
+  amb_stage_hot.wav    the same once START is pressed (a loop, crossfaded in through the countdown): the heartbeat
+                       twice as fast, the drone open wider, crackling all over
+  stage_charge.wav     3 s, once, START into the FIGHT: the energy charging, rising and opening
+  amb_after_win.wav    the winners' stage after the fight, won or watching (a loop, 16 s, made): a warm glow, a slow
+                       major pad breathing, embers crackling
+  amb_after_lose.wav   the same, lost: dark and quiet, a low minor pad, a cold wind, a far rumble
   amb_gull1..4.wav     a gull far off, now and then
   amb_crowd.wav        the crowd at rest, a seamless loop: a crowd's murmur
   amb_crowd_up.wav     the crowd caught up, a seamless loop: cheering and chatter (a rally, a big moment), its own
@@ -224,11 +230,13 @@ def periodic(x, fn):
     return fn(np.concatenate([x, x, x]))[n:2 * n]
 
 
-def stage():
+def stage(hot=False):
     """16 s, looping (every part repeats exactly over it): the lineup's dark stage before the fight, made (no
     recording is this): a deep drone (A and E, detuned saws) its filter breathing open every 8 s, a heartbeat of a
     sub thump at 90 bpm (every fourth beat harder), a noise riser into every eighth beat, a faint electric buzz and
-    sparks now and then (the stage's lightning); in the open air"""
+    sparks now and then (the stage's lightning); in the open air. hot: the same stage once START is pressed (the
+    countdown): the heartbeat twice as fast, the drone breathing faster and open wider, its octave up front, the
+    electricity crackling all over"""
     T = 16.0
     n = int(T * RATE)
     t = np.arange(n) / RATE
@@ -237,18 +245,21 @@ def stage():
     for f, g in ((55.0, 1.0), (55.25, 0.8), (82.5, 0.55), (82.75, 0.45), (110.0, 0.3)):
         drone += g * signal.sawtooth(2 * np.pi * f * t)
     dark = periodic(drone, lambda x: P.filt(x, "lowpass", 160, 2))
-    bright = periodic(drone, lambda x: P.filt(x, "lowpass", 1500, 2))
-    breath = 0.5 - 0.5 * np.cos(2 * np.pi * t / 8.0)
+    bright = periodic(drone, lambda x: P.filt(x, "lowpass", 2600 if hot else 1500, 2))
+    breath = 0.5 - 0.5 * np.cos(2 * np.pi * t / (2.0 if hot else 8.0))
+    if hot:
+        breath = 0.4 + 0.6 * breath
     drone = dark * (1 - breath) + bright * breath
     # its octave above (A and E again), for presence on small speakers, opening with the breath
     high = sum(g * signal.sawtooth(2 * np.pi * f * t) for f, g in ((220.0, 1.0), (220.5, 0.8), (330.0, 0.6)))
-    high = periodic(high, lambda x: P.filt(x, "lowpass", 1800, 2)) * (0.35 + 0.65 * breath)
-    # the heartbeat: 90 bpm, 24 beats
-    beat = 60 / 90.0
+    high = periodic(high, lambda x: P.filt(x, "lowpass", 3000 if hot else 1800, 2)) * (0.35 + 0.65 * breath)
+    # the heartbeat: 90 bpm, 24 beats (hot: 180, 48)
+    beats = 48 if hot else 24
+    beat = T / beats
     pulse = np.zeros(n)
     m = int(0.5 * RATE)
     tt = np.arange(m) / RATE
-    for k in range(24):
+    for k in range(beats):
         f0, f1 = (120, 45) if k % 4 == 0 else (95, 48)
         freq = f1 + (f0 - f1) * np.exp(-tt * 30)
         hit = np.sin(2 * np.pi * np.cumsum(freq) / RATE) * np.exp(-tt * (9 if k % 4 == 0 else 13))
@@ -264,7 +275,7 @@ def stage():
     swell = P.sweep_bp(ns, 400, 3500, q=2.0) * u ** 2.5
     tail = int(0.03 * RATE)
     swell[-tail:] *= np.linspace(1, 0, tail)   # no click where it meets the beat
-    for k in (8, 16, 24):
+    for k in range(8, beats + 1, 8):
         idx = (np.arange(rl) + int(k * beat * RATE) - rl) % n
         np.add.at(riser, idx, swell)
     # the electricity: a buzz (100 Hz, its harmonics, flickering) and sparks
@@ -272,7 +283,7 @@ def stage():
     flick = periodic(rng.uniform(0, 1, n), lambda x: P.filt(x, "lowpass", 6, 1))
     buzz = periodic(buzz, lambda x: P.filt(x, "bandpass", [600, 3000], 2)) * (0.3 + 0.7 * flick / flick.max())
     sparks = np.zeros(n)
-    for k in range(10):
+    for k in range(40 if hot else 10):
         a = rng.uniform(0, T)
         ln = int(rng.uniform(0.05, 0.25) * RATE)
         burst = rng.uniform(-1, 1, ln) * (rng.random(ln) < 0.08) * np.exp(-np.arange(ln) / ln * 4)
@@ -281,16 +292,89 @@ def stage():
 
     def norm(x):
         return x / max(1e-9, np.sqrt((x ** 2).mean()))
-    mono = norm(drone) * 0.45 + norm(high) * 0.22 + norm(pulse) * 0.55 + norm(riser) * 0.18 + norm(buzz) * 0.05 + norm(sparks) * 0.06
+    mono = norm(drone) * 0.45 + norm(high) * (0.35 if hot else 0.22) + norm(pulse) * 0.55 + norm(riser) * 0.18 \
+        + norm(buzz) * (0.1 if hot else 0.05) + norm(sparks) * (0.12 if hot else 0.06)
     # a little width: the drone's two ears slightly apart, the rest in the middle
     side = periodic(norm(drone), lambda x: P.filt(x, "bandpass", [200, 900], 2)) * 0.08
     return air([mono + side, mono - side], decay=3.0, mix=0.3, bright=4000)
+
+
+def after(won):
+    """16 s, looping (every part whole cycles over it): the winners' stage after the fight, not the lineup's tension
+    (no heartbeat, no buzz). Won (or watching): a warm glow, a slow A major pad breathing open every 8 s over a low A,
+    embers crackling now and then, a little air. Lost: dark and quiet, a low A minor pad barely opening, a cold wind
+    rising and falling, a far rumble now and then"""
+    T = 16.0
+    n = int(T * RATE)
+    t = np.arange(n) / RATE
+
+    def q(f):
+        return round(f * T) / T   # whole cycles over the loop
+
+    def pad(freqs, lo, hi, period):
+        y = np.zeros(n)
+        for f in freqs:
+            for d in (-1, 1):
+                y += signal.sawtooth(2 * np.pi * (q(f) + d / T) * t)
+        dark = periodic(y, lambda x: P.filt(x, "lowpass", lo, 2))
+        bright = periodic(y, lambda x: P.filt(x, "lowpass", hi, 2))
+        b = 0.5 - 0.5 * np.cos(2 * np.pi * t / period)
+        return dark * (1 - b) + bright * b
+
+    def norm(x):
+        return x / max(1e-9, np.sqrt((x ** 2).mean()))
+    if won:
+        body = pad([110.0, 164.8, 220.0, 277.2, 329.6], 600, 1800, 8.0)
+        low = np.sin(2 * np.pi * q(55.0) * t)
+        embers = np.zeros(n)
+        for k in range(18):
+            a = rng.uniform(0, T)
+            ln = int(rng.uniform(0.04, 0.12) * RATE)
+            burst = rng.uniform(-1, 1, ln) * (rng.random(ln) < 0.05) * np.exp(-np.arange(ln) / ln * 5)
+            np.add.at(embers, (np.arange(ln) + int(a * RATE)) % n, burst)
+        embers = periodic(embers, lambda x: P.filt(x, "bandpass", [2000, 8000], 2))
+        airy = periodic(rng.uniform(-1, 1, n), lambda x: P.filt(x, "bandpass", [3000, 7000], 2))
+        mono = norm(body) * 0.6 + norm(low) * 0.25 + norm(embers) * 0.08 + norm(airy) * 0.03
+    else:
+        body = pad([55.0, 82.4, 110.0, 130.8], 220, 520, 16.0)
+        wind = periodic(rng.uniform(-1, 1, n), lambda x: P.filt(x, "bandpass", [250, 1100], 2))
+        gust = periodic(rng.uniform(0, 1, n), lambda x: P.filt(x, "lowpass", 0.4, 1))
+        gust = (gust - gust.min()) / max(1e-9, gust.max() - gust.min())
+        far = np.zeros(n)
+        for a in (3.0, 11.5):
+            m = int(2.5 * RATE)
+            r = P.filt(rng.uniform(-1, 1, m), "lowpass", 120, 2) * np.sin(np.linspace(0, np.pi, m)) ** 2
+            np.add.at(far, (np.arange(m) + int(a * RATE)) % n, r)
+        mono = norm(body) * 0.6 + norm(wind) * gust * 0.22 + norm(far) * 0.2
+    side = periodic(norm(body), lambda x: P.filt(x, "bandpass", [200, 900], 2)) * 0.08
+    return air([mono + side, mono - side], decay=2.0, mix=0.35, bright=4000)
+
+
+def charge():
+    """3 s, once, from START into the FIGHT (the stage's last boom lands on its end): the energy charging, a deep
+    roar gliding up an octave and more and opening, a driven sub gliding up under it, a noise sweep climbing over
+    it, sparks thickening"""
+    L = 3.0
+    n = int((L + 0.02) * RATE)
+    u = np.clip(np.arange(n) / RATE / L, 0, 1)
+    x = P.roar(n, 0.0, L, 55, 150, 300, 4000, 1.0, curve=2.0)
+    sweep = P.sweep_bp(P.filt(rng.uniform(-1, 1, n), "highpass", 200, 2), 300, 7000, q=2.5, curve=2.0) * u ** 2.2 * 0.8
+    sparks = P.settle(n, 0.3, L - 0.3, 160, 3000, 10000, 0.5) * u
+    # its weight: a sub gliding up 40 .. 110 Hz, driven (harmonics: heard on small speakers), swelling
+    f = 40 + 70 * u ** 1.6
+    sub = np.tanh(2.5 * np.sin(2 * np.pi * np.cumsum(f) / RATE)) * (0.2 + 0.8 * u ** 1.5)
+    y = (x * 1.5 + sweep * 0.6 + sparks + sub * 1.2) * np.minimum(1, (np.arange(n)[::-1] / RATE) / 0.02)   # cut on the boom
+    return P.hall(y, 1.0, 4, 0.18, bright=5000)
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
     write("amb_beach.wav", beach(), rate=RATE // 2)
     write("amb_stage.wav", stage(), rate=RATE // 2)
+    write("amb_stage_hot.wav", stage(hot=True), rate=RATE // 2)
+    write("stage_charge.wav", charge(), peak=0.5)
+    write("amb_after_win.wav", after(True), rate=RATE // 2)
+    write("amb_after_lose.wav", after(False), rate=RATE // 2)
     for k, u in enumerate(GULLS):
         g = decode(fetch(u, "gull%d.wav" % k))
         g = [P.filt(c, "lowpass", 4500, 2) for c in g]    # far off

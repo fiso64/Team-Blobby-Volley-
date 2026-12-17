@@ -29,6 +29,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "BlobbyApp.h"
 #include "SoundManager.h"
 #include "Ambience.h"
+#include "state/TeamStates.h"
 #include "IMGUI.h"
 #include "Updater.h"
 #include "Blood.h"
@@ -91,7 +92,14 @@ void GameState::presentGame()
 		if (mMatch->winningPlayer() != NO_PLAYER)
 			crowd.win();
 		else
+		{
 			crowd.point();
+			// the point made felt: won or lost for the side played here (none: both or neither)
+			const int scorer = s1 > mCrowdScore[1] ? 1 : 0;
+			const int mine = ownSide(0) != ownSide(1) ? (ownSide(0) ? 0 : 1) : -1;
+			PointShow::sound(getApp().getSoundManager(), scorer, mine,
+				SoundManager::panOf(mMatch->getBallPosition().x, MatchSettings::courtWidth()));
+		}
 		mCrowdLastSide = -1;
 	}
 	mCrowdScore[0] = s0;
@@ -263,7 +271,11 @@ bool GameState::displayWinningPlayerScreen(PlayerSide winner)
 int GameState::stepFinale(PlayerSide winner, PlayerSide mySide, const bool cpu[2], const std::vector<std::string>& buttons, bool exit)
 {
 	RenderManager& rm = getApp().getRenderManager();
-	getApp().getAmbience().inMatch();   // the crowd stays for the finale
+	// the crowd stays for the touchdown; the winners' stage its own (won or lost)
+	if (mFinale.started() && mFinale.onStage())
+		getApp().getAmbience().afterMatch(mFinale.won());
+	else
+		getApp().getAmbience().inMatch();
 	if (!mFinale.started())
 	{
 		std::vector<Finale::Player> players;
@@ -282,7 +294,7 @@ int GameState::stepFinale(PlayerSide winner, PlayerSide mySide, const bool cpu[2
 		}
 		const std::string headline = winner == mySide ? "YOU WIN" : players[winner].name + " WINS";
 		mFinale.start(Finale::classicView(mMatch->getState(), colors[0], colors[1]), mMatch->getBallVelocity(), players,
-			winner, mMatch->getScore(LEFT_PLAYER), mMatch->getScore(RIGHT_PLAYER), headline);
+			winner, mMatch->getScore(LEFT_PLAYER), mMatch->getScore(RIGHT_PLAYER), headline, mySide);
 	}
 	return mFinale.step(getIMGUI(), rm, buttons, exit, !buttons.empty() && getInputMgr().click(),
 		[this](const std::string& s, float v) { playSound(s, v); });

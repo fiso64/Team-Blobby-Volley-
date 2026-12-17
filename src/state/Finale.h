@@ -16,6 +16,9 @@ struct DuelMatchState;
 /// white; out of the white the winners' stage: the winning blobs make their entrances and celebrate, each in its
 /// character's way, fireworks and confetti, the result slammed in, the beaten ones slumped in the dark behind;
 /// then the buttons of the game that ended
+/// the next id of an event on the court (CourtView::StageEvent): rising, shared by all that give them there
+unsigned nextCourtEventId();
+
 class Finale
 {
 public:
@@ -31,9 +34,13 @@ public:
 
 	/// the winning point has just landed. court: the court as drawn now (its blobs are the players, in order),
 	/// ballVel: the ball's speed at the landing, winner: its side; headline: what the stage says ("YOU WIN")
+	/// mySide: the side of this device's players (-1: none of its own: watching, or players on both sides): its
+	/// sounds won or lost
 	void start(const CourtView& court, const Vector2& ballVel, const std::vector<Player>& players, int winner,
-		int scoreLeft, int scoreRight, const std::string& headline);
+		int scoreLeft, int scoreRight, const std::string& headline, int mySide = -1);
 	bool started() const { return mStarted; }
+	/// won for this device (or none of its own: watching, both sides)
+	bool won() const { return mWon; }
 	/// on the stage (the court part is over)
 	bool onStage() const;
 	/// one frame of it. buttons: the stage's buttons from left to right (COG: the cog); returns the index of the
@@ -63,6 +70,7 @@ private:
 	float mBallSpin = 0;
 	std::vector<Player> mPlayers;
 	int mWinner = 0;
+	bool mWon = true;    // won for this device (or none of its own): the sounds of the victory, else of the defeat
 	int mScore[2] = {0, 0};
 	std::string mHeadline;
 	Color mWinColor;              // the winners' colour (the first one's)

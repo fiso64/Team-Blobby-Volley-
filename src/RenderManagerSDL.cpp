@@ -3046,6 +3046,67 @@ void RenderManagerSDL::stageEvents(FxChannel& fx, const CourtView& v)
 				}
 				break;
 			}
+			case CourtView::SE_POINT:
+			case CourtView::SE_POINT_LOST:
+			{
+				// a point: smaller than the touchdown. Won: a flash, a shake, a bright ring in the scorers' colour,
+				// sparks flying up. Lost: no flash, a dull shake, a dark ring spreading on the sand, dull sand thrown
+				const bool won = e.kind == CourtView::SE_POINT;
+				const Color sand(236, 214, 165);
+				fx.trauma = std::max(fx.trauma, won ? 0.5f : 0.38f);
+				fx.punch = std::max(fx.punch, won ? 0.014f : 0.009f);
+				if (won)
+					fx.flash = std::max(fx.flash, 0.4f);
+				Ring a; a.pos = e.pos; a.maxAge = 28; a.radius = 220; a.width = 20; a.flat = true;
+				a.col = won ? sand : Color(60, 52, 44);
+				fx.rings.push_back(a);
+				if (won)
+				{
+					Ring b; b.pos = e.pos; b.maxAge = 26; b.radius = 280; b.width = 22; b.col = e.col; b.additive = true;
+					fx.rings.push_back(b);
+					Ring c; c.pos = e.pos; c.maxAge = 16; c.radius = 140; c.width = 16; c.col = Color(255, 255, 255); c.additive = true;
+					fx.rings.push_back(c);
+				}
+				else
+				{
+					Ring b; b.pos = e.pos; b.maxAge = 34; b.radius = 300; b.width = 26; b.col = Color(15, 12, 22);
+					fx.rings.push_back(b);
+				}
+				for (int n = 0; n < (won ? 34 : 24); ++n)
+				{
+					Particle q; q.kind = P_CHUNK;
+					const float ang = stageRnd(3.4f, 6.0f), sp = stageRnd(2, won ? 10 : 7);
+					q.pos = e.pos + Vector2(stageRnd(-12, 12), -2);
+					q.vel = Vector2(std::cos(ang) * sp, std::sin(ang) * sp);
+					q.gravity = 0.4f; q.drag = 0.985f; q.floor = e.pos.y + stageRnd(-4, 8);
+					q.maxLife = stageRnd(40, 80); q.size = stageRnd(2, 4);
+					q.col = won ? sand : Color(170, 150, 120); q.col2 = won ? Color(190, 160, 110) : Color(110, 95, 75);
+					fx.parts.push_back(q);
+				}
+				if (won)
+					for (int n = 0; n < 30; ++n)
+					{
+						Particle q; q.kind = P_STREAK;
+						const float ang = stageRnd(3.6f, 5.8f), sp = stageRnd(6, 15);
+						q.pos = e.pos;
+						q.vel = Vector2(std::cos(ang) * sp, std::sin(ang) * sp);
+						q.gravity = 0.15f; q.drag = 0.93f; q.maxLife = stageRnd(16, 30); q.size = stageRnd(3, 6);
+						q.col = Color(255, 255, 230); q.col2 = e.col; q.additive = true;
+						fx.parts.push_back(q);
+					}
+				else
+					for (int n = 0; n < 14; ++n)
+					{
+						Particle q; q.kind = P_SMOKE;
+						const float dir = n % 2 ? 1.f : -1.f;
+						q.pos = e.pos + Vector2(dir * stageRnd(0, 20), stageRnd(-6, 0));
+						q.vel = Vector2(dir * stageRnd(0.5f, 3.5f), -stageRnd(0.3f, 2.f));
+						q.drag = 0.94f; q.maxLife = stageRnd(35, 60); q.size = stageRnd(18, 34); q.grow = 1.08f;
+						q.col = Color(150, 135, 110); q.col2 = Color(90, 80, 70);
+						fx.parts.push_back(q);
+					}
+				break;
+			}
 			case CourtView::SE_TOUCHDOWN:
 			{
 				// the winning point lands: a dark impact frame (the ball glowing), a flash, the court shaken hard;
