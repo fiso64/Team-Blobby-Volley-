@@ -2019,7 +2019,9 @@ void RenderManagerSDL::drawCourt(const CourtView& view, const SDL_Rect* dest)
 	{
 		if (v.label[i].empty())
 			continue;
-		float x = d.x + v.blobPos[i].x * sx - v.label[i].size() * FONT_WIDTH_SMALL / 2.f;
+		const float lw = v.label[i].size() * FONT_WIDTH_SMALL;
+		float x = d.x + v.blobPos[i].x * sx - lw / 2.f;
+		x = std::max(d.x + 2.f, std::min(d.x + d.w - lw - 2, x));   // not off the court's edge
 		float y = d.y + (v.blobPos[i].y + oy - 70) * sy;
 		drawText(v.label[i], Vector2(x, y), TF_SMALL_FONT);
 	}
@@ -2928,6 +2930,39 @@ void RenderManagerSDL::spawnStageFx(FxChannel& fx, const CourtView& v)
 	}
 }
 
+void RenderManagerSDL::airHit(FxChannel& fx, const Vector2& pos, const Color& col, bool bright, float size)
+{
+	// a burst round the ball, the same to every side: nothing of it lies on the ground, no sand
+	Ring a; a.pos = pos; a.maxAge = 24; a.radius = 120 * size; a.width = 16; a.col = col; a.additive = bright;
+	fx.rings.push_back(a);
+	Ring b; b.pos = pos; b.maxAge = 14; b.radius = 70 * size; b.width = 12;
+	b.col = bright ? Color(255, 255, 255) : Color(90, 84, 100); b.additive = bright;
+	fx.rings.push_back(b);
+	const int n = int(26 * size);
+	for (int i = 0; i < n; ++i)
+	{
+		Particle q;
+		const float ang = 6.2831853f * (i + stageRnd(0, 0.8f)) / n, sp = stageRnd(4, 10) * std::sqrt(size);
+		const Vector2 out(std::cos(ang), std::sin(ang));
+		q.pos = pos + out * BALL_RADIUS;
+		if (bright)
+		{
+			q.kind = P_STREAK;
+			q.vel = out * sp;
+			q.drag = 0.92f; q.maxLife = stageRnd(14, 26); q.size = stageRnd(3, 6);
+			q.col = Color(255, 255, 230); q.col2 = col; q.additive = true;
+		}
+		else
+		{
+			q.kind = P_SMOKE;
+			q.vel = out * (sp * 0.45f);
+			q.drag = 0.93f; q.maxLife = stageRnd(24, 42); q.size = stageRnd(10, 20); q.grow = 1.06f;
+			q.col = Color(80, 74, 90); q.col2 = Color(40, 36, 48);
+		}
+		fx.parts.push_back(q);
+	}
+}
+
 void RenderManagerSDL::stageEvents(FxChannel& fx, const CourtView& v)
 {
 	unsigned newest = fx.lastEvent;
@@ -3007,6 +3042,11 @@ void RenderManagerSDL::stageEvents(FxChannel& fx, const CourtView& v)
 				fx.punch = std::max(fx.punch, won ? 0.014f : 0.009f);
 				if (won)
 					fx.flash = std::max(fx.flash, 0.4f);
+				if (e.air)
+				{
+					airHit(fx, e.pos, won ? e.col : Color(15, 12, 22), won, won ? 1.f : 0.85f);
+					break;
+				}
 				Ring a; a.pos = e.pos; a.maxAge = 28; a.radius = 220; a.width = 20; a.flat = true;
 				a.col = won ? sand : Color(60, 52, 44);
 				fx.rings.push_back(a);
@@ -3067,6 +3107,11 @@ void RenderManagerSDL::stageEvents(FxChannel& fx, const CourtView& v)
 				fx.trauma = 1.f;
 				fx.punch = std::max(fx.punch, 0.035f);
 				const Color sand(236, 214, 165);
+				if (e.air)
+				{
+					airHit(fx, e.pos, e.col, true, 1.7f);
+					break;
+				}
 				Ring a; a.pos = e.pos; a.maxAge = 34; a.radius = 300; a.width = 26; a.flat = true; a.col = sand;
 				fx.rings.push_back(a);
 				Ring b; b.pos = e.pos; b.maxAge = 22; b.radius = 190; b.width = 22; b.col = Color(255, 255, 255); b.additive = true;

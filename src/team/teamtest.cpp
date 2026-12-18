@@ -289,6 +289,8 @@ static void engineChecks()
 	}
 	// 0) serve toss: the server may throw the ball up and hit it again; a third touch
 	//    in a row is a double touch (2v2), and the toss does not use up a touch
+	//    (the same for the teammate whose turn it is not)
+	for (int who : {0, 1})
 	for (int maxT : {3, 1})
 	{
 		Settings set;
@@ -301,7 +303,7 @@ static void engineChecks()
 		{
 			State s = m.state();
 			s.servingSide = SIDE_LEFT; s.server[0] = 0;
-			s.ballPos = Vector2(s.blob[0].pos.x, s.blob[0].pos.y - 70);
+			s.ballPos = Vector2(s.blob[who].pos.x, s.blob[who].pos.y - 70);
 			s.ballVel = Vector2(0, 3);
 			m.setState(s);
 			for (int i = 0; i < 30; ++i)
@@ -309,16 +311,47 @@ static void engineChecks()
 				m.step(none);
 				for (auto& e : m.takeEvents())
 				{
-					if (e.type == Event::HIT && e.slot == 0) hits++;
+					if (e.type == Event::HIT && e.slot == who) hits++;
 					if (e.type == Event::FAULT_DOUBLE || e.type == Event::FAULT_TOUCHES) fault = true;
 				}
 			}
 			if (k == 1) touchesAfter2 = m.state().touches[0];
 		}
-		const std::string t = " (max touches " + std::to_string(maxT) + ")";
-		CHECK(hits >= 2 && touchesAfter2 == 1, ("serve toss: toss and hit by the server are allowed, the hit is touch 1" + t).c_str());
+		const std::string t = std::string(who ? " (the teammate" : " (the server") + ", max touches " + std::to_string(maxT) + ")";
+		CHECK(hits >= 2 && touchesAfter2 == 1, ("serve toss: toss and hit by the same blob are allowed, the hit is touch 1" + t).c_str());
 		CHECK(fault && hits == 3, ("serve toss: a third touch in a row is a fault" + t).c_str());
 	}
+	// 0a) every bot serves, from wherever it stands (a beginner once stopped a few px too far from its spot to jump)
+	for (int team : {1, 2})
+		for (int level = 0; level < 5; ++level)
+		{
+			int hung = 0;
+			for (float w : {800.f, 1400.f})
+				for (int k = 0; k < 160; ++k)
+				{
+					Settings set;
+					set.width = w;
+					for (auto& p : set.power) p = k % POWER_COUNT;
+					Match m(team == 2 ? std::vector<int>{SIDE_LEFT, SIDE_LEFT, SIDE_RIGHT, SIDE_RIGHT} : std::vector<int>{SIDE_LEFT, SIDE_RIGHT}, set);
+					State s = m.state();
+					s.servingSide = k / 4 % 2;
+					s.server[0] = s.server[1] = team == 2 ? k / 8 % 2 : 0;
+					if (s.servingSide == SIDE_RIGHT) s.ballPos.x = w - s.ballPos.x;
+					for (int i = 0; i < s.slots; ++i)
+						s.blob[i].pos.x = (s.blob[i].side ? w / 2 + 50 : 0) + std::fmod(k * 37.7f + i * 101.3f, w / 2 - 50);
+					m.setState(s);
+					std::vector<Bot> bots(s.slots, Bot(level));
+					for (int f = 0; f < 75 * 10 && !m.state().running; ++f)
+					{
+						Input in[MAX_SLOTS];
+						for (int i = 0; i < s.slots; ++i) in[i] = bots[i].think(m, i);
+						m.step(in);
+					}
+					hung += !m.state().running;
+				}
+			CHECK(hung == 0, ("bots serve from anywhere (team of " + std::to_string(team) + ", level " + std::to_string(level) + "): "
+				+ std::to_string(hung) + " hung").c_str());
+		}
 	// 0b) the wall does not give touches back: a team with its touches used up (last by the teammate in 2v2),
 	//     the ball off the wall onto the blob: too many touches
 	for (int team : {1, 2})

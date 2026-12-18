@@ -80,6 +80,10 @@ the two blobs of a team. Teammates bump into each other; walking towards each ot
 - `src/team/TeamMatch.*`: the team engine, separate from `PhysicWorld`/`DuelMatch`, so classic 1 vs 1 online play
   and replays stay unchanged. Same constants, so blobs move and hit exactly like in 1 vs 1.
 - `src/team/TeamBot.*`: the CPU player for team games (server bots, local team matches and the headless tests).
+- `src/team/BotHandicap.h`: what makes a CPU level weak (reacts late, misjudges the ball and its own place), shared by
+  the 1 vs 1 scripts (`ScriptedInputSource`) and the team bots. Before, the team bots had no such limits: every level
+  played back nearly every ball. `botbench returns` plays the same random balls at each level of both and counts how
+  many come back (BEGINNER on the 800 court: script 60 %, team of two 99 % before, 70 % now).
   Teammates decide alike from the same state: the one nearer the ball plays it (a tie: the lower slot), the other
   waits in the other half; with nothing to play (the ball over there, the other team serving) the one further from
   the net takes the back, the other the front, so they never push into each other (the sims count it).
@@ -132,7 +136,9 @@ the original's photographed ones; enlarged palms are sharpened like the original
 Classic online 1 vs 1 always uses the standard court and 3 touches (old clients and servers), and replays are
 only saved for standard rules.
 
-Serve toss (nightly, build 17): the serving blob's first touch only throws the ball up; it does not count as a
+Serve toss (nightly, build 17): the first touch only throws the ball up, whichever blob of the serving team makes it
+(team protocol 26; before, only the one whose turn it was, and the other's second hit was a double touch; its label
+says SERVE while the ball hangs); it does not count as a
 touch and the same blob may hit again (a third touch in a row is still a double touch in a team of two). In team
 games and local games; classic online games keep the server's rules (`IGameLogic::serveToss`).
 Dash (build 17, 18): the lone blob of a 2 vs 1 gets input bit 8: 10 frames at 2.6 times walking speed scaled by
@@ -485,7 +491,9 @@ device's side, `point_lose.wav` (0.9) for the other (none of its own: `point_win
 lost: a dull shake, a dark ring, dull sand, no flash), given again for half a second, and the score's flash (0.7 s, in
 the scorers' colour, `drawTeamMatch`). Online it follows the confirmed score, as the whistle does (a jump of more
 than a point, joining late, plays nothing). The classic matches too (`GameState`, by `ownSide`, the scorer's colour): their
-hits go to `RenderManager::setCourtEvents`. `PointShow` is in `state/PointShow.h`. (The SDL renderer draws every
+hits go to `RenderManager::setCourtEvents`. `PointShow` is in `state/PointShow.h`. A point by a
+mistake with the ball in the air (a double touch, too many touches) sets `StageEvent::air`: the hit is a burst at the
+ball (`airHit`), nothing on the sand; the touchdown the same. (The SDL renderer draws every
 classic match as a `CourtView` with `drawCourt`, as the team games: `drawGame` builds the view, and on the normal
 800 court adds the mouse marker and, without a back button, the flag. Its old sprite path, the original game's, is
 gone; the OpenGL renderer, not used in nightly, still has its own.) The winning point is the finale's.

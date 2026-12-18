@@ -20,13 +20,14 @@ bool PointShow::sound(SoundManager& sm, int scorer, int mine, float pan)
 	return mine < 0 || mine == scorer;
 }
 
-void PointShow::point(SoundManager& sm, int scorer, int mine, const Vector2& ball, float width, const Color& col)
+void PointShow::point(SoundManager& sm, int scorer, int mine, const Vector2& ball, bool ground, float width, const Color& col)
 {
 	const bool won = sound(sm, scorer, mine, SoundManager::panOf(ball.x, width));
 	CourtView::StageEvent e;
 	e.kind = won ? CourtView::SE_POINT : CourtView::SE_POINT_LOST;
 	e.blob = -1;
-	e.pos = Vector2(std::max(20.f, std::min(width - 20, ball.x)), GROUND_PLANE_HEIGHT_MAX - 6);
+	e.pos = Vector2(std::max(20.f, std::min(width - 20, ball.x)), ground ? GROUND_PLANE_HEIGHT_MAX - 6 : ball.y);
+	e.air = !ground;
 	e.col = col;
 	e.id = nextCourtEventId();
 	const unsigned now = SDL_GetTicks();

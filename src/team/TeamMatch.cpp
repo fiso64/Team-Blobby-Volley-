@@ -217,9 +217,11 @@ void Match::onHit(int i, float intensity)
 	int side = b.side;
 	mEvents.push_back({Event::HIT, (int8_t)i, (int8_t)side, intensity});
 
-	// serve toss, like in volleyball: the server's first touch only throws the ball
-	// up. It does not count as a touch, and the server may hit it again right away.
-	if (!wasRunning && i == slotOf(mS.servingSide, mS.server[mS.servingSide]))
+	// serve toss, like in volleyball: the first touch only throws the ball up. It does not count as a touch, and
+	// the same blob may hit it again right away. Whoever of the serving team makes it: the ball hangs in the back,
+	// where the one whose turn it is not may well stand (before, its next touch was a double touch, unless the ball
+	// came off the wall)
+	if (!wasRunning && side == mS.servingSide)
 	{
 		mS.touches[0] = mS.touches[1] = 0;
 		mS.lastTouch = i;

@@ -102,6 +102,11 @@ namespace
 			points->into(view);
 		for (int i = 0; i < view.blobs && i < (int)labels.size(); ++i)
 			view.label[i] = labels[i];
+		// whose serve it is, while the ball hangs: in a team of two the ball waits in the back, whoever's turn it is
+		if (st.ballValid && !st.running && st.winner < 0)
+			for (int i = 0, n = 0; i < view.blobs; ++i)
+				if (st.blob[i].side == st.servingSide && n++ == st.server[st.servingSide] && i < (int)labels.size())
+					view.label[i] = labels[i].empty() ? "SERVE" : "SERVE: " + labels[i];
 		for (int i = 0; i < st.slots && i < 4; ++i)
 		{
 			auto& t = trail[i];
@@ -916,7 +921,8 @@ void TeamOnlineState::playSounds()
 		if (c.winner < 0 && fresh)
 		{
 			const int mine = mClient->spectating() || mClient->mySeat() < 0 ? -1 : mClient->side(mClient->mySeat());
-			mPoints.point(getApp().getSoundManager(), scorer, mine, mClient->display().ballPos, mClient->settings().width,
+			mPoints.point(getApp().getSoundManager(), scorer, mine, mClient->display().ballPos,
+				c.squishGround > 0, mClient->settings().width,
 				TEAM_COLOR[scorer][0]);
 		}
 		mLastScore[0] = c.score[0];
@@ -2541,7 +2547,7 @@ void LocalTeamState::step_impl()
 						both = both || (mine >= 0 && mine != c.blob[i].side);
 						mine = c.blob[i].side;
 					}
-				mPoints.point(getApp().getSoundManager(), scorer, both ? -1 : mine, c.ballPos, mSet.width,
+				mPoints.point(getApp().getSoundManager(), scorer, both ? -1 : mine, c.ballPos, c.squishGround > 0, mSet.width,
 					TEAM_COLOR[scorer][0]);
 			}
 			mLastScore[0] = c.score[0];

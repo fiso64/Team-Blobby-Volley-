@@ -131,6 +131,7 @@ void Finale::event(CourtView& v, CourtView::StageEventKind kind, int blob, const
 	e.pos = pos;
 	e.col = col;
 	e.id = nextCourtEventId();
+	e.air = false;
 	mEvents.push_back(e);
 	mEventTime.push_back(SDL_GetTicks() / 1000.f);
 	(void)v;
@@ -259,7 +260,10 @@ void Finale::court(IMGUI& imgui, RenderManager& rm, float t, const Sound& sound)
 	if (!mTouchSent)
 	{
 		mTouchSent = true;
-		event(v, CourtView::SE_TOUCHDOWN, -1, Vector2(v.ball.x, GROUND_PLANE_HEIGHT_MAX - 6), brighter(mWinColor, 0.3f));
+		// the ball still up: won by a mistake (a double touch, too many touches), the hit at the ball, not on the sand
+		const bool air = v.ball.y < floorY - 60;
+		event(v, CourtView::SE_TOUCHDOWN, -1, Vector2(v.ball.x, air ? v.ball.y : GROUND_PLANE_HEIGHT_MAX - 6), brighter(mWinColor, 0.3f));
+		mEvents.back().air = air;
 		sound("sounds/finale_touchdown.wav", 1.f);   // one big long boom, alone
 	}
 

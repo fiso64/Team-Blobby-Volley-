@@ -68,8 +68,11 @@ void GameState::presentGame()
 	Ambience& crowd = getApp().getAmbience();
 	crowd.inMatch();
 	auto events = mMatch->getEvents( );
+	// the ball came down (online the score may come apart from the event: then by its height)
+	bool ground = mMatch->getBallPosition().y > GROUND_PLANE_HEIGHT_MAX - BALL_RADIUS - 60;
 	for(const auto& e : events )
 	{
+		ground = ground || e.event == MatchEvent::BALL_HIT_GROUND;
 		if( e.event == MatchEvent::BALL_HIT_BLOB )
 		{
 			crowd.touch(mCrowdBallSpeed, mCrowdLastSide >= 0 && mCrowdLastSide != e.side);
@@ -96,7 +99,7 @@ void GameState::presentGame()
 			// the point made felt: won or lost for the side played here (none: both or neither)
 			const int scorer = s1 > mCrowdScore[1] ? 1 : 0;
 			const int mine = ownSide(0) != ownSide(1) ? (ownSide(0) ? 0 : 1) : -1;
-			mPoints.point(getApp().getSoundManager(), scorer, mine, mMatch->getBallPosition(), MatchSettings::courtWidth(),
+			mPoints.point(getApp().getSoundManager(), scorer, mine, mMatch->getBallPosition(), ground, MatchSettings::courtWidth(),
 				mMatch->getPlayer((PlayerSide)scorer).getStaticColor());
 		}
 		mCrowdLastSide = -1;

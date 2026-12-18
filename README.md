@@ -32,7 +32,7 @@ This fork is not made by them and is not supported by them.
   CLASSIC 1 VS 1 opens the server's classic lobby (standard rules), where older versions play;
   a server without team games opens it directly.
   ADD SERVER enters an address, which is remembered.
-- Serve toss: the serving blob's first touch only throws the ball up and does not count.
+- Serve toss: the serving team's first touch only throws the ball up and does not count.
 - Dash: a short fast move (also in the air) in the last direction pressed, with a trail, in every
   mode, in local games and rooms on the team server. GAME RULES, NEXT MATCH and the new-room
   screen: DASH OFF (default), BOTH, LEFT or RIGHT side; the cog next to it opens the DASH view:

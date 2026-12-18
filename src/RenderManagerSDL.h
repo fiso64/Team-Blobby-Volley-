@@ -212,6 +212,7 @@ class RenderManagerSDL : public RenderManager
 		SDL_Texture* glow();
 		void spawnPowerFx(FxChannel& fx, const CourtView& v);
 		void smashBurst(FxChannel& fx, const Vector2& ball, const Vector2& dir, int level);
+		void airHit(FxChannel& fx, const Vector2& pos, const Color& col, bool bright, float size);   // a mistake with the ball in the air
 		void stageEvents(FxChannel& fx, const CourtView& v);   // the view's events not handled yet: dust, bursts, slams
 		void spawnStageFx(FxChannel& fx, const CourtView& v);
 		void introStep(FxChannel& fx, const CourtView& v);
