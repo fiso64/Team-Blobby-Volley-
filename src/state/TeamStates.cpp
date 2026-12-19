@@ -94,16 +94,21 @@ namespace
 	/// a team match on the screen (online and local games): the court with the blobs' labels and dash trails
 	/// (recent positions of each dashing blob, kept in trail), and the score of scored (online: the confirmed state)
 	void drawTeamMatch(IMGUI& imgui, RenderManager& rm, const team::State& st, const team::State& scored, const team::Settings& set,
-		const std::vector<Color>& colors, const std::vector<std::string>& labels, std::vector<Vector2> (&trail)[4],
-		const PointShow* points = nullptr)
+		const std::vector<Color>& colors, const std::vector<std::string>& labels, const std::vector<bool>& bots,
+		std::vector<Vector2> (&trail)[4], const PointShow* points = nullptr)
 	{
 		CourtView view = viewOf(st, set.width, colors, set.power);
 		if (points)
 			points->into(view);
 		for (int i = 0; i < view.blobs && i < (int)labels.size(); ++i)
 			view.label[i] = labels[i];
-		// whose serve it is, while the ball hangs: in a team of two the ball waits in the back, whoever's turn it is
-		if (st.ballValid && !st.running && st.winner < 0)
+		// whose serve it is, while the ball hangs: only for a player with a bot for a teammate (the bot goes for the
+		// ball only on its turn); two players may both serve, and a lone blob or two bots need no telling
+		int serving[2] = {0, 0};   // the serving side's players, bots
+		for (int i = 0; i < st.slots && i < (int)bots.size(); ++i)
+			if (st.blob[i].side == st.servingSide)
+				++serving[bots[i] ? 1 : 0];
+		if (st.ballValid && !st.running && st.winner < 0 && serving[0] == 1 && serving[1] == 1)
 			for (int i = 0, n = 0; i < view.blobs; ++i)
 				if (st.blob[i].side == st.servingSide && n++ == st.server[st.servingSide] && i < (int)labels.size())
 					view.label[i] = labels[i].empty() ? "SERVE" : "SERVE: " + labels[i];
@@ -2558,9 +2563,11 @@ void LocalTeamState::step_impl()
 	const team::State& st = mMatch->state();
 	std::vector<Color> colors;
 	std::vector<std::string> labels;
+	std::vector<bool> bots;
 	for (const Seat& s : mSeats)
 	{
 		colors.push_back(s.color);
+		bots.push_back(s.player < 0);
 		labels.push_back(s.player == 0 ? std::string("PLAYER 1") : s.player == 1 ? std::string("PLAYER 2") : s.name);
 	}
 	if (ended)
@@ -2599,7 +2606,7 @@ void LocalTeamState::step_impl()
 			switchState(new MatchSetupState());              // NEXT MATCH first
 		return;
 	}
-	drawTeamMatch(imgui, getApp().getRenderManager(), st, st, mSet, colors, labels, mTrail, &mPoints);
+	drawTeamMatch(imgui, getApp().getRenderManager(), st, st, mSet, colors, labels, bots, mTrail, &mPoints);
 
 	// pause: the box under the score, as in the other game modes; Escape or a click on it
 	if (!mPaused)
@@ -2655,12 +2662,14 @@ void TeamOnlineState::game()
 	// court and score
 	std::vector<Color> colors;
 	std::vector<std::string> labels;
+	std::vector<bool> bots;
 	int nth[2] = {0, 0};
 	for (int i = 0; i < mClient->seats(); ++i)
 	{
 		int sd = mClient->side(i);
 		Color team = TEAM_COLOR[sd][std::min(nth[sd]++, 1)];
 		colors.push_back(mClient->isBot(i) ? team : Color(mClient->color(i)));
+		bots.push_back(mClient->isBot(i));
 		labels.push_back(i == mClient->mySeat() ? std::string("YOU") : mClient->name(i));
 	}
 	const bool spectator = mClient->spectating();
@@ -2714,7 +2723,7 @@ void TeamOnlineState::game()
 		}
 		return;
 	}
-	drawTeamMatch(imgui, getApp().getRenderManager(), mClient->display(), c, mClient->settings(), colors, labels, mTrail, &mPoints);
+	drawTeamMatch(imgui, getApp().getRenderManager(), mClient->display(), c, mClient->settings(), colors, labels, bots, mTrail, &mPoints);
 	if (std::getenv("BLOBBY_TEAM_DEBUG"))
 		imgui.doText(GEN_ID, Vector2(8, 584), "ahead " + std::to_string(mClient->framesAhead()) + " lead " +
 			std::to_string(mClient->lead()) + " ping " + std::to_string(mClient->ping()), TF_SMALL_FONT);

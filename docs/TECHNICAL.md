@@ -137,8 +137,8 @@ Classic online 1 vs 1 always uses the standard court and 3 touches (old clients 
 only saved for standard rules.
 
 Serve toss (nightly, build 17): the first touch only throws the ball up, whichever blob of the serving team makes it
-(team protocol 26; before, only the one whose turn it was, and the other's second hit was a double touch; its label
-says SERVE while the ball hangs); it does not count as a
+(team protocol 26; before, only the one whose turn it was, and the other's second hit was a double touch; in a
+team of a player and a bot its label says SERVE while the ball hangs, as the bot serves only on its turn); it does not count as a
 touch and the same blob may hit again (a third touch in a row is still a double touch in a team of two). In team
 games and local games; classic online games keep the server's rules (`IGameLogic::serveToss`).
 Dash (build 17, 18): the lone blob of a 2 vs 1 gets input bit 8: 10 frames at 2.6 times walking speed scaled by
