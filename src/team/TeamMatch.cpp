@@ -180,11 +180,8 @@ bool Match::hitBall(int i)
 		speed *= mS.boost / 100.f;
 	}
 	mS.ballVel = dashHitDirection(b.dash, (-Vector2(mS.ballPos, c)).normalise()).scale(speed);
-	// KOLOSS: only a spike makes the ball heavy (Power.h powerHeavy), a new touch decides afresh
-	powerHeavy(b.power, p, mS.ballValid && mS.running, b.pos.y < GROUND_PLANE_HEIGHT, mS.ballVel,
-		b.side == SIDE_LEFT ? 1.f : -1.f, std::fabs(b.pos.x - mSet.width / 2), mSet.width / 2);
-	// a heavy ball from an opposing koloss: the receive keeps part of its speed; a teammate's touch keeps it
-	// heavy (the koloss's weight and a blitz's smash go over together, stacked)
+	// a heavy ball (lifted by an opposing koloss's stomp): the receive keeps part of its speed; the koloss's own
+	// and its teammates' touches keep it heavy (the lift, then a blitz's smash over: heavy and stacked)
 	for (int j = 0; j < mS.slots; ++j)
 		if (j != i && mS.blob[j].power.heavy)
 		{

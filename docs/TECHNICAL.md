@@ -263,11 +263,10 @@ power state's `upHeld`, the air jump's age and the fall: a glow and flat rings u
 as an air jump from the top whenever it comes on the way up; falling: set to it) (protocol 17; the power key does nothing, the bots let go of jump for a
 frame and press it again, `botJump`); a hit in the air `onTheRun` towards the opponents is `SWIFT_HIT` 1.08 times
 as fast and shows `FX_SMASH`, drawn for a springer as a gust of wind), KOLOSS (`powerSize` 1.25, both collision spheres scaled with the feet on
-the ground, speed 0.9, net clamp by its radius; since protocol 13 its hits in the air are `HEAVY_HIT` 1.1 times as fast; `powerHeavy`
-sets `PowerState::heavy` only for an attack (protocol 14, again since 22 after 17 to 21 had any hit in the air
-`onTheRun`): from the front zone (`HEAVY_FRONT` 0.4 of the half next to the net) a ball rising at most
-`HEAVY_FRONT_ANGLE` (about 30 degrees), further back at most `HEAVY_BACK_ANGLE` (about 15 degrees); the stomp's
-lift and the koloss's own next touch are normal balls; the team bot spikes as a koloss from `KOLOSS_SPIKE_BEHIND` behind the ball at
+the ground, speed 0.9, net clamp by its radius; since protocol 13 its hits in the air are `HEAVY_HIT` 1.1 times as fast; since
+protocol 27 only `powerStomp` sets `PowerState::heavy` (the ball its landing lifts); the koloss's own and its
+teammates' touches keep it until an opponent's touch (before: a spike by angle and zone, protocol 14 to 16 and
+22 to 26, or any air hit `onTheRun`, 17 to 21); the team bot spikes as a koloss from `KOLOSS_SPIKE_BEHIND` behind the ball at
 `KOLOSS_SPIKE_Y`. The next touch by an opponent is `heavyReceive` (a teammate's touch keeps it heavy, protocol 19 to 21 and again since 23; 22 and before 19 it only cleared it) (since protocol 15 the result keeps at least `HEAVY_KEEP` 0.55 of the normal receive's rise and forward speed and never falls steeper than it, so a touched heavy ball is never dead); 0.85 of its normal hit plus `HEAVY_CARRY` 0.55
 of the incoming ball speed; the power key in the air is the stomp, `STOMP_SPEED` down, and its landing (`FX_STOMP`)
 lifts a ball within `STOMP_REACH` and `STOMP_LOW` on its side to `STOMP_LIFT`, once per rally, `powerStomp`;
@@ -285,7 +284,7 @@ trail, with all three an electric ring, sparks and lightning round the flying ba
 `orbSpread`, `orbPop`), and with all three the electricity inside (`blitzInside` intense)). Speed and jump
 changes apply only while a rally runs, so the Lua bots line up for the serve as before.
 Hit-stop (protocol 25): a power hit asks for frames in which the whole game stands still (`powerHitstop`, after
-`powerHit`, `powerHeavy`, `heavyReceive`: `HITSTOP_SMASH` 4 / 8 / 13 by the orbs, `HITSTOP_SWIFT` 2, `HITSTOP_SPIKE` 4,
+`powerHit`, `heavyReceive`: `HITSTOP_SMASH` 4 / 8 / 13 by the orbs, `HITSTOP_SWIFT` 2,
 `HITSTOP_RECEIVE` 5, `HITSTOP_LIFT` 3 for a stomp lifting the ball); the team engine keeps it in `State::hitstop` (sent
 with the state) and `Match::step` only counts the frame down while it lasts; a press of jump, dash or power in it
 (new against `State::input`) is kept in `State::buffered` (sent too) and added to the first frame after it, so no one

@@ -62,12 +62,12 @@ This fork is not made by them and is not supported by them.
   the short cooldown) and ends a running dash, and holding jump after it hovers for a moment, sinking slowly on a cushion of air (rings spreading under its feet, gusts blowing out); runs 10 % faster; a hit in the air while running
   towards the other side is 8 % faster, with a gust of wind (its power key does nothing for now).
   KOLOSS: a quarter bigger (blocks and reaches more), runs 10 % slower; its hits in the air are 10 %
-  faster, and a real attack makes the ball heavy: a spike near the net that goes flat or down (at most about 30
-  degrees up), or from further back a hard flat drive (at most about 15 degrees up). The next opponent to touch a heavy
+  faster. Only its stomp makes a ball heavy: the ball it lifts stays heavy through its own and its teammates'
+  touches (a lift, then a blitz's smash over: heavy and faster). The next opponent to touch a heavy
   ball keeps part of its speed, so a spike received from above goes out low and a drive pushes the
-  receive on, but a receive that touches the ball still goes up and forward. Other hits are normal, and a teammate's touch keeps the ball heavy for the opponents; the faster the heavy ball comes, the harder it pushes. Jumping, running or dashing into a heavy ball still feels the weight: the push into it counts only in part.
+  receive on, but a receive that touches the ball still goes up and forward. The faster the heavy ball comes, the harder it pushes. Jumping, running or dashing into a heavy ball still feels the weight: the push into it counts only in part.
   A team's power hits stack: a teammate's power hit (a smash, a koloss's hit in the air, a swift hit) right after one
-  hits with both (a koloss's hit in the air then a smash: 1.54 times as fast, and heavy if the koloss's hit was), up to
+  hits with both (a koloss's hit in the air then a smash: 1.54 times as fast), up to
   1.8 times the normal speed; a plain touch hits as any, and the ball's extra speed is gone. The power key in the air stomps: it dives down, and its landing
   bounces a low ball next to it back up (once per rally); the faster it hits the ground (from higher, or out of a down dash),
   the further the stomp reaches. BLITZ: the power key just before a hit
@@ -80,13 +80,13 @@ This fork is not made by them and is not supported by them.
   still for a moment at the contact (hit-stop, as in fighting games), the hit ball shaking in it, then lets go with a
   burst: a smash for 4, 8 or 13 frames by its orbs (the impact frame in negative, the smasher and the ball black in a
   white flash, then the court dark and rattling while the charge gathers in the ball, with three lightning striking it
-  from the sky, and the shock waves only bursting out as the ball flies), a swift hit, a spike that makes the ball heavy, a heavy receive and a stomp's lift
+  from the sky, and the shock waves only bursting out as the ball flies), a swift hit, a heavy receive and a stomp's lift
   for a few. It is fair to everyone: all players stand still alike, a jump, dash or power pressed in it is not lost but
   done on the first frame after it, and the shaking and flashing all happen in it, so when the ball flies again the
   screen is calm and the ball easy to read. Every power moment has its own sound, heavy rather than arcade: the air
   jump's blast and the hover's air beating under the feet (both only for the springer's own player), the swift hit's
   thwack, the koloss's dive, the stomp's slam with the gravel settling after
-  it, a spike's hammer blow and the crush of a heavy receive, the smash armed, fizzling and, for its own player only,
+  it, the crush of a heavy receive, the smash armed, fizzling and, for its own player only,
   gaining an orb and coming back; and the smash itself, an energy blast: a snap at the contact, the energy charging
   through the hit-stop in a deep rising roar, the explosion at its release, the ball ripping away and the crackle
   dying off. The sounds are heard where they happen (stereo): a blob's powers at the blob, a hit where the ball is,

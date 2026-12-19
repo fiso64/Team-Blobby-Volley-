@@ -106,7 +106,7 @@ public:
 		{
 			if (s.stomping && !l.stomping)
 				play("sounds/power_dive.wav", 0.5f);
-			// a spike: the ball made heavy
+			// the ball made heavy (by the stomp's lift)
 			if (s.heavy && !l.heavy)
 				play("sounds/power_spike.wav", 0.9f);
 		}

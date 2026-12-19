@@ -284,9 +284,6 @@ bool PhysicWorld::handleBlobbyBallCollision(PlayerSide player)
 	const bool running = team::onTheRun(mBlobVelocity[player].x, player == LEFT_PLAYER ? 1.f : -1.f);
 	const float smash = team::powerHit(mPower[player], power, mRally, !blobHitGround(player), running);
 	mBallVelocity = mBallVelocity.scale(BALL_COLLISION_VELOCITY * (boost ? team::DASH_HIT_BOOST : 1.f) * smash);
-	// KOLOSS: only a spike makes the ball heavy (team/Power.h powerHeavy)
-	team::powerHeavy(mPower[player], power, mRally, !blobHitGround(player), mBallVelocity,
-		player == LEFT_PLAYER ? 1.f : -1.f, std::fabs(mBlobPosition[player].x - MatchSettings::net()), MatchSettings::net());
 	mLastToucher = player;
 	mTouchAge[player] = 0;
 	mTouchFactor[player] = smash;

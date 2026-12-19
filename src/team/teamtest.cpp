@@ -808,14 +808,14 @@ static void powerChecks()
 		std::printf("a jump into the ball with the smash armed: %.1f (plain jump %.1f)\n", smashJump.length(), jumpN.length());
 		CHECK(smashJump.length() > jumpN.length() * 1.3f, "blitz: a smash stays a smash while the jump pushes the ball on");
 	}
-	// the stomp's lift is a normal ball, and the koloss's own touch from the ground decides afresh (not heavy)
+	// the stomp's lift makes the ball heavy, and the koloss's own touch keeps it heavy
 	{
 		PowerState s;
 		s.fx = FX_STOMP; s.fxAge = 0; s.charged = true;
 		Vector2 ballVel(2, 3);
 		const bool lifted = powerStomp(s, POWER_KOLOSS, Vector2(200, GROUND_PLANE_HEIGHT), Vector2(230, GROUND_PLANE_HEIGHT_MAX - 30),
 			ballVel, true, true);
-		CHECK(lifted && !s.heavy, "koloss: a ball its stomp lifted is not heavy");
+		CHECK(lifted && s.heavy, "koloss: a ball its stomp lifted is heavy");
 		Settings set; set.power[0] = POWER_KOLOSS;
 		Match m({SIDE_LEFT, SIDE_RIGHT}, set);
 		State st = m.state();
@@ -829,7 +829,7 @@ static void powerChecks()
 			Input in[4];
 			m.step(in);
 		}
-		CHECK(m.state().ballVel.y < 0 && !m.state().blob[0].power.heavy, "koloss: its own touch from the ground leaves a normal ball");
+		CHECK(m.state().ballVel.y < 0 && m.state().blob[0].power.heavy, "koloss: its own touch keeps a heavy ball heavy");
 	}
 
 
@@ -1187,20 +1187,14 @@ static void powerChecks()
 			CHECK(stack.second == 154 && std::fabs(stack.first / plain - 1.54f) < 0.03f, "power: a smash on a koloss's hit stacks");
 			CHECK(capped.second == BOOST_MAX, "power: a team's stack is capped");
 		}
-		// which koloss hits are heavy: a spike (a left blob, half court 400, net at x 400)
+		// a koloss's hits never make a ball heavy (only its stomp's lift does), and keep a heavy one heavy
 		{
-			auto heavyFor = [](bool air, Vector2 out, float netDist) {
-				PowerState s; s.heavy = true;
-				powerHeavy(s, POWER_KOLOSS, true, air, out, 1.f, netDist, 400);
-				return s.heavy;
-			};
-			CHECK(heavyFor(true, Vector2(12, 5), 80), "koloss: a spike down from the front zone is heavy");
-			CHECK(heavyFor(true, Vector2(12, -5), 80), "koloss: a flat spike from the front zone is heavy");
-			CHECK(!heavyFor(true, Vector2(6, -12), 80), "koloss: a high ball from the front zone is not heavy");
-			CHECK(heavyFor(true, Vector2(13, -2), 300), "koloss: a flat drive from the back is heavy");
-			CHECK(!heavyFor(true, Vector2(9, -9), 300), "koloss: a lob from the back is not heavy");
-			CHECK(!heavyFor(false, Vector2(12, 5), 80), "koloss: a hit from the ground is not heavy");
-			CHECK(!heavyFor(true, Vector2(-12, 5), 80), "koloss: a ball back to its own side is not heavy");
+			PowerState s;
+			powerHit(s, POWER_KOLOSS, true, true, true);
+			CHECK(!s.heavy, "koloss: a spike is not heavy");
+			s.heavy = true;
+			powerHit(s, POWER_KOLOSS, true, true, true);
+			CHECK(s.heavy, "koloss: its own hit keeps a lifted ball heavy");
 		}
 		// springer: a hit in the air running forward leaves faster, with its effect
 		{
@@ -1324,7 +1318,7 @@ static void powerChecks()
 			}
 			std::printf("koloss bot in 5 minutes: %d heavy balls received by the other side, %d stomps, score %d:%d\n",
 				heavy, stomps, km.state().score[0], km.state().score[1]);
-			CHECK(heavy > 4, "koloss: its spikes come over heavy");
+			CHECK(heavy > 0, "koloss: its stomps send heavy balls over");
 		}
 		for (int f = 0; f < 75 * 600; ++f)
 		{

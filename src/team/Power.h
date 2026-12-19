@@ -9,17 +9,15 @@ the same in local games, team games and online.
             running towards the opponents leaves a bit faster (SWIFT_HIT). The power
             key does nothing.
   KOLOSS    a quarter bigger: blocks and reaches more; runs a bit slower.
-            Heavy attacks: its hits in the air are a bit faster. A real attack leaves
-            the ball heavy: a spike from the front zone (near the net), flat or down
-            (HEAVY_FRONT_ANGLE), or from further back a hard drive at an even flatter
-            angle (HEAVY_BACK_ANGLE); a ball hit up is never heavy. The next touch
-            by an opponent then keeps part of the ball's speed (HEAVY_CARRY): a spike
-            received from above goes out low, a drive pushes the receive back. Any
-            other hit is a normal ball, and a teammate's touch keeps the ball heavy
-            for the opponents (stacked with its own power hit), without any effect on it.
+            Its hits in the air are a bit faster (HEAVY_HIT).
             Stomp (power key in the air): dives down; landing next to a low ball on
             its own side bounces the ball up (once per rally, recharged for each
             serve). The faster it hits the ground, the further it reaches (stompReach).
+            The lifted ball is heavy, the only way a ball gets heavy: the koloss's own
+            and its teammates' touches keep it (stacked with their power hits, e.g. a
+            blitz's smash over), and the next touch by an opponent keeps part of the
+            ball's speed (HEAVY_CARRY): a spike received from above goes out low, a
+            drive pushes the receive back.
   BLITZ     press the power key just before a hit: the ball leaves much
             faster. A press arms it for SMASH_WINDOW frames, the hit uses it, a press
             without a hit wastes it. Recharged SMASH_COOLDOWN after (15 s), or for the
@@ -66,7 +64,7 @@ inline const char* powerInfo(int p, int line)
 	static const char* text[POWER_COUNT][2] = {
 		{"THE CLASSIC BLOB", "NO SPECIAL POWER"},
 		{"JUMPS HIGHER, RUNS FASTER", "JUMP AGAIN IN THE AIR"},
-		{"SPIKES HEAVY, HARD TO TAKE", "POWER KEY: STOMP LIFTS BALL"},
+		{"BIG, HITS A BIT HARDER", "STOMP LIFTS A HEAVY BALL"},
 		{"POWER KEY JUST BEFORE A HIT", "THE BALL FLIES MUCH FASTER"},   // and touches recharge it (powerCost)
 	};
 	return text[clampPower(p)][line ? 1 : 0];
@@ -103,9 +101,6 @@ const float HEAVY_HIT = 1.1f;       // ball speed of a koloss hit (times the nor
 const float HEAVY_CARRY = 0.55f;    // share of a heavy ball's speed that a receive keeps ...
 const float HEAVY_OWN = 0.85f;      // ... added to this share of a normal hit
 const float HEAVY_KEEP = 0.55f;     // a heavy receive keeps at least this share of the normal hit's rise and forward speed
-const float HEAVY_FRONT = 0.4f;     // front zone: this share of the own half next to the net
-const float HEAVY_FRONT_ANGLE = 0.58f; // there an attack may rise at most this much per unit forward (about 30 degrees)
-const float HEAVY_BACK_ANGLE = 0.27f;  // behind it: a drive at most this much (about 15 degrees)
 const float SWIFT_HIT = 1.08f;      // ball speed of a springer hit in the air on the run (times the normal hit)
 const int BOOST_MAX = 180;          // a team's power hits stack up to this (hundredths of the normal hit's speed)
 const float STOMP_SPEED = 20.f;     // the stomp dives down at this speed
@@ -296,6 +291,7 @@ inline bool powerStomp(PowerState& s, int p, const Vector2& pos, const Vector2& 
 	ballVel.y = std::min(ballVel.y, STOMP_LIFT);
 	ballVel.x *= 0.4f;
 	s.charged = false;
+	s.heavy = true;   // the only way a ball gets heavy: lifted by the stomp (kept by its team's touches)
 	return true;
 }
 
@@ -309,7 +305,7 @@ inline float powerHit(PowerState& s, int p, bool rally, bool air, bool running)
 {
 	if (p == POWER_KOLOSS)
 	{
-		s.heavy = false;    // powerHeavy decides
+		// its own touch keeps a ball its stomp made heavy (the hit over after its lift)
 		return air && rally ? HEAVY_HIT : 1.f;
 	}
 	if (p == POWER_SPRINGER)
@@ -344,11 +340,11 @@ inline float powerHit(PowerState& s, int p, bool rally, bool air, bool running)
 
 /// hit-stop (a fighting game's hit lag): frames the whole game stands still at the contact of a power hit, so
 /// that it lands with weight: a blitz smash by its orbs (the more, the longer), a springer's swift hit, a koloss
-/// spike (the ball heavy), a heavy ball received, a stomp lifting the ball
+/// heavy ball received, a stomp lifting the ball (it makes the ball heavy)
 const int HITSTOP_SMASH[SMASH_ORBS + 1] = {0, 4, 8, 13};
-const int HITSTOP_SWIFT = 2, HITSTOP_SPIKE = 4, HITSTOP_RECEIVE = 5, HITSTOP_LIFT = 3;
+const int HITSTOP_SWIFT = 2, HITSTOP_RECEIVE = 5, HITSTOP_LIFT = 3;
 
-/// the hit-stop a hit just made asks for (the hitter's state after powerHit, powerHeavy and heavyReceive)
+/// the hit-stop a hit just made asks for (the hitter's state after powerHit and heavyReceive)
 inline int powerHitstop(const PowerState& s, int p)
 {
 	int f = 0;
@@ -356,8 +352,6 @@ inline int powerHitstop(const PowerState& s, int p)
 		f = p == POWER_BLITZ ? HITSTOP_SMASH[std::max(1, std::min(SMASH_ORBS, (int)s.orbs))] : HITSTOP_SWIFT;
 	if (s.fx == FX_HEAVY && s.fxAge == 0)
 		f = std::max(f, HITSTOP_RECEIVE);
-	if (p == POWER_KOLOSS && s.heavy)
-		f = std::max(f, HITSTOP_SPIKE);
 	return f;
 }
 
@@ -397,22 +391,6 @@ inline int powerCarry(float own, int carried)
 
 /// running towards the opponents: blobVelX the blob's sideways speed, toward = +1 if the opponents are at larger x
 inline bool onTheRun(float blobVelX, float toward) { return blobVelX * toward > 0.5f; }
-
-/// a koloss hit, after the ball's new speed is set: is it an attack that makes the ball heavy?
-/// out = the new ball speed (y grows downwards), toward = +1 if the opponents are at larger x,
-/// netDist = the blob's distance to the net, half = the width of one half of the court
-inline void powerHeavy(PowerState& s, int p, bool rally, bool air, const Vector2& out, float toward, float netDist, float half)
-{
-	if (p != POWER_KOLOSS)
-		return;
-	const float forward = out.x * toward;
-	if (!rally || !air || forward <= 0)
-		s.heavy = false;
-	else if (netDist < half * HEAVY_FRONT)
-		s.heavy = -out.y <= forward * HEAVY_FRONT_ANGLE;      // front zone: a spike, flat or down
-	else
-		s.heavy = -out.y <= forward * HEAVY_BACK_ANGLE;       // back: a flat, hard drive
-}
 
 /// a heavy ball received by an opponent: the new ball speed (hit = the receive as a normal hit, in = the ball's
 /// speed before it). The koloss loses the heavy ball, the receiver shows the effect.
