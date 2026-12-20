@@ -138,6 +138,24 @@ void Client::moveSeat(int seat)
 	send(s, true);
 }
 
+void Client::setPlayer2Identity(const std::string& name, unsigned int color, int power)
+{
+	mName2 = name;
+	mColor2 = color;
+	mPower2 = clampPower(power);
+}
+
+void Client::setPlayer2(int seat)
+{
+	RakNet::BitStream s;
+	header(s, TM_PLAYER2);
+	s.Write((unsigned char)(seat < 0 ? 255 : seat));
+	writeStr(s, mName2);
+	s.Write(mColor2);
+	s.Write((unsigned char)mPower2);
+	send(s, true);
+}
+
 void Client::addBot(int seat)
 {
 	RakNet::BitStream s;
@@ -180,7 +198,7 @@ void Client::leave()
 	header(s, TM_LEAVE);
 	send(s, true);
 	mMyRoom = 0;
-	mMyRoomSeat = -1;
+	mMyRoomSeat = mMyRoomSeat2 = -1;
 	if (mStatus == Status::PLAYING || mStatus == Status::ENDED)
 		mStatus = Status::LOBBY;
 }
@@ -332,6 +350,9 @@ void Client::handle(RakNet::BitStream& s, unsigned char sub)
 			s.Read(mMyRoom);
 			s.Read(seat);
 			mMyRoomSeat = mMyRoom && seat != 255 ? seat : -1;
+			seat = 255;
+			mCanPlayer2 = s.Read(seat);     // an older server does not send it
+			mMyRoomSeat2 = mCanPlayer2 && mMyRoom && seat != 255 ? seat : -1;
 			break;
 		}
 		case TM_VERSION:
@@ -387,7 +408,7 @@ void Client::handle(RakNet::BitStream& s, unsigned char sub)
 			mWinner = (signed char)w;
 			mStatus = Status::ENDED;
 			mMyRoom = 0;
-			mMyRoomSeat = -1;
+			mMyRoomSeat = mMyRoomSeat2 = -1;
 			break;
 		}
 		default:
@@ -438,6 +459,8 @@ void Client::startGame(RakNet::BitStream& s)
 		mKinds[i] = kind;
 	}
 	mMySeat = mSpectator ? -1 : you;
+	unsigned char second = 255;
+	mMySeat2 = !mSpectator && s.Read(second) && second < n ? second : -1;
 	mWinner = -1;
 	mSim.reset(new Match(mSides, mSettings));
 	mSim->takeEvents();
@@ -445,13 +468,14 @@ void Client::startGame(RakNet::BitStream& s)
 	mHaveConfirmed = false;
 	mNewConfirmed = false;
 	mMyInputs.clear();
+	mMyInputs2.clear();
 	mEvents.clear();
 	for (auto& o : mBlobOffset) o = Vector2();
 	mBallOffset = Vector2();
 	// start ahead of the server by about the round trip plus the target lead
 	mPredFrame = (unsigned)std::max(4, ping() * 75 / 1000 + TARGET_LEAD_MIN + 2 - mInputDelay);
 	for (unsigned f = 1; f <= mPredFrame + mInputDelay; ++f)
-		mMyInputs[f] = 0;
+		mMyInputs[f] = mMyInputs2[f] = 0;
 	{
 		Input none[MAX_SLOTS];
 		for (unsigned f = 1; f <= mPredFrame; ++f)
@@ -466,10 +490,11 @@ void Client::startGame(RakNet::BitStream& s)
 
 Input Client::inputFor(unsigned int frame, int seat, const State& base) const
 {
-	if (seat == mMySeat)
+	if (seat == mMySeat || seat == mMySeat2)
 	{
-		auto it = mMyInputs.upper_bound(frame);
-		if (it != mMyInputs.begin())
+		const auto& mine = seat == mMySeat ? mMyInputs : mMyInputs2;
+		auto it = mine.upper_bound(frame);
+		if (it != mine.begin())
 		{
 			--it;
 			return Input::fromBits(it->second);
@@ -480,13 +505,16 @@ Input Client::inputFor(unsigned int frame, int seat, const State& base) const
 	return Input::fromBits(base.input[seat]);
 }
 
-void Client::advance(int frames, const Input& local)
+void Client::advance(int frames, const Input& local, const Input& second)
 {
 	// record and send the own input for the new frames
 	// (with an input delay, the input of now is for a later frame; the frames until then already
 	// have theirs from earlier calls)
 	for (int k = 0; k < frames; ++k)
+	{
 		mMyInputs[mPredFrame + 1 + k + mInputDelay] = local.bits();
+		mMyInputs2[mPredFrame + 1 + k + mInputDelay] = second.bits();
+	}
 	const unsigned int newFrame = mPredFrame + frames;
 
 	// 1. the old prediction, continued with the same assumptions
@@ -561,7 +589,8 @@ void Client::advance(int frames, const Input& local)
 
 	// forget inputs the server has used
 	if (mHaveConfirmed)
-		mMyInputs.erase(mMyInputs.begin(), mMyInputs.lower_bound(mConfirmed.frame > 64 ? mConfirmed.frame - 64 : 0));
+		for (auto* mine : {&mMyInputs, &mMyInputs2})
+			mine->erase(mine->begin(), mine->lower_bound(mConfirmed.frame > 64 ? mConfirmed.frame - 64 : 0));
 
 	for (int i = 0; i < MAX_SLOTS; ++i)
 	{
@@ -582,15 +611,20 @@ void Client::sendInput()
 	s.Write(newest);
 	int n = std::min<int>(INPUT_REDUNDANCY, (int)newest);
 	s.Write((unsigned char)n);
-	for (int i = n - 1; i >= 0; --i)
+	for (const auto* mine : {&mMyInputs, &mMyInputs2})
 	{
-		auto it = mMyInputs.find(newest - i);
-		s.Write((unsigned char)(it == mMyInputs.end() ? 0 : it->second));
+		if (mine == &mMyInputs2 && mMySeat2 < 0)
+			break;
+		for (int i = n - 1; i >= 0; --i)
+		{
+			auto it = mine->find(newest - i);
+			s.Write((unsigned char)(it == mine->end() ? 0 : it->second));
+		}
 	}
 	send(s, false);
 }
 
-void Client::update(const Input& input)
+void Client::update(const Input& input, const Input& second)
 {
 	receive();
 	mTick++;
@@ -665,12 +699,12 @@ void Client::update(const Input& input)
 	}
 	if (frames > 0)
 	{
-		advance(frames, input);
+		advance(frames, input, second);
 		sendInput();
 	}
 	else if (mNewConfirmed)
 	{
-		advance(0, input);
+		advance(0, input, second);
 	}
 }
 

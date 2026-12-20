@@ -35,7 +35,8 @@ public:
 	void connect(const std::string& host, int port, const std::string& name, unsigned int color);
 
 	/// call once per frame (75 fps); `input` is the local player's input for this frame
-	void update(const Input& input);
+	/// second: the input of the second player on this device (if there is one)
+	void update(const Input& input, const Input& second = Input());
 
 	Status status() const { return mStatus; }
 	/// OTHER_VERSION: the server's team protocol is newer than this game's (else older)
@@ -44,6 +45,15 @@ public:
 	unsigned short myRoom() const { return mMyRoom; }
 	/// the own seat in the own room before its start (-1: none)
 	int myRoomSeat() const { return mMyRoomSeat; }
+	/// the seat of the second player on this device there (-1: none)
+	int myRoomSeat2() const { return mMyRoomSeat2; }
+	/// the server knows two players on one device (known once in a room)
+	bool canPlayer2() const { return mCanPlayer2; }
+	/// who the second player on this device is (sent with setPlayer2)
+	void setPlayer2Identity(const std::string& name, unsigned int color, int power);
+	/// the second player sits down on a free seat of the own room, or moves there; its own seat again: its blob
+	/// changed; -1: leaves. In a running room: takes a bot's seat
+	void setPlayer2(int seat);
 	/// the own room's host: may change its rules and start it
 	bool isRoomHost() const { const RoomInfo* r = myRoomInfo(); return r && r->hostSeat >= 0 && r->hostSeat == mMyRoomSeat; }
 	/// the own room's mode and rules (host only, before the start)
@@ -89,6 +99,8 @@ public:
 	Mode mode() const { return mMode; }
 	int seats() const { return (int)mSides.size(); }
 	int mySeat() const { return mMySeat; }
+	/// the second player's on this device (-1: none)
+	int mySeat2() const { return mMySeat2; }
 	int side(int seat) const { return mSides[seat]; }
 	const std::string& name(int seat) const { return mNames[seat]; }
 	unsigned int color(int seat) const { return mColors[seat]; }
@@ -122,7 +134,7 @@ private:
 	void sendInput();
 	void startGame(RakNet::BitStream& s);
 	Input inputFor(unsigned int frame, int seat, const State& base) const;
-	void advance(int frames, const Input& local);
+	void advance(int frames, const Input& local, const Input& second);
 	/// sends through RakNet, or through the simulated link (BLOBBY_NET_SIM)
 	void send(const RakNet::BitStream& s, bool reliable);
 	void flushSimulated();
@@ -150,7 +162,11 @@ private:
 
 	std::vector<RoomInfo> mRooms;
 	unsigned short mMyRoom = 0;
-	int mMyRoomSeat = -1;
+	int mMyRoomSeat = -1, mMyRoomSeat2 = -1;
+	bool mCanPlayer2 = false;
+	std::string mName2;
+	unsigned int mColor2 = 0;
+	int mPower2 = 0;
 
 	// game
 	Mode mMode = Mode::TWO_VS_TWO;
@@ -159,7 +175,7 @@ private:
 	std::vector<unsigned char> mKinds;
 	std::vector<std::string> mNames;
 	std::vector<unsigned int> mColors;
-	int mMySeat = -1;
+	int mMySeat = -1, mMySeat2 = -1;
 	int mWinner = -1;
 
 	std::unique_ptr<Match> mSim;      // predicted match at mPredFrame
@@ -167,7 +183,7 @@ private:
 	bool mHaveConfirmed = false;
 	bool mNewConfirmed = false;
 	unsigned int mPredFrame = 0;
-	std::map<unsigned int, unsigned char> mMyInputs;
+	std::map<unsigned int, unsigned char> mMyInputs, mMyInputs2;   // frame -> bits; the second player's
 	int mLead = 0;
 	std::vector<int> mLeadWindow;   // the leads of the last states, newest last
 	bool mSpectator = false;

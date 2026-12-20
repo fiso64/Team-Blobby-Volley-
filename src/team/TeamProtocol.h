@@ -30,14 +30,20 @@ client -> server
                                         the start; a new mode keeps the players' seats where it can, bots go first)
   TM_LEAVE   -
   TM_INPUT   u32 frame of the newest input, u8 n, n x u8 bits (oldest first)   unreliable
+             then, with a second player on the same device: n x u8 bits, its inputs for the same frames
+  TM_PLAYER2 u8 seat (255 = none), str name, u32 color, u8 power   a second player on the same device: sits down on a
+             free seat of the own room, moves, changes its blob (the same seat again) or leaves (255); in a running
+             room it takes a bot's seat. Added without a new protocol number: a server that does not know it ignores
+             it, and sends no second seat in TM_INROOM
 
 server -> client
   TM_ROOMS   u8 count, count x room                                     reliable
              room = u16 id, u8 mode, u16 width, u8 maxTouches, u8 scoreToWin, u8 flags, u8 running, u8 hostSeat (255: none), u8 countdown (3 2 1 0, 255: none),
                     u8 seats, seats x (u8 kind 0 free 1 player 2 bot, str name, u8 power, u32 color (0: a bot))
-  TM_INROOM  u16 room (0 = none), u8 own seat (255 = none)              reliable
+  TM_INROOM  u16 room (0 = none), u8 own seat (255 = none), u8 seat of the second player here (255 = none)   reliable
   TM_START   u16 room, u8 mode, u16 width, u8 maxTouches, u8 scoreToWin, u8 flags,
-             u8 seats, u8 yourSeat, seats x (u8 side, u8 kind, str name, u32 color, u8 power)  reliable
+             u8 seats, u8 yourSeat, seats x (u8 side, u8 kind, str name, u32 color, u8 power),
+             u8 seat of the second player here (255 = none)  reliable
   TM_STATE   i8 lead, State (contains the frame and every blob's input)   unreliable sequenced
   TM_SEATS   u8 seats, seats x (u8 kind, str name)   (a player was replaced by a bot) reliable
   TM_END     i8 winner side (-1 = aborted)                               reliable
@@ -80,6 +86,7 @@ enum SubType : unsigned char
 	TM_BEGIN,       // start the own room's match (its host, once every seat is taken)
 	TM_SETTINGS,    // change the own room's mode and rules (its host, before the start)
 	TM_BOTPOWER,    // a bot's blob character in the own room (its host, before the start)
+	TM_PLAYER2,     // a second player on the same device
 	TM_ROOMS = 32,
 	TM_INROOM,
 	TM_START,

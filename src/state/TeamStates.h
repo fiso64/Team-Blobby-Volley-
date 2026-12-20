@@ -120,6 +120,7 @@ public:
 		bool powerStepper = false;    // its character can be changed here
 		bool mine = false;
 		bool canJoin = false, canAddBot = false;   // a free seat
+		bool canPlayer2 = false;      // a free seat: the second player on this device may sit here
 	};
 	struct Rule
 	{
@@ -146,7 +147,7 @@ public:
 	{
 		int powerSeat = -1, powerStep = 0;
 		int tagSeat = -1, tagStep = 0;
-		int joinSeat = -1, botSeat = -1;
+		int joinSeat = -1, botSeat = -1, player2Seat = -1;
 		int rule = -1, ruleStep = 0;
 		bool cog = false, help = false, start = false, fill = false, leave = false, togglePreview = false;
 		bool whiteOut = false;   // the countdown has burnt out to white: the match should come out of it (whiteIn)
@@ -280,8 +281,13 @@ private:
 	void openRoom(team::Mode mode, const team::Settings& set);
 	void game();
 	void playSounds();
-	team::Input localInput();
+	team::Input localInput(team::Input& second);
 	void makeInput(PlayerSide side);
+	void makeInput2(PlayerSide side);
+	/// the side that wins or loses here; -1: none (watching, or the two players of this device against each other)
+	int ownSide() const;
+	/// back into the old seat of a running room, and the second player's into its own
+	void rejoin(const team::RoomInfo& r);
 	void chatStrip(bool canWrite);
 
 	std::unique_ptr<team::Client> mClient;
@@ -291,10 +297,11 @@ private:
 	void backToServerList();
 	void openClassicLobby();
 	std::shared_ptr<LocalInputSource> mInput;
-	std::shared_ptr<LocalInputSource> mInput2;   // keyboard: the other key set works too
-	int mInputSide = -1;
+	std::shared_ptr<LocalInputSource> mInputExtra;   // alone on the keyboard: the other key set works too
+	std::shared_ptr<LocalInputSource> mInput2;       // the second player on this device
+	int mInputSide = -1, mInputSide2 = -1;
 	// dash: the players' dash keys (input options), or a touch far from the blob
-	int mPrevTarget = -1;
+	int mPrevTarget = -1, mPrevTarget2 = -1;
 	// chat
 	bool mChatActive = false;
 	bool mChatTeam = false;   // the open line goes to the own team only
@@ -318,5 +325,12 @@ private:
 	PointShow mPoints;           // a point made felt: its sound, the court's hit, the score flashing
 	// the own blob (team/Power.h; config.xml power_left)
 	int mPower = 0;
+	// the second player on this device (PLAYER 2 on a free seat): the other blob of the options, power_right
+	std::string mName2;
+	unsigned mColor2 = 0;
+	int mPower2 = 0;
+	unsigned short mPlayer2Room = 0;   // the room where it sat down (or left) already
+	static bool sPlayer2;              // it plays along: in the next rooms too, and after a lost connection
+	static bool sPlayer2Against;       // on the other side than player 1, as last seated
 
 };

@@ -1,5 +1,6 @@
 #include "TeamLobby.h"
 
+#include <set>
 #include <algorithm>
 #include <chrono>
 #include <iostream>
@@ -129,6 +130,14 @@ int TeamLobby::humans(const Room& r) const
 	return (int)std::count_if(r.seats.begin(), r.seats.end(), [](const Seat& s) { return s.kind == SEAT_PLAYER; });
 }
 
+int TeamLobby::seatOf(const Room& r, PlayerID id, bool second)
+{
+	for (size_t k = 0; k < r.seats.size(); ++k)
+		if (r.seats[k].kind == SEAT_PLAYER && r.seats[k].id == id && r.seats[k].second == second)
+			return (int)k;
+	return -1;
+}
+
 RoomInfo TeamLobby::info(const Room& r) const
 {
 	RoomInfo i;
@@ -137,9 +146,8 @@ RoomInfo TeamLobby::info(const Room& r) const
 	i.settings = r.settings;
 	i.running = r.match != nullptr;
 	i.countdown = r.countdown > 0 ? (r.countdown - 1) / mFps : -1;
-	for (size_t k = 0; k < r.seats.size(); ++k)
-		if (r.hasHost && r.seats[k].kind == SEAT_PLAYER && r.seats[k].id == r.host)
-			i.hostSeat = (int)k;
+	if (r.hasHost)
+		i.hostSeat = seatOf(r, r.host);
 	for (auto& s : r.seats)
 	{
 		i.kind.push_back(s.kind);
@@ -183,15 +191,17 @@ void TeamLobby::sendRooms(const PlayerID* only)
 void TeamLobby::sendInRoom(PlayerID id, unsigned short roomId)
 {
 	// with the player's own seat in it (names are not unique: a client cannot find itself by its name)
-	unsigned char seat = 255;
+	int seat = -1, second = -1;
 	if (Room* r = roomId ? room(roomId) : nullptr)
-		for (size_t k = 0; k < r->seats.size(); ++k)
-			if (r->seats[k].kind == SEAT_PLAYER && r->seats[k].id == id)
-				seat = (unsigned char)k;
+	{
+		seat = seatOf(*r, id);
+		second = seatOf(*r, id, true);
+	}
 	RakNet::BitStream s;
 	header(s, TM_INROOM);
 	s.Write(roomId);
-	s.Write(seat);
+	s.Write((unsigned char)(seat < 0 ? 255 : seat));
+	s.Write((unsigned char)(second < 0 ? 255 : second));
 	send(s, id);
 }
 
@@ -317,12 +327,57 @@ void TeamLobby::handle(const packet_ptr& packet)
 			Room* r = room(c.room);
 			if (!s.Read(to) || !r || r->match || to >= r->seats.size() || r->seats[to].kind != SEAT_FREE)
 				return;
-			for (auto& seat : r->seats)
-				if (seat.kind == SEAT_PLAYER && seat.id == who)
-				{
-					std::swap(seat, r->seats[to]);
-					break;
-				}
+			const int from = seatOf(*r, who);
+			if (from >= 0)
+				std::swap(r->seats[from], r->seats[to]);
+			sendRooms();
+			break;
+		}
+		case TM_PLAYER2:
+		{
+			// a second player on the same device: sits down, moves, changes its blob or leaves
+			unsigned char to = 255, power = 0;
+			std::string name;
+			unsigned int color = 0;
+			Room* r = room(c.room);
+			if (!s.Read(to) || !readStr(s, name) || !s.Read(color) || !s.Read(power))
+				return;
+			if (!r || c.watching || seatOf(*r, who) < 0)
+				return;
+			const int from = seatOf(*r, who, true);
+			if (r->match)
+			{
+				// a running game: only a bot's seat, which keeps its blob character (as TM_TAKE)
+				if (from >= 0 || to >= r->seats.size() || r->seats[to].kind != SEAT_BOT)
+					return;
+			}
+			else if (to == 255)
+			{
+				if (from >= 0)
+					r->seats[from] = Seat();
+				sendRooms();
+				break;
+			}
+			else if (to >= r->seats.size() || (to != from && r->seats[to].kind != SEAT_FREE))
+				return;
+			if (from >= 0 && from != to)
+				std::swap(r->seats[from], r->seats[to]);
+			Seat& seat = r->seats[to];
+			if (r->match)
+				power = seat.power;
+			seat = Seat();
+			seat.kind = SEAT_PLAYER;
+			seat.id = who;
+			seat.second = true;
+			seat.name = name.empty() ? "Blobby 2" : name;
+			seat.color = color;
+			seat.power = (unsigned char)clampPower(power);
+			if (r->match)
+			{
+				sendInRoom(who, r->id);
+				sendStart(*r, who, seatOf(*r, who));
+				sendSeats(*r);
+			}
 			sendRooms();
 			break;
 		}
@@ -442,7 +497,7 @@ void TeamLobby::handle(const packet_ptr& packet)
 			if (r && !r->match && !c.watching)
 			{
 				for (auto& seat : r->seats)
-					if (seat.kind == SEAT_PLAYER && seat.id == who)
+					if (seat.kind == SEAT_PLAYER && seat.id == who && !seat.second)
 						seat.power = c.power;
 				sendRooms();
 			}
@@ -483,6 +538,7 @@ void TeamLobby::handle(const packet_ptr& packet)
 			Seat& seat = r->seats[at];
 			seat.kind = SEAT_PLAYER;
 			seat.id = who;
+			seat.second = false;
 			seat.name = c.name;
 			seat.color = c.color;
 			seat.bot.reset();
@@ -529,13 +585,14 @@ void TeamLobby::handle(const packet_ptr& packet)
 				break;
 			}
 			const std::vector<int> sides = seatSides(r->mode);
-			int mySide = -1;
-			for (size_t i = 0; i < r->seats.size(); ++i)
-				if (r->seats[i].kind == SEAT_PLAYER && r->seats[i].id == who)
-					mySide = sides[i];
+			const int own = seatOf(*r, who);
+			const int mySide = own >= 0 ? sides[own] : -1;
+			std::set<PlayerID> to;     // two players on one device: once
 			for (size_t i = 0; i < r->seats.size(); ++i)
 				if (r->seats[i].kind == SEAT_PLAYER && sides[i] == mySide)
-					send(out, r->seats[i].id);
+					to.insert(r->seats[i].id);
+			for (const auto& id : to)
+				send(out, id);
 			break;
 		}
 		case TM_LEAVE:
@@ -549,20 +606,23 @@ void TeamLobby::handle(const packet_ptr& packet)
 			Room* r = room(c.room);
 			if (!s.Read(frame) || !s.Read(n) || n == 0 || n > 64 || !r || !r->match)
 				return;
-			unsigned char bits[64];
+			unsigned char bits[2][64];   // the player's, then the second player's on the same device
 			for (int i = 0; i < n; ++i)
-				if (!s.Read(bits[i]))
+				if (!s.Read(bits[0][i]))
 					return;
+			bool two = true;
+			for (int i = 0; i < n && two; ++i)
+				two = s.Read(bits[1][i]);
 			const unsigned int nextFrame = r->match->state().frame + 1;
 			for (auto& seat : r->seats)
-				if (seat.kind == SEAT_PLAYER && seat.id == who)
+				if (seat.kind == SEAT_PLAYER && seat.id == who && (two || !seat.second))
 				{
 					seat.lead = (int)frame - (int)nextFrame;
 					for (int i = 0; i < n; ++i)
 					{
 						unsigned int f = frame - (n - 1 - i);
 						if (f >= nextFrame && f < nextFrame + 600)
-							seat.inputs[f] = bits[i];
+							seat.inputs[f] = bits[seat.second][i];
 					}
 				}
 			break;
@@ -597,6 +657,7 @@ void TeamLobby::leave(PlayerID id, bool disconnected)
 			{
 				// game on: a bot takes over the seat, named after the player, who can take it back
 				seat.kind = SEAT_BOT;
+				seat.second = false;
 				seat.name = seat.name.substr(0, 25) + " (BOT)";
 				seat.bot.reset(new Bot(1));
 				seat.inputs.clear();
@@ -640,8 +701,9 @@ void TeamLobby::leave(PlayerID id, bool disconnected)
 
 template <class F> void TeamLobby::forEveryone(Room& r, F f)
 {
+	// (a second player has no connection of its own)
 	for (auto& seat : r.seats)
-		if (seat.kind == SEAT_PLAYER)
+		if (seat.kind == SEAT_PLAYER && !seat.second)
 			f(seat.id);
 	for (auto& w : r.watchers)
 		f(w);
@@ -668,6 +730,8 @@ void TeamLobby::sendStart(Room& r, PlayerID to, int you)
 		s.Write(r.seats[i].color);
 		s.Write(r.seats[i].power);
 	}
+	const int second = seatOf(r, to, true);
+	s.Write((unsigned char)(second < 0 ? 255 : second));
 	send(s, to);
 }
 
@@ -681,7 +745,7 @@ void TeamLobby::tryStart(Room& r)
 	r.match.reset(new Match(sides, r.settings));
 	r.match->takeEvents();
 	for (size_t you = 0; you < r.seats.size(); ++you)
-		if (r.seats[you].kind == SEAT_PLAYER)
+		if (r.seats[you].kind == SEAT_PLAYER && !r.seats[you].second)
 			sendStart(r, r.seats[you].id, (int)you);
 	std::cout << "team: room " << r.id << " started (" << modeName(r.mode) << ", court " << r.settings.width
 			  << ", touches " << r.settings.maxTouches << ")\n";
@@ -713,7 +777,7 @@ void TeamLobby::step(Room& r)
 
 	for (auto& seat : r.seats)
 	{
-		if (seat.kind != SEAT_PLAYER)
+		if (seat.kind != SEAT_PLAYER || seat.second)
 			continue;
 		RakNet::BitStream s;
 		header(s, TM_STATE);
@@ -741,7 +805,7 @@ void TeamLobby::end(Room& r, int winner)
 	header(s, TM_END);
 	s.Write((char)winner);
 	for (auto& seat : r.seats)
-		if (seat.kind == SEAT_PLAYER)
+		if (seat.kind == SEAT_PLAYER && !seat.second)
 		{
 			send(s, seat.id);
 			auto c = mClients.find(seat.id);

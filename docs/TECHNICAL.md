@@ -384,6 +384,12 @@ that has not started), `TM_ROOMS` and `TM_START` give each seat's power, server 
 `power_left`, `power_right`. A server with another protocol answers the hello with
 `TM_VERSION` (its own number), and the client shows DIFFERENT VERSION and which side is older. Servers up to build 31
 ignore such a hello instead, and after 3 s the client opens the classic lobby: the server needs `teams-install` again. Replays do not record powers.
+Two players on one device online: one connection holds two seats (`TeamLobby::Seat::second`, `seatOf`). `TM_PLAYER2`
+(seat, name, color, power) seats, moves, changes or removes the second one; `TM_INROOM` and `TM_START` end with its
+seat, `TM_INPUT` with its inputs for the same frames, and `team::Client` predicts both (`mySeat2`, `mMyInputs2`). All
+of it is appended, so the protocol stays 27: older servers and clients ignore the extra bytes, and a server without the
+byte in `TM_INROOM` gets no PLAYER 2 button (`canPlayer2`). States, chat and the end go once per connection. Test:
+`team-test HOST PORT player2`.
 Joining a running game (team protocol 13): `TM_TAKE` (room, seat) replaces a bot in a running room with the sender;
 the seat keeps its power (`Settings::power` is part of the simulation), the server sends `TM_START` with the seat to
 the newcomer and `TM_SEATS` (now with colors) to everyone. The client starts its prediction at frame 0 and jumps to

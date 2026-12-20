@@ -51,6 +51,7 @@ private:
 	{
 		team::SeatKind kind = team::SEAT_FREE;
 		PlayerID id;
+		bool second = false;   // the second player of that connection (two on one device)
 		std::string name;
 		unsigned int color = 0;
 		unsigned char power = 0;
@@ -89,6 +90,8 @@ private:
 	void end(Room& r, int winner);
 	void send(const RakNet::BitStream& s, PlayerID to, bool reliable = true);
 	int humans(const Room& r) const;
+	/// the seat of a connection's player (second: of the second player on that device), or -1
+	static int seatOf(const Room& r, PlayerID id, bool second = false);
 
 	RakServer& mServer;
 	int mFps;

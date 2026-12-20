@@ -726,12 +726,22 @@ namespace
 	}
 }
 
+bool TeamOnlineState::sPlayer2 = false;
+bool TeamOnlineState::sPlayer2Against = false;
+
 TeamOnlineState::TeamOnlineState(const std::string& host, int port, bool lan, bool rejoin)
 	: mClient(new team::Client()), mHost(host), mPort(port), mLan(lan), mAutoRejoin(rejoin ? 75 * 30 : 0)
 {
 	UserConfig config;
 	config.loadFile("config.xml");
-	PlayerIdentity me = config.loadPlayerIdentity((PlayerSide)config.getInteger("network_side"), true);
+	const PlayerSide mySide = (PlayerSide)config.getInteger("network_side");
+	PlayerIdentity me = config.loadPlayerIdentity(mySide, true);
+	// a second player on this device: the other blob of the options, with a name of its own
+	const PlayerIdentity two = config.loadPlayerIdentity(mySide == LEFT_PLAYER ? RIGHT_PLAYER : LEFT_PLAYER, true);
+	mName2 = two.getName() != me.getName() ? two.getName() : me.getName().substr(0, 22) + " 2";
+	mColor2 = two.getStaticColor().toInt();
+	mPower2 = team::clampPower(config.getInteger("power_right", 0));
+	mClient->setPlayer2Identity(mName2, mColor2, mPower2);
 	mPower = team::clampPower(config.getInteger("power_left", 0));
 	mClient->setPower(mPower);
 	mClient->connect(host, port, me.getName(), me.getStaticColor().toInt());
@@ -778,7 +788,7 @@ void TeamOnlineState::makeInput(PlayerSide side)
 	c.loadFile("inputconfig.xml");
 	const std::string dev = c.getString("left_blobby_device");
 	std::unique_ptr<InputDevice> d;
-	mInput2.reset();
+	mInputExtra.reset();
 	if (dev == "touch")
 		d = createTouchInput(im, side, c.getInteger("blobby_touch_type"));
 	else if (dev == "mouse")
@@ -786,13 +796,40 @@ void TeamOnlineState::makeInput(PlayerSide side)
 	else
 	{
 		d = im->beginGame(LEFT_PLAYER);
-		// keyboard: the player 2 keys (arrows by default) work as well
-		if (dev == "keyboard" && c.getString("right_blobby_device") == "keyboard")
-			mInput2 = std::make_shared<LocalInputSource>(im->beginGame(RIGHT_PLAYER));
+		// keyboard, alone: the player 2 keys work as well
+		if (mClient->mySeat2() < 0 && dev == "keyboard" && c.getString("right_blobby_device") == "keyboard")
+			mInputExtra = std::make_shared<LocalInputSource>(im->beginGame(RIGHT_PLAYER));
 	}
 	if (!d)
 		d = createKeyboardInput(im, SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN);
 	mInput = std::make_shared<LocalInputSource>(std::move(d));
+}
+
+// the second player on this device: the player 2 controls of the input options
+void TeamOnlineState::makeInput2(PlayerSide side)
+{
+	InputManager* im = &getInputMgr();
+	UserConfig c;
+	c.loadFile("inputconfig.xml");
+	const std::string dev = c.getString("right_blobby_device");
+	std::unique_ptr<InputDevice> d;
+	if (dev == "touch")
+		d = createTouchInput(im, side, c.getInteger("blobby_touch_type"));
+	else if (dev == "mouse")
+		d = createMouseInput(im, side, c.getInteger("right_blobby_mouse_jumpbutton"), c.getFloat("right_blobby_mouse_sensitivity"));
+	else
+		d = im->beginGame(RIGHT_PLAYER);
+	if (!d)
+		d = createKeyboardInput(im, SDLK_a, SDLK_d, SDLK_w, SDLK_s);
+	mInput2 = std::make_shared<LocalInputSource>(std::move(d));
+}
+
+int TeamOnlineState::ownSide() const
+{
+	if (mClient->spectating() || mClient->mySeat() < 0)
+		return -1;
+	const int side = mClient->side(mClient->mySeat());
+	return mClient->mySeat2() >= 0 && mClient->side(mClient->mySeat2()) != side ? -1 : side;
 }
 
 // messages: the newest two, on the sand strip under the court (the blobs never
@@ -854,20 +891,27 @@ void TeamOnlineState::chatStrip(bool canWrite)
 		imgui.doText(GEN_ID, Vector2(8, 571 + 14 * (int)(i + 2 - shown.size())), shown[i], TF_SMALL_FONT);
 }
 
-team::Input TeamOnlineState::localInput()
+team::Input TeamOnlineState::localInput(team::Input& second)
 {
 	team::Input in;
 	if (mClient->status() != team::Client::Status::PLAYING || mClient->mySeat() < 0)
 		return in;
-	int side = mClient->side(mClient->mySeat());
-	if (mInputSide != side)
+	const int side = mClient->side(mClient->mySeat()), seat2 = mClient->mySeat2();
+	const int side2 = seat2 >= 0 ? mClient->side(seat2) : -1;
+	if (mInputSide != side || mInputSide2 != side2)
 	{
 		makeInput(side == team::SIDE_LEFT ? LEFT_PLAYER : RIGHT_PLAYER);
+		mInput2.reset();
+		if (seat2 >= 0)
+			makeInput2(side2 == team::SIDE_LEFT ? LEFT_PLAYER : RIGHT_PLAYER);
 		mInputSide = side;
+		mInputSide2 = side2;
 	}
 	if (mQuitAsked || mChatActive)
 		return in;
-	return teamInput(*mInput, mInput2.get(), mClient->predicted().blob[mClient->mySeat()].pos.x, mClient->settings().width,
+	if (mInput2)
+		second = teamInput(*mInput2, nullptr, mClient->predicted().blob[seat2].pos.x, mClient->settings().width, mPrevTarget2);
+	return teamInput(*mInput, mInputExtra.get(), mClient->predicted().blob[mClient->mySeat()].pos.x, mClient->settings().width,
 		mPrevTarget);
 }
 
@@ -913,7 +957,7 @@ void TeamOnlineState::playSounds()
 		const auto& b = shown.blob[i];
 		const int p = mClient->settings().power[i];
 		const float hover = team::powerHover(b.power, p, b.vel.y, b.pos.y < GROUND_PLANE_HEIGHT - 4);
-		mPowerSounds.step(i, b.power, p, i == mClient->mySeat(), hover, SoundManager::panOf(b.pos.x, mClient->settings().width),
+		mPowerSounds.step(i, b.power, p, i == mClient->mySeat() || i == mClient->mySeat2(), hover, SoundManager::panOf(b.pos.x, mClient->settings().width),
 			PowerSounds::of(getApp().getSoundManager(), getApp().getAmbience()));
 	}
 	const auto& c = mClient->confirmed();
@@ -925,8 +969,7 @@ void TeamOnlineState::playSounds()
 		const bool fresh = c.score[0] + c.score[1] == mLastScore[0] + mLastScore[1] + 1;   // not a jump (joining late)
 		if (c.winner < 0 && fresh)
 		{
-			const int mine = mClient->spectating() || mClient->mySeat() < 0 ? -1 : mClient->side(mClient->mySeat());
-			mPoints.point(getApp().getSoundManager(), scorer, mine, mClient->display().ballPos,
+			mPoints.point(getApp().getSoundManager(), scorer, ownSide(), mClient->display().ballPos,
 				c.squishGround > 0, mClient->settings().width,
 				TEAM_COLOR[scorer][0]);
 		}
@@ -938,7 +981,9 @@ void TeamOnlineState::playSounds()
 void TeamOnlineState::step_impl()
 {
 	IMGUI& imgui = getIMGUI();
-	mClient->update(localInput());
+	team::Input second;
+	const team::Input first = localInput(second);
+	mClient->update(first, second);
 	using S = team::Client::Status;
 	S st = mClient->status();
 
@@ -948,7 +993,7 @@ void TeamOnlineState::step_impl()
 		game();
 		return;
 	}
-	mInputSide = -1;
+	mInputSide = mInputSide2 = -1;
 	mQuitAsked = false;
 	mIntroPlayed = false;     // the next match starts with the entrances again
 	mFinale = Finale();
@@ -1095,6 +1140,14 @@ void TeamOnlineState::takePanel()
 		mTakeRoom = 0;
 }
 
+void TeamOnlineState::rejoin(const team::RoomInfo& r)
+{
+	const int two = sPlayer2 ? oldSeat(r, mName2) : -1;
+	mClient->take(r.id, oldSeat(r, mClient->myName()));
+	if (two >= 0)
+		mClient->setPlayer2(two);
+}
+
 void TeamOnlineState::openRoom(team::Mode mode, const team::Settings& set)
 {
 	mClient->create(mode, set);
@@ -1114,7 +1167,7 @@ void TeamOnlineState::lobby()
 		if (mAutoRejoin > 0 && oldSeat(rooms[i], mClient->myName()) >= 0)
 		{
 			mAutoRejoin = 0;
-			mClient->take(rooms[i].id, oldSeat(rooms[i], mClient->myName()));
+			rejoin(rooms[i]);
 			return;
 		}
 	for (size_t i = 0; i < rooms.size(); ++i)
@@ -1202,7 +1255,7 @@ void TeamOnlineState::lobby()
 		if (imgui.doButton(GEN_ID, Vector2(40, 486), mine >= 0 ? "REJOIN" : "PLAY"))
 		{
 			if (mine >= 0)
-				mClient->take(r.id, mine);
+				rejoin(r);
 			else
 			{
 				mTakeRoom = r.id;
@@ -1285,6 +1338,8 @@ void MatchStage::label(IMGUI& imgui, const Setup& st, int seat, float cx, float 
 			out.joinSeat = seat;
 		if (s.canAddBot && imgui.doButton(imgui.getNextId(), Vector2(cx, y + 58), "ADD BOT", TF_ALIGN_CENTER))
 			out.botSeat = seat;
+		if (s.canPlayer2 && imgui.doButton(imgui.getNextId(), Vector2(cx, y + 90), "PLAYER 2", TF_ALIGN_CENTER))
+			out.player2Seat = seat;
 		return;
 	}
 	if ((int)s.name.size() * FONT_WIDTH_NORMAL <= w)
@@ -1783,7 +1838,7 @@ MatchStage::Result MatchStage::draw(IMGUI& imgui, const Setup& st, const std::fu
 		for (int i = 0; i < n; ++i)
 		{
 			const float w = n > 2 ? 190.f : 260.f;
-			uiPanel(imgui, labelX[i] - w / 2, labelY[i] - 6, w, kindOf(i) == team::SEAT_FREE ? 90.f : 112.f, colorOf(i), 0.62f);
+			uiPanel(imgui, labelX[i] - w / 2, labelY[i] - 6, w, kindOf(i) != team::SEAT_FREE ? 112.f : st.seats[i].canPlayer2 ? 124.f : 90.f, colorOf(i), 0.62f);
 		}
 		imgui.doOverlay(imgui.getNextId(), Vector2(0, 548), Vector2(800, 600), Color(8, 10, 18), 0.6);
 	}
@@ -1979,6 +2034,22 @@ void TeamOnlineState::room(const team::RoomInfo& r)
 	const bool counting = r.countdown >= 0;
 	auto sides = team::seatSides(r.mode);
 	const int n = (int)std::min(r.kind.size(), sides.size());
+	const int seat1 = mClient->myRoomSeat(), seat2 = mClient->myRoomSeat2();
+
+	// the second player on this device goes along into the next room (once: it may leave there)
+	if (sPlayer2 && mClient->canPlayer2() && mPlayer2Room != r.id && !counting)
+	{
+		mPlayer2Room = r.id;
+		int to = -1;        // with or against player 1 as before, else any free seat
+		for (int i = 0; i < n && seat1 >= 0; ++i)
+			if (r.kind[i] == team::SEAT_FREE && (to < 0 || ((sides[i] != sides[seat1]) == sPlayer2Against
+				&& (sides[to] != sides[seat1]) != sPlayer2Against)))
+				to = i;
+		if (to >= 0 && seat2 < 0)
+			mClient->setPlayer2(to);
+	}
+	else if (seat1 >= 0 && seat1 < n && seat2 >= 0 && seat2 < n)
+		sPlayer2Against = sides[seat1] != sides[seat2];
 
 	MatchStage::Setup st;
 	st.title = "ROOM " + std::to_string(r.id);
@@ -1994,17 +2065,19 @@ void TeamOnlineState::room(const team::RoomInfo& r)
 		s.side = sides[i];
 		s.kind = r.kind[i];
 		s.name = r.name[i];
-		s.mine = i == mClient->myRoomSeat();
+		s.mine = i == seat1 || i == seat2;
 		const bool player = r.kind[i] == team::SEAT_PLAYER;
-		s.tag = !player ? "BOT" : s.mine ? "YOU" : "PLAYER";
+		s.tag = !player ? "BOT" : !s.mine ? "PLAYER" : seat2 < 0 ? "YOU" : i == seat1 ? "PLAYER 1" : "PLAYER 2";
+		s.tagStepper = i == seat2;     // a click: the second player leaves
 		if (i == r.hostSeat)
 			s.tag += " - HOST";
 		s.teamColor = !player || i >= (int)r.color.size() || !r.color[i];
 		s.color = s.teamColor ? Color() : Color(r.color[i]);
-		s.power = s.mine ? mPower : i < (int)r.power.size() ? r.power[i] : 0;
+		s.power = i == seat1 ? mPower : i == seat2 ? mPower2 : i < (int)r.power.size() ? r.power[i] : 0;
 		// the own character; the host's for the bots
 		s.powerStepper = s.mine || (r.kind[i] == team::SEAT_BOT && host);
 		s.canJoin = s.canAddBot = true;
+		s.canPlayer2 = mClient->canPlayer2();
 		st.seats.push_back(s);
 	}
 	// the rules: the host steps through them (each change goes to the server at once)
@@ -2058,7 +2131,17 @@ void TeamOnlineState::room(const team::RoomInfo& r)
 	{
 		const int was = st.seats[res.powerSeat].power;
 		const int p = (was + team::POWER_COUNT + res.powerStep) % team::POWER_COUNT;
-		if (st.seats[res.powerSeat].mine)
+		if (res.powerSeat == seat2)
+		{
+			mPower2 = p;
+			mClient->setPlayer2Identity(mName2, mColor2, mPower2);
+			mClient->setPlayer2(seat2);
+			UserConfig c;
+			c.loadFile("config.xml");
+			c.setInteger("power_right", mPower2);
+			c.saveFile("config.xml");
+		}
+		else if (res.powerSeat == seat1)
 		{
 			mPower = p;
 			mClient->setPower(mPower);
@@ -2072,6 +2155,13 @@ void TeamOnlineState::room(const team::RoomInfo& r)
 	}
 	if (res.joinSeat >= 0)
 		mClient->moveSeat(res.joinSeat);
+	if (res.player2Seat >= 0 || (res.tagSeat >= 0 && res.tagSeat == seat2))
+	{
+		// PLAYER 2 on a free seat: sits down or moves there; its own tag: leaves
+		sPlayer2 = res.player2Seat >= 0;
+		mPlayer2Room = r.id;
+		mClient->setPlayer2(res.player2Seat);
+	}
 	if (res.botSeat >= 0)
 		mClient->addBot(res.botSeat);
 	if (res.fill)
@@ -2680,13 +2770,17 @@ void TeamOnlineState::game()
 	std::vector<std::string> labels;
 	std::vector<bool> bots;
 	int nth[2] = {0, 0};
+	const int seat2 = mClient->mySeat2();
+	const auto ownTag = [&](int i) -> std::string {
+		return i == seat2 ? "PLAYER 2" : i != mClient->mySeat() ? "" : seat2 >= 0 ? "PLAYER 1" : "YOU";
+	};
 	for (int i = 0; i < mClient->seats(); ++i)
 	{
 		int sd = mClient->side(i);
 		Color team = TEAM_COLOR[sd][std::min(nth[sd]++, 1)];
 		colors.push_back(mClient->isBot(i) ? team : Color(mClient->color(i)));
 		bots.push_back(mClient->isBot(i));
-		labels.push_back(i == mClient->mySeat() ? std::string("YOU") : mClient->name(i));
+		labels.push_back(ownTag(i).empty() ? mClient->name(i) : ownTag(i));
 	}
 	const bool spectator = mClient->spectating();
 	const auto& c = mClient->confirmed();
@@ -2702,7 +2796,7 @@ void TeamOnlineState::game()
 			{
 				Finale::Player p;
 				p.name = mClient->name(i);
-				p.tag = i == mClient->mySeat() ? "YOU" : mClient->isBot(i) ? "BOT" : "";
+				p.tag = mClient->isBot(i) ? std::string("BOT") : ownTag(i);
 				p.color = colors[i];
 				p.power = mClient->settings().power[i];
 				p.side = mClient->side(i);
@@ -2710,8 +2804,7 @@ void TeamOnlineState::game()
 			}
 			const team::State last = mClient->display();
 			mFinale.start(viewOf(last, mClient->settings().width, colors, mClient->settings().power), last.ballVel, players, w,
-				c.score[0], c.score[1], winHeadline(players, w, mClient->mySeat() >= 0 ? mClient->side(mClient->mySeat()) : -1),
-				mClient->spectating() || mClient->mySeat() < 0 ? -1 : mClient->side(mClient->mySeat()));
+				c.score[0], c.score[1], winHeadline(players, w, ownSide()), ownSide());
 		}
 		InputManager& im = getInputMgr();
 		const bool chatOpen = mChatActive;
@@ -2769,7 +2862,7 @@ void TeamOnlineState::game()
 		imgui.doOverlay(GEN_ID, Vector2(180, 200), Vector2(620, 380), Color(20, 24, 32), 0.9);
 		imgui.doText(GEN_ID, Vector2(400, 230), spectator ? "STOP WATCHING?" : "LEAVE THE GAME?", TF_ALIGN_CENTER);
 		if (!spectator)
-			imgui.doText(GEN_ID, Vector2(400, 268), "a bot takes your place", TF_SMALL_FONT | TF_ALIGN_CENTER);
+			imgui.doText(GEN_ID, Vector2(400, 268), seat2 >= 0 ? "bots take your places" : "a bot takes your place", TF_SMALL_FONT | TF_ALIGN_CENTER);
 		if (imgui.doButton(GEN_ID, Vector2(300, 320), TextManager::LBL_YES, TF_ALIGN_CENTER))
 		{
 			mClient->leave();

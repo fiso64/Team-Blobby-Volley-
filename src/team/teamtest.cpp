@@ -1694,7 +1694,9 @@ static int dropAndRejoin(const char* host, int port)
 	for (int k = 0; k < 300 && !c->myRoom(); ++k) pump(*c, 1);
 	const unsigned short roomId = c->myRoom();
 	c->addBot();
-	for (int k = 0; k < 300 && c->status() != team::Client::Status::PLAYING; ++k) pump(*c, 1);
+	for (int k = 0; k < 300 && !(c->myRoomInfo() && c->myRoomInfo()->freeSeats() == 0); ++k) pump(*c, 1);
+	c->begin();      // a room starts for its host only; after the countdown
+	for (int k = 0; k < 600 && c->status() != team::Client::Status::PLAYING; ++k) pump(*c, 1);
 	pump(*c, 150);
 	const unsigned int droppedAt = c->confirmed().frame;
 	const int mySeat = c->mySeat();
@@ -1797,11 +1799,123 @@ static int roomTest(const char* host, int port)
 	return failures;
 }
 
+// two players on one device (one connection, two seats) and a guest on another: seats, moving, the blobs; both
+// inputs reach the server and are predicted; chat arrives once; a lost connection and both back in; leaving
+static int player2Test(const char* host, int port)
+{
+	std::unique_ptr<team::Client> a(new team::Client());
+	team::Client b;
+	a->connect(host, port, "couch", 0xff0000);
+	a->setPlayer2Identity("couch 2", 0x0000ff, POWER_BLITZ);
+	b.connect(host, port, "guest", 0x00ff00);
+	Input ia, ia2;
+	auto waitFor = [&](std::function<bool()> cond, int frames = 300) {
+		for (int k = 0; k < frames && !cond(); ++k)
+		{
+			if (a) a->update(ia, ia2);
+			b.update(Input());
+			std::this_thread::sleep_for(std::chrono::milliseconds(13));
+		}
+		return cond();
+	};
+	auto pump = [&](int frames) { waitFor([] { return false; }, frames); };
+	waitFor([&] { return a->status() == team::Client::Status::LOBBY && b.status() == team::Client::Status::LOBBY; });
+	Settings set; set.width = 1000; set.scoreToWin = 50;
+	a->create(Mode::TWO_VS_TWO, set);
+	waitFor([&] { return a->myRoomInfo() && a->myRoomSeat() == 0; });
+	if (!a->canPlayer2())
+	{
+		std::printf("player 2: this server does not know two players on one device\n");
+		a->setPlayer2(1);
+		pump(40);
+		CHECK(a->myRoomInfo() && a->myRoomInfo()->freeSeats() == 3, "player 2: an older server ignores it");
+		return failures;
+	}
+	const unsigned short id = a->myRoom();
+	a->setPlayer2(1);
+	CHECK(waitFor([&] { return a->myRoomSeat2() == 1 && a->myRoomInfo()->kind[1] == team::SEAT_PLAYER; }), "player 2: sits down");
+	CHECK(a->myRoomInfo()->name[1] == "couch 2" && a->myRoomInfo()->power[1] == POWER_BLITZ, "player 2: its own name and blob");
+	CHECK(a->myRoomSeat() == 0 && a->isRoomHost(), "player 2: player 1 is still the host in its seat");
+	b.join(id);
+	CHECK(waitFor([&] { return b.myRoomSeat() == 2; }) && b.myRoomSeat2() < 0, "player 2: a guest sits down, alone");
+	b.setPlayer2(1);
+	a->setPlayer2(2);
+	pump(40);
+	CHECK(b.myRoomSeat2() < 0 && a->myRoomSeat2() == 1, "player 2: cannot take a seat that is not free");
+	a->setPlayer2(3);
+	CHECK(waitFor([&] { return a->myRoomSeat2() == 3 && a->myRoomInfo()->kind[1] == team::SEAT_FREE; }), "player 2: moves to the other side");
+	a->moveSeat(1);
+	CHECK(waitFor([&] { return a->myRoomSeat() == 1 && a->myRoomSeat2() == 3; }), "player 2: player 1 moves alone");
+	a->setPower(POWER_KOLOSS);
+	CHECK(waitFor([&] { return a->myRoomInfo()->power[1] == POWER_KOLOSS; }) && a->myRoomInfo()->power[3] == POWER_BLITZ,
+		"player 2: keeps its blob when player 1 changes");
+	a->setPlayer2(-1);
+	CHECK(waitFor([&] { return a->myRoomSeat2() < 0 && a->myRoomInfo()->kind[3] == team::SEAT_FREE; }) && a->myRoomSeat() == 1, "player 2: leaves");
+	a->setPlayer2(3);
+	waitFor([&] { return a->myRoomSeat2() == 3; });
+	b.addBot(0);
+	waitFor([&] { return a->myRoomInfo()->freeSeats() == 0; });
+	a->begin();
+	waitFor([&] { return a->myRoomInfo() && a->myRoomInfo()->countdown >= 0; });
+	a->begin();
+	CHECK(waitFor([&] { return a->status() == team::Client::Status::PLAYING && b.status() == team::Client::Status::PLAYING; }), "player 2: the match starts");
+	CHECK(a->mySeat() == 1 && a->mySeat2() == 3 && b.mySeat() == 2 && b.mySeat2() < 0, "player 2: both seats in the match");
+	// different keys: each reaches its own blob, at once here and as the server has it
+	pump(75);
+	ia = Input(); ia2 = Input(); ia.left = true; ia2.up = true;
+	const unsigned int from = a->predictedFrame();
+	a->update(ia, ia2);
+	waitFor([&] { return a->predictedFrame() > from + 3; }, 20);
+	const State p = a->predicted();
+	CHECK(p.input[1] == ia.bits() && p.input[3] == ia2.bits(), "player 2: both inputs are predicted at once");
+	CHECK(waitFor([&] { return b.confirmed().input[1] == ia.bits() && b.confirmed().input[3] == ia2.bits(); }, 75), "player 2: both inputs reach the server");
+	// steady inputs changed now and then: the server agrees with what was predicted for both
+	float worst = 0;
+	for (int k = 0; k < 75 * 4; ++k)
+	{
+		const bool r = (k / 20) % 2;
+		ia = Input(); ia2 = Input();
+		ia.left = r; ia.right = !r; ia2.left = !r; ia2.right = r; ia2.up = k % 50 < 10;
+		pump(1);
+		worst = std::max(worst, a->ownCorrection());
+	}
+	std::printf("player 2: worst correction of player 1's blob %.1f px, lead %d\n", worst, a->lead());
+	ia = ia2 = Input();
+	const size_t had = a->chatLines().size();
+	b.chat("hello");
+	b.chat("team", true);
+	pump(40);
+	CHECK(a->chatLines().size() == had + 2, "player 2: every message arrives once, also the team's of player 2's side");
+	// the connection lost: bots in both seats; both come back
+	a.reset();
+	CHECK(waitFor([&] { return b.isBot(1) && b.isBot(3); }, 75 * 15), "player 2: bots play for both after a lost connection");
+	CHECK(b.name(3) == "couch 2 (BOT)", "player 2: its bot has its name");
+	a.reset(new team::Client());
+	a->connect(host, port, "couch", 0xff0000);
+	a->setPlayer2Identity("couch 2", 0x0000ff, POWER_NONE);
+	waitFor([&] { return a->status() == team::Client::Status::LOBBY; });
+	a->take(id, 1);
+	a->setPlayer2(3);
+	CHECK(waitFor([&] { return a->status() == team::Client::Status::PLAYING && a->mySeat() == 1 && a->mySeat2() == 3; }), "player 2: both are back in");
+	CHECK(a->settings().power[3] == POWER_BLITZ, "player 2: the seat keeps its blob");
+	pump(40);
+	CHECK(!b.isBot(1) && !b.isBot(3) && b.confirmed().frame > 0, "player 2: and everyone sees them");
+	a->leave();
+	CHECK(waitFor([&] { return b.isBot(1) && b.isBot(3); }), "player 2: leaving, bots take both places");
+	return failures;
+}
+
 int main(int argc, char** argv)
 {
 	if (argc == 4 && std::strcmp(argv[3], "rejoin") == 0)
 	{
 		dropAndRejoin(argv[1], std::atoi(argv[2]));
+		std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
+		return failures ? 1 : 0;
+	}
+	if (argc >= 4 && std::strcmp(argv[3], "player2") == 0)
+	{
+		player2Test(argv[1], std::atoi(argv[2]));
 		std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
 		return failures ? 1 : 0;
 	}

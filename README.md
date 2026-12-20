@@ -33,6 +33,10 @@ This fork is not made by them and is not supported by them.
   a server without team games opens it directly. A server of another version says so, and which
   side to update (servers up to build 31 cannot say it yet: there the classic lobby opens).
   ADD SERVER enters an address, which is remembered.
+- Two players on one device in LAN and online rooms: PLAYER 2 on a free seat of the lineup, beside player 1 or against
+  them, with the player 2 controls, name, colour and character of the options. A click on the PLAYER 2 tag frees the seat
+  again. It comes along into the next rooms, and back with player 1 after a lost connection. The server must know it
+  (builds after 31), or PLAYER 2 is not offered.
 - Serve toss: the serving team's first touch only throws the ball up and does not count.
 - Dash: a short fast move (also in the air) in the last direction pressed, with a trail, in every
   mode, in local games and rooms on the team server. GAME RULES, NEXT MATCH and the new-room
