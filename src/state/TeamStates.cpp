@@ -959,6 +959,22 @@ void TeamOnlineState::step_impl()
 	imgui.doOverlay(GEN_ID, Vector2(0, 0), Vector2(800, 600));
 
 	bool back = getInputMgr().exit();
+	if (st == S::OTHER_VERSION)
+	{
+		// the server has team games, but of another version: the two cannot play together
+		imgui.doText(GEN_ID, Vector2(400, 220), "DIFFERENT VERSION", TF_ALIGN_CENTER);
+		imgui.doText(GEN_ID, Vector2(400, 265), mClient->serverNewer() ? "your game is older than the server: update your game"
+			: "the server is older than your game: update the server", TF_SMALL_FONT | TF_ALIGN_CENTER);
+		// its classic lobby is the same in every version
+		if (imgui.doButton(GEN_ID, Vector2(400, 340), "CLASSIC 1 VS 1", TF_ALIGN_CENTER))
+		{
+			openClassicLobby();
+			return;
+		}
+		if (imgui.doButton(GEN_ID, Vector2(400, 400), TextManager::LBL_CANCEL, TF_ALIGN_CENTER) || back)
+			backToServerList();
+		return;
+	}
 	if (st == S::CONNECTING || st == S::FAILED || st == S::NO_TEAMS)
 	{
 		const char* msg = st == S::CONNECTING ? "CONNECTING..." : st == S::FAILED ? (mWasPlaying ? "CONNECTION LOST" : "COULD NOT CONNECT")

@@ -27,7 +27,7 @@ namespace team
 class Client
 {
 public:
-	enum class Status { CONNECTING, NO_TEAMS, FAILED, LOBBY, PLAYING, ENDED };
+	enum class Status { CONNECTING, NO_TEAMS, OTHER_VERSION, FAILED, LOBBY, PLAYING, ENDED };
 
 	Client();
 	~Client();
@@ -38,6 +38,8 @@ public:
 	void update(const Input& input);
 
 	Status status() const { return mStatus; }
+	/// OTHER_VERSION: the server's team protocol is newer than this game's (else older)
+	bool serverNewer() const { return mServerProtocol > PROTOCOL; }
 	const std::vector<RoomInfo>& rooms() const { return mRooms; }
 	unsigned short myRoom() const { return mMyRoom; }
 	/// the own seat in the own room before its start (-1: none)
@@ -144,6 +146,7 @@ private:
 	unsigned int mColor = 0;
 	int mHelloTimer = 0;
 	bool mHelloSent = false;
+	unsigned char mServerProtocol = 0;   // told by a server with another one (TM_VERSION)
 
 	std::vector<RoomInfo> mRooms;
 	unsigned short mMyRoom = 0;

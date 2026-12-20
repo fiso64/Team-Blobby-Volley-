@@ -334,6 +334,10 @@ void Client::handle(RakNet::BitStream& s, unsigned char sub)
 			mMyRoomSeat = mMyRoom && seat != 255 ? seat : -1;
 			break;
 		}
+		case TM_VERSION:
+			if (mStatus == Status::CONNECTING && s.Read(mServerProtocol))
+				mStatus = Status::OTHER_VERSION;
+			break;
 		case TM_START:
 			startGame(s);
 			break;

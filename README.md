@@ -30,7 +30,8 @@ This fork is not made by them and is not supported by them.
 - One room list for every game: ONLINE GAME or LAN GAME, pick a server, then its rooms
   (1 vs 1, 2 vs 1, 2 vs 2). Whoever makes a room sets its court length, touches and dash.
   CLASSIC 1 VS 1 opens the server's classic lobby (standard rules), where older versions play;
-  a server without team games opens it directly.
+  a server without team games opens it directly. A server of another version says so, and which
+  side to update (servers up to build 31 cannot say it yet: there the classic lobby opens).
   ADD SERVER enters an address, which is remembered.
 - Serve toss: the serving team's first touch only throws the ball up and does not count.
 - Dash: a short fast move (also in the air) in the last direction pressed, with a trail, in every

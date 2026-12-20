@@ -223,7 +223,18 @@ void TeamLobby::handle(const packet_ptr& packet)
 		std::string name;
 		unsigned int color = 0;
 		unsigned char power = 0;
-		if (!s.Read(proto) || proto != PROTOCOL || !readStr(s, name) || !s.Read(color) || !s.Read(power))
+		if (!s.Read(proto))
+			return;
+		if (proto != PROTOCOL)
+		{
+			// another version: say so, or the client takes this for a server without team games
+			RakNet::BitStream v;
+			header(v, TM_VERSION);
+			v.Write(PROTOCOL);
+			send(v, who);
+			return;
+		}
+		if (!readStr(s, name) || !s.Read(color) || !s.Read(power))
 			return;
 		leave(who, false);
 		Client& c = mClients[who];

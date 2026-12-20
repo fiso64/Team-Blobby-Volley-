@@ -41,6 +41,8 @@ server -> client
   TM_STATE   i8 lead, State (contains the frame and every blob's input)   unreliable sequenced
   TM_SEATS   u8 seats, seats x (u8 kind, str name)   (a player was replaced by a bot) reliable
   TM_END     i8 winner side (-1 = aborted)                               reliable
+  TM_VERSION u8 protocol               the answer to a hello with another protocol number: the server's own   reliable
+             (its number and layout never change, so any two versions can tell each other)
 
 str = u8 length + bytes (at most 32)
 =============================================================================*/
@@ -83,7 +85,8 @@ enum SubType : unsigned char
 	TM_START,
 	TM_STATE,
 	TM_SEATS,
-	TM_END
+	TM_END,
+	TM_VERSION      // the server's protocol, to a client with another one (never renumber)
 };
 
 enum SeatKind : unsigned char { SEAT_FREE = 0, SEAT_PLAYER = 1, SEAT_BOT = 2 };
