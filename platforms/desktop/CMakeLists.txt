@@ -48,5 +48,7 @@ add_library(Boost::boost ALIAS boost_hdr)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../src blobby)
 if(MINGW)
   # no MinGW runtime DLLs next to the exe
-  target_link_options(blobby PRIVATE -static -static-libgcc -static-libstdc++)
+  foreach(T blobby blobby-server team-test)
+    target_link_options(${T} PRIVATE -static -static-libgcc -static-libstdc++)
+  endforeach()
 endif()

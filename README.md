@@ -240,6 +240,17 @@ built from the pinned sources (`platforms/fetch-deps.sh`, `platforms/dev/CMakeLi
 on Fedora without `boost-devel` the Boost headers are unpacked from its package without root.
 Output in `build/dev/`; the game runs from `build/dev/run/` with a fresh copy of `data/`.
 
+### Development build and run (Windows)
+
+    run.bat                  # build and start the game
+    run.bat --server         # build and start the team server (foreground, UDP 1234)
+    run.bat --test           # build and run team-test
+    run.bat --build-only
+
+Needs [MSYS2](https://www.msys2.org) with `mingw-w64-x86_64-gcc`, `-cmake` and `-ninja`; the
+libraries and the Boost headers are downloaded. Output in `build/dev-windows/`. There is no
+`--profile` or `--hidden` as in `run.sh`: the game uses your normal settings in `%APPDATA%`.
+
 ### Linux (game, server, tests)
 
 Ubuntu or Debian:

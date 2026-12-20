@@ -164,6 +164,11 @@ if (UNIX AND (NOT ANDROID))
 	target_link_libraries(botbench ${BLOBBY_COMMON_LIBS} ${OPENGL_LIBRARIES})
 endif ()
 
+if (WIN32)
+	add_executable(team-test EXCLUDE_FROM_ALL team/teamtest.cpp team/TeamMatch.cpp team/TeamBot.cpp team/TeamClient.cpp BlobbyDebug.cpp)
+	target_link_libraries(team-test raknet)
+endif ()
+
 if (MSYS)
 	set_target_properties(blobby PROPERTIES LINK_FLAGS "-mwindows") # disable the console window
 	set_target_properties(blobby-server PROPERTIES LINK_FLAGS "-mconsole") # enable the console window

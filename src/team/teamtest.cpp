@@ -27,6 +27,10 @@
 #include "raknet/RakClient.h"
 #include "raknet/PacketEnumerations.h"
 
+// windows.h (through raknet) defines these, they are variable names here
+#undef near
+#undef far
+
 using namespace team;
 
 static int failures = 0;
