@@ -71,6 +71,8 @@ This fork is not made by them and is not supported by them.
   touches (a lift, then a blitz's smash over: heavy and faster). The next opponent to touch a heavy
   ball keeps part of its speed, so a spike received from above goes out low and a drive pushes the
   receive on, but a receive that touches the ball still goes up and forward. The faster the heavy ball comes, the harder it pushes. Jumping, running or dashing into a heavy ball still feels the weight: the push into it counts only in part.
+  A heavy ball cannot be blocked: a blob in the air at the net is thrown back and the ball goes on over its side, rising, so
+  its team can still play it.
   A team's power hits stack: a teammate's power hit (a smash, a koloss's hit in the air, a swift hit) right after one
   hits with both (a koloss's hit in the air then a smash: 1.54 times as fast), up to
   1.8 times the normal speed; a plain touch hits as any, and the ball's extra speed is gone. The power key in the air stomps: it dives down, and its landing

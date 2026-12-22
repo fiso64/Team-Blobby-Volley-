@@ -1129,6 +1129,82 @@ static void powerChecks()
 			CHECK(pushFast > pushNormal * 2 && lowFast >= lowNormal - 0.1f,
 				"koloss: the faster the heavy ball comes, the harder it pushes the receive");
 		}
+		// blocked at the net: it breaks through, onto the blocker's side, and throws the blocker back; a normal ball and a
+		// receive further back do not
+		{
+			struct Block { bool hit = false; float outX = 0, landed = 0, thrown = 0; int touches = 0; bool controlled = false; };
+			auto block = [](int side, bool heavy, float back, bool press, Vector2 at, Vector2 vel) {
+				Settings set; set.power[0] = POWER_KOLOSS; set.maxTouches = 0;
+				Match m({1 - side, side}, set);
+				State st = m.state();
+				const float away = side == SIDE_LEFT ? -1.f : 1.f;
+				const float net = set.width / 2;
+				st.running = true;
+				st.lastTouch = 0;
+				st.blob[0].power.heavy = heavy;
+				st.blob[1].pos = Vector2(net + away * (NET_RADIUS + lowerRadius(0) + back), GROUND_PLANE_HEIGHT - 170);
+				st.blob[1].vel = Vector2(0, -3);
+				const float from = st.blob[1].pos.x;
+				// the ball: where it meets the blob, and its speed towards the blob's side
+				vel.x *= away; at.x *= away;
+				st.ballPos = upperSphere(st.blob[1].pos, 0) + at - vel * 3.f;
+				st.ballVel = vel;
+				m.setState(st);
+				Block b;
+				Input in[MAX_SLOTS];
+				in[1].up = true;
+				in[1].left = press && side == SIDE_RIGHT;
+				in[1].right = press && side == SIDE_LEFT;
+				for (int f = 0; f < 200; ++f)
+				{
+					m.step(in);
+					b.thrown = std::max(b.thrown, (m.state().blob[1].pos.x - from) * away);
+					for (const Event& e : m.takeEvents())
+					{
+						if (e.type == Event::HIT && e.slot == 1)
+						{
+							if (!b.hit) b.outX = m.state().ballVel.x * away;
+							b.hit = true;
+							b.touches++;
+							in[1] = Input();
+						}
+						if (e.type == Event::GROUND)
+						{
+							b.landed = (m.state().ballPos.x - net) * away;
+							return b;
+						}
+					}
+				}
+				return b;
+			};
+			const Vector2 at[3] = {Vector2(-45, -15), Vector2(-30, -40), Vector2(-15, -50)}, vel[3] = {Vector2(11, 3), Vector2(10, 8), Vector2(8, 11)};
+			bool through = true, thrown = true, plain = true, behind = true, once = true;
+			for (int side = 0; side < 2; ++side)
+				for (int k = 0; k < 3; ++k)
+				{
+					for (int press = 0; press < 2; ++press)
+					{
+						const Block h = block(side, true, 0, press != 0, at[k], vel[k]), n = block(side, false, 0, press != 0, at[k], vel[k]);
+						through = through && h.hit && h.outX > 3 && h.landed > 0;
+						thrown = thrown && h.thrown > 80 && h.thrown < 130;
+						once = once && h.touches == 1;
+						plain = plain && n.hit && n.outX < 0 && n.thrown < 1;
+					}
+					const Block b = block(side, true, 150, false, at[k], vel[k]);
+					behind = behind && b.hit && b.outX < 0 && b.thrown < 151;
+				}
+			CHECK(through, "koloss: a heavy ball blocked at the net breaks through, down on the blocker's side");
+			CHECK(thrown, "koloss: and throws the blocker back from the net, also one pressing against it");
+			CHECK(once, "koloss: the block is one touch");
+			CHECK(plain, "koloss: a normal ball is blocked as before");
+			CHECK(behind, "koloss: a heavy ball received further back goes forward as before");
+			PowerState a, c;
+			a.pushed = 11;
+			uint8_t buf[PowerState::PACKED];
+			a.pack(buf);
+			c.unpack(buf);
+			CHECK(c.pushed == 11, "koloss: the throw is in the packed state");
+		}
 		// a heavy drive met with the side of the head: the carried speed must not turn it into a dead ball
 		{
 			PowerState owner, receiver; owner.heavy = true;

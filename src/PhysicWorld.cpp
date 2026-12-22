@@ -203,6 +203,12 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input, bool rally)
 	if (team::dashStep(dash, input.left, input.right, input.up, input.down, input.dash, mode,
 			MatchSettings::dashDelay(), player == LEFT_PLAYER ? 1 : -1, ballHere))
 		blobbyStartAnimation(player);
+	// thrown back by a heavy ball it blocked at the net (as in team games)
+	if (mPower[player].pushed > 0)
+	{
+		dash.frames = 0;
+		mBlobVelocity[player].x = team::pushStep(mPower[player], player == LEFT_PLAYER ? -1.f : 1.f);
+	}
 
 	if (dash.running())
 	{
@@ -236,6 +242,8 @@ void PhysicWorld::handleBlob(PlayerSide player, PlayerInput input, bool rally)
 bool PhysicWorld::handleBlobbyBallCollision(PlayerSide player)
 {
 	const int power = MatchSettings::power(player);
+	if (mPower[player].pushed > 0)
+		return false;      // the ball that throws it back goes past it
 	Vector2 collision_center;
 	float radius;
 	// check for impact
@@ -270,7 +278,8 @@ bool PhysicWorld::handleBlobbyBallCollision(PlayerSide player)
 	{
 		const Vector2 plain = mBallVelocity.scale(BALL_COLLISION_VELOCITY * (boost ? team::DASH_HIT_BOOST : 1.f) * mTouchFactor[player]);
 		const bool heavy = team::heavyTouch(mPower[player]);
-		mBallVelocity = team::powerRecontact(plain, incoming, mBallPosition, mBlobVelocity[player], collision_center, radius, heavy);
+		mBallVelocity = team::powerRecontact(plain, incoming, mBallPosition,
+			Vector2(mMovedX[player], mBlobVelocity[player].y), collision_center, radius, heavy);
 		if (!heavy)
 			mBallPosition += mBallVelocity;
 		else
@@ -290,7 +299,14 @@ bool PhysicWorld::handleBlobbyBallCollision(PlayerSide player)
 	// a heavy ball from the other side's koloss: the receive keeps part of its speed
 	team::PowerState& other = mPower[player == LEFT_PLAYER ? RIGHT_PLAYER : LEFT_PLAYER];
 	if (mRally && other.heavy)
+	{
 		mBallVelocity = team::heavyReceive(other, mPower[player], mBallVelocity, incoming);
+		// blocked at the net it breaks through
+		const float away = player == LEFT_PLAYER ? -1.f : 1.f;
+		const float gap = (mBlobPosition[player].x - MatchSettings::net()) * away - NET_RADIUS - team::lowerRadius(power);
+		if (team::heavyBlock(!blobHitGround(player), gap, incoming.x, away))
+			mBallVelocity = team::heavyThrough(mPower[player], mBallVelocity, incoming.x, away);
+	}
 	mBallPosition += mBallVelocity;
 	// a power hit: the game stands still for a moment
 	if (mRally)

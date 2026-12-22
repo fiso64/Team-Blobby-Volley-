@@ -107,6 +107,12 @@ void Match::handleBlob(int i, const Input& in)
 	if (dashStep(b.dash, in.left, in.right, in.up, in.down, in.dash, mSet.dashMode[b.side], mSet.dashDelay,
 			b.side == SIDE_LEFT ? 1 : -1, (mS.ballPos.x < mSet.width / 2) == (b.side == SIDE_LEFT)) && b.animSpeed == 0)
 		b.animSpeed = ANIM_SPEED;
+	// thrown back by a heavy ball it blocked at the net
+	if (b.power.pushed > 0)
+	{
+		b.dash.frames = 0;
+		b.vel.x = pushStep(b.power, b.side == SIDE_LEFT ? -1.f : 1.f);
+	}
 	if (b.dash.running())
 	{
 		// sideways the dash covers the same share of a long court as of the standard one;
@@ -136,6 +142,8 @@ bool Match::hitBall(int i)
 {
 	Blob& b = mS.blob[i];
 	const int p = mSet.power[i];
+	if (b.power.pushed > 0)
+		return false;      // the ball that throws it back goes past it
 	Vector2 c;
 	float r;
 	if (circles(mS.ballPos, BALL_RADIUS, lowerSphere(b.pos, p), lowerRadius(p)))
@@ -156,7 +164,7 @@ bool Match::hitBall(int i)
 		const float factor = mS.boostSlot == i ? mS.boost / 100.f : 1.f;
 		const Vector2 plain = dashHitDirection(b.dash, (-Vector2(mS.ballPos, c)).normalise()).scale(speed * factor);
 		const bool heavy = heavyTouch(b.power);
-		mS.ballVel = powerRecontact(plain, mS.ballVel, mS.ballPos, b.vel, c, r, heavy);
+		mS.ballVel = powerRecontact(plain, mS.ballVel, mS.ballPos, Vector2(mMovedX[i], b.vel.y), c, r, heavy);
 		if (!heavy)
 			mS.ballPos += mS.ballVel;
 		b.squish = SQUISH;   // one touch for as long as it lasts
@@ -188,7 +196,13 @@ bool Match::hitBall(int i)
 			if (mS.blob[j].side == b.side && mS.ballValid && mS.running)
 				continue;
 			if (mS.ballValid && mS.running)
+			{
 				mS.ballVel = heavyReceive(mS.blob[j].power, b.power, mS.ballVel, incoming);
+				const float away = b.side == SIDE_LEFT ? -1.f : 1.f;
+				const float gap = (b.pos.x - mSet.width / 2) * away - NET_RADIUS - lowerRadius(p);
+				if (heavyBlock(b.pos.y < GROUND_PLANE_HEIGHT, gap, incoming.x, away))
+					mS.ballVel = heavyThrough(b.power, mS.ballVel, incoming.x, away);
+			}
 			mS.blob[j].power.heavy = false;
 		}
 	mS.ballPos += mS.ballVel;

@@ -269,7 +269,9 @@ protocol 27 only `powerStomp` sets `PowerState::heavy` (the ball its landing lif
 teammates' touches keep it until an opponent's touch (before: a spike by angle and zone, protocol 14 to 16 and
 22 to 26, or any air hit `onTheRun`, 17 to 21); the team bot spikes as a koloss from `KOLOSS_SPIKE_BEHIND` behind the ball at
 `KOLOSS_SPIKE_Y`. The next touch by an opponent is `heavyReceive` (a teammate's touch keeps it heavy, protocol 19 to 21 and again since 23; 22 and before 19 it only cleared it) (since protocol 15 the result keeps at least `HEAVY_KEEP` 0.55 of the normal receive's rise and forward speed and never falls steeper than it, so a touched heavy ball is never dead); 0.85 of its normal hit plus `HEAVY_CARRY` 0.55
-of the incoming ball speed; the power key in the air is the stomp, `STOMP_SPEED` down, and its landing (`FX_STOMP`)
+of the incoming ball speed; since protocol 28 a blob in the air within `BLOCK_GAP` of the net does not send it back (`heavyBlock`,
+`heavyThrough`: before, it dropped over the net at half speed, a gift to the blocker): it goes on over the blocker's side and
+`PowerState::pushed` throws the blocker back for `PUSH_FRAMES`, without control or touch; the power key in the air is the stomp, `STOMP_SPEED` down, and its landing (`FX_STOMP`)
 lifts a ball within `STOMP_REACH` and `STOMP_LOW` on its side to `STOMP_LIFT`, once per rally, `powerStomp`;
 since protocol 17 both scale with `stompReach`, since protocol 20 from the impact speed (`PowerState::stompSpeed`, the
 dive's speed each frame in quarter px, counted as the fall from `STOMP_SPEED` it takes to reach it; before, the height the

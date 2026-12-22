@@ -17,7 +17,8 @@ the same in local games, team games and online.
             and its teammates' touches keep it (stacked with their power hits, e.g. a
             blitz's smash over), and the next touch by an opponent keeps part of the
             ball's speed (HEAVY_CARRY): a spike received from above goes out low, a
-            drive pushes the receive back.
+            drive pushes the receive back. Blocked at the net it breaks through: on over the
+            blocker's side, the blocker thrown back (heavyThrough).
   BLITZ     press the power key just before a hit: the ball leaves much
             faster. A press arms it for SMASH_WINDOW frames, the hit uses it, a press
             without a hit wastes it. Recharged SMASH_COOLDOWN after (15 s), or for the
@@ -101,6 +102,12 @@ const float HEAVY_HIT = 1.1f;       // ball speed of a koloss hit (times the nor
 const float HEAVY_CARRY = 0.55f;    // share of a heavy ball's speed that a receive keeps ...
 const float HEAVY_OWN = 0.85f;      // ... added to this share of a normal hit
 const float HEAVY_KEEP = 0.55f;     // a heavy receive keeps at least this share of the normal hit's rise and forward speed
+const float BLOCK_GAP = 40.f;        // a blob in the air this close to the net blocks: a heavy ball breaks through it ...
+const float THROUGH_CARRY = 0.5f;   // ... keeps this share of its speed sideways, on over the blocker's side ...
+const float THROUGH_MIN = 3.5f, THROUGH_MAX = 6.f;   // ... within these
+const float THROUGH_RISE = -5.f;    // ... and rises at least this fast (over the net's top, playable behind the block)
+const int PUSH_FRAMES = 18;         // ... and the blocker is thrown back from the net for this many frames ...
+const float PUSH_SPEED = 11.f;      // ... at this speed first, slowing down evenly (about 100 px in all)
 const float SWIFT_HIT = 1.08f;      // ball speed of a springer hit in the air on the run (times the normal hit)
 const int BOOST_MAX = 180;          // a team's power hits stack up to this (hundredths of the normal hit's speed)
 const float STOMP_SPEED = 20.f;     // the stomp dives down at this speed
@@ -142,9 +149,10 @@ struct PowerState
 	uint8_t fx = FX_NONE;    // the last effect ...
 	uint8_t fxAge = 255;     // ... and frames since it, up to 255
 	uint8_t orbs = 1;        // BLITZ: the smash's orbs (1 .. SMASH_ORBS): its speed (SMASH_BOOST_ORB); after a smash the ones it used
+	uint8_t pushed = 0;      // any blob: thrown back from the net by a heavy ball it blocked: frames left (no control, no touch)
 
-	/// seven bytes for the network
-	static const int PACKED = 7;
+	/// eight bytes for the network
+	static const int PACKED = 8;
 	void pack(uint8_t out[PACKED]) const
 	{
 		out[0] = (uint8_t)((upHeld ? 1 : 0) | (keyHeld ? 2 : 0) | (airJump ? 4 : 0) | (charged ? 8 : 0) | ((fx & 7) << 4) | (inAir ? 128 : 0));
@@ -154,6 +162,7 @@ struct PowerState
 		out[4] = (uint8_t)(recharge & 255);
 		out[5] = (uint8_t)(recharge >> 8);
 		out[6] = orbs;
+		out[7] = pushed;
 	}
 	void unpack(const uint8_t in[PACKED])
 	{
@@ -170,6 +179,7 @@ struct PowerState
 		stompSpeed = in[3];
 		recharge = (uint16_t)(in[4] | (in[5] << 8));
 		orbs = (uint8_t)std::max(1, std::min(SMASH_ORBS, (int)in[6]));
+		pushed = (uint8_t)std::min(PUSH_FRAMES, (int)in[7]);
 	}
 	void effect(PowerFx f) { fx = f; fxAge = 0; }
 };
@@ -408,6 +418,28 @@ inline Vector2 heavyReceive(PowerState& owner, PowerState& receiver, const Vecto
 	else if (hit.x < 0)
 		out.x = std::min(out.x, hit.x * HEAVY_KEEP);
 	return out;
+}
+
+/// a blob in the air at the net meets a heavy ball coming over it. gap: how far it is from where the net stops it, inX:
+/// the ball's speed sideways, away: +1 if the blob's own side is at larger x than the net
+inline bool heavyBlock(bool air, float gap, float inX, float away) { return air && gap <= BLOCK_GAP && inX * away > 0; }
+
+/// ... the ball is too heavy to be blocked: it goes on over the blocker's side (received: the ball as heavyReceive
+/// leaves it, rising, so the blocker's team can still play it), and the blocker is thrown back. (As a plain
+/// receive it came back over the net at half the speed: a soft drop shot against the koloss's own team)
+inline Vector2 heavyThrough(PowerState& blocker, const Vector2& received, float inX, float away)
+{
+	blocker.pushed = PUSH_FRAMES;
+	return Vector2(away * std::max(THROUGH_MIN, std::min(THROUGH_MAX, std::abs(inX) * THROUGH_CARRY)),
+		std::min(received.y, THROUGH_RISE));
+}
+
+/// one frame of a thrown blob: its speed sideways (instead of what its keys want)
+inline float pushStep(PowerState& s, float away)
+{
+	const float v = away * PUSH_SPEED * s.pushed / PUSH_FRAMES;
+	s.pushed--;
+	return v;
 }
 
 /// for the renderer: a springer hovering (jump held after its air jump, the fall held back), how much of the hover
