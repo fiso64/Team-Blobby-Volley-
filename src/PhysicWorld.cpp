@@ -281,7 +281,7 @@ bool PhysicWorld::handleBlobbyBallCollision(PlayerSide player)
 	}
 	// BLITZ: an armed smash, KOLOSS: a heavy hit
 	// KOLOSS and SPRINGER: what a hit in the air on the run towards the opponents does
-	const bool running = team::onTheRun(mBlobVelocity[player].x, player == LEFT_PLAYER ? 1.f : -1.f);
+	const bool running = team::onTheRun(mMovedX[player], player == LEFT_PLAYER ? 1.f : -1.f);
 	const float smash = team::powerHit(mPower[player], power, mRally, !blobHitGround(player), running);
 	mBallVelocity = mBallVelocity.scale(BALL_COLLISION_VELOCITY * (boost ? team::DASH_HIT_BOOST : 1.f) * smash);
 	mLastToucher = player;
@@ -313,8 +313,14 @@ void PhysicWorld::step(const PlayerInput& leftInput, const PlayerInput& rightInp
 		mTouchAge[i] = std::min(mTouchAge[i] + 1, 100);
 	if (!isGameRunning)
 		mLastToucher = -1;
+	const float fromL = mBlobPosition[LEFT_PLAYER].x, fromR = mBlobPosition[RIGHT_PLAYER].x;
 	handleBlob(LEFT_PLAYER, leftInput, isGameRunning);
 	handleBlob(RIGHT_PLAYER, rightInput, isGameRunning);
+	// how far they really get: the net stops them only after the hits (below), a key held against it is no run
+	const float netL = MatchSettings::net() - NET_RADIUS - team::lowerRadius(MatchSettings::power(LEFT_PLAYER));
+	const float netR = MatchSettings::net() + NET_RADIUS + team::lowerRadius(MatchSettings::power(RIGHT_PLAYER));
+	mMovedX[LEFT_PLAYER] = std::min(mBlobPosition[LEFT_PLAYER].x, netL) - fromL;
+	mMovedX[RIGHT_PLAYER] = std::max(mBlobPosition[RIGHT_PLAYER].x, netR) - fromR;
 
 	// Move ball when game is running
 	if (isGameRunning)

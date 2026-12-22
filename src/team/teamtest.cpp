@@ -1209,6 +1209,47 @@ static void powerChecks()
 			CHECK(powerHit(t, POWER_SPRINGER, true, true, false) == 1.f && powerHit(t, POWER_SPRINGER, true, false, true) == 1.f
 				&& t.fx == FX_NONE, "springer: standing or from the ground a normal hit");
 		}
+		// ... only if it really moves: a key held against the net, or against a teammate held by it, is no run
+		{
+			auto swift = [](int side, float fromNet, bool mate, bool key) {
+				Settings set; set.power[0] = POWER_SPRINGER;
+				Match m(mate ? std::vector<int>{side, side, 1 - side} : std::vector<int>{side, 1 - side}, set);
+				State st = m.state();
+				const float dir = side == SIDE_LEFT ? 1.f : -1.f, r = lowerRadius(POWER_SPRINGER);
+				const float limit = set.width / 2 - dir * (NET_RADIUS + r);
+				st.running = true;
+				st.blob[0].pos = Vector2(limit - dir * fromNet, GROUND_PLANE_HEIGHT - 120);
+				st.blob[0].vel = Vector2(0, -2);
+				if (mate)
+				{
+					st.blob[1].pos = Vector2(limit, GROUND_PLANE_HEIGHT - 120);
+					st.blob[1].vel = Vector2(0, -2);
+				}
+				// the ball comes down on its head a few frames later, still in the air
+				st.ballPos = upperSphere(st.blob[0].pos, POWER_SPRINGER) - Vector2(0, 80);
+				st.ballVel = Vector2(0, 8);
+				m.setState(st);
+				Input in[MAX_SLOTS];
+				in[0].right = key && side == SIDE_LEFT;
+				in[0].left = key && side == SIDE_RIGHT;
+				for (int f = 0; f < 30; ++f)
+				{
+					m.step(in);
+					for (const Event& e : m.takeEvents())
+						if (e.type == Event::HIT)
+							return e.slot != 0 || m.state().blob[0].pos.y >= GROUND_PLANE_HEIGHT ? -1 : m.state().blob[0].power.fx == FX_SMASH ? 1 : 0;
+				}
+				return -1;   // no hit in the air: the test itself is wrong
+			};
+			const float touching = lowerRadius(POWER_SPRINGER) + lowerRadius(POWER_NONE) - 6;
+			for (int side = 0; side < 2; ++side)
+			{
+				CHECK(swift(side, 0, false, true) == 0, "springer: pressing against the net is no swift hit");
+				CHECK(swift(side, touching, true, true) == 0, "springer: pressing against a teammate at the net is no swift hit");
+				CHECK(swift(side, 100, false, false) == 0, "springer: straight up is no swift hit");
+				CHECK(swift(side, 100, false, true) == 1, "springer: running towards the net is a swift hit");
+			}
+		}
 	}
 	{
 		// the stomp: jump, dive at the top; a low ball next to the koloss bounces up, once per rally

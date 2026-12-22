@@ -137,6 +137,7 @@ private:
 	bool hitBall(int slot);
 	void ballWorld();
 	void separateTeammates();
+	void measureMoves(const float* fromX);
 	void onHit(int slot, float intensity);
 	void fault(int side, Event::Type why, int slot);
 	bool canServe() const;
@@ -144,6 +145,7 @@ private:
 
 	State mS;
 	Settings mSet;
+	float mMovedX[MAX_SLOTS] = {0, 0, 0, 0};   // how far each blob gets sideways in this step (measured anew in each)
 	std::vector<Event> mEvents;
 };
 

@@ -389,8 +389,9 @@ inline int powerCarry(float own, int carried)
 	return std::max(100, std::min(BOOST_MAX, b));
 }
 
-/// running towards the opponents: blobVelX the blob's sideways speed, toward = +1 if the opponents are at larger x
-inline bool onTheRun(float blobVelX, float toward) { return blobVelX * toward > 0.5f; }
+/// running towards the opponents: movedX how far the blob really gets sideways in this frame (not its speed, which is
+/// the key held: against the net it stands still), toward = +1 if the opponents are at larger x
+inline bool onTheRun(float movedX, float toward) { return movedX * toward > 0.5f; }
 
 /// a heavy ball received by an opponent: the new ball speed (hit = the receive as a normal hit, in = the ball's
 /// speed before it). The koloss loses the heavy ball, the receiver shows the effect.

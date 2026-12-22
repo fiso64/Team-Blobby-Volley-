@@ -110,6 +110,7 @@ class PhysicWorld : public ObjectCounter<PhysicWorld>
 		bool mRally = false;
 		// the touch a blob is making (team::TOUCH_FRAMES): frames since its last contact, its speed factor
 		int mLastToucher = -1;
+		float mMovedX[MAX_PLAYERS] = {0.f, 0.f};   // how far each blob gets sideways in this step
 		int mTouchAge[MAX_PLAYERS] = {100, 100};
 		float mTouchFactor[MAX_PLAYERS] = {1.f, 1.f};
 

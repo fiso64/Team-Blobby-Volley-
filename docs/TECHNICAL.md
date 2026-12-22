@@ -261,7 +261,8 @@ jump's speed since protocol 21 (0.72 of its height; 0.7 before; it also ends a r
 the fall is held to `HOVER_FALL` 1.5, a hover; `botJump` lets go of jump falling then, so the bots fall as planned; the renderer shows it by `powerHover`, from the
 power state's `upHeld`, the air jump's age and the fall: a glow and flat rings under the feet, gusts out to the sides, thinner as it runs out), on a new press of jump in the air (rising: added in energy, `vel = -sqrt(vel² + air²)`, so it peaks as high
 as an air jump from the top whenever it comes on the way up; falling: set to it) (protocol 17; the power key does nothing, the bots let go of jump for a
-frame and press it again, `botJump`); a hit in the air `onTheRun` towards the opponents is `SWIFT_HIT` 1.08 times
+frame and press it again, `botJump`); a hit in the air `onTheRun` towards the opponents (by how far the blob
+really gets in the frame, `mMovedX`: a key held against the net or a blocked teammate is no run, team protocol 28) is `SWIFT_HIT` 1.08 times
 as fast and shows `FX_SMASH`, drawn for a springer as a gust of wind), KOLOSS (`powerSize` 1.25, both collision spheres scaled with the feet on
 the ground, speed 0.9, net clamp by its radius; since protocol 13 its hits in the air are `HEAVY_HIT` 1.1 times as fast; since
 protocol 27 only `powerStomp` sets `PowerState::heavy` (the ball its landing lifts); the koloss's own and its
@@ -387,7 +388,7 @@ ignore such a hello instead, and after 3 s the client opens the classic lobby: t
 Two players on one device online: one connection holds two seats (`TeamLobby::Seat::second`, `seatOf`). `TM_PLAYER2`
 (seat, name, color, power) seats, moves, changes or removes the second one; `TM_INROOM` and `TM_START` end with its
 seat, `TM_INPUT` with its inputs for the same frames, and `team::Client` predicts both (`mySeat2`, `mMyInputs2`). All
-of it is appended, so the protocol stays 27: older servers and clients ignore the extra bytes, and a server without the
+of it is appended, so it needed no new protocol number (27 then): older servers and clients ignore the extra bytes, and a server without the
 byte in `TM_INROOM` gets no PLAYER 2 button (`canPlayer2`). States, chat and the end go once per connection. Test:
 `team-test HOST PORT player2`.
 Joining a running game (team protocol 13): `TM_TAKE` (room, seat) replaces a bot in a running room with the sender;

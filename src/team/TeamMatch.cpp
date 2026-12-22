@@ -167,7 +167,7 @@ bool Match::hitBall(int i)
 	// BLITZ: an armed smash, KOLOSS: a heavy hit (only for a valid ball in play)
 	const Vector2 incoming = mS.ballVel;
 	// KOLOSS and SPRINGER: what a hit in the air on the run towards the opponents does
-	const bool running = onTheRun(b.vel.x, b.side == SIDE_LEFT ? 1.f : -1.f);
+	const bool running = onTheRun(mMovedX[i], b.side == SIDE_LEFT ? 1.f : -1.f);
 	if (mS.ballValid)
 	{
 		const float own = powerHit(b.power, p, mS.running, b.pos.y < GROUND_PLANE_HEIGHT, running);
@@ -365,6 +365,21 @@ void Match::separateTeammates()
 		}
 }
 
+void Match::measureMoves(const float* fromX)
+{
+	// the net, the walls and teammates stop the blobs only at the end of the step, after the hits: here ahead of
+	// that, to know who really moves
+	Vector2 pos[MAX_SLOTS];
+	for (int i = 0; i < mS.slots; ++i)
+		pos[i] = mS.blob[i].pos;
+	separateTeammates();
+	for (int i = 0; i < mS.slots; ++i)
+	{
+		mMovedX[i] = mS.blob[i].pos.x - fromX[i];
+		mS.blob[i].pos = pos[i];
+	}
+}
+
 bool Match::canServe() const
 {
 	int s = slotOf(mS.servingSide, mS.server[mS.servingSide]);
@@ -407,6 +422,9 @@ void Match::step(const Input* in)
 			mS.buffered[i] |= in[i].bits() & ~mS.input[i] & PRESS;
 		return;
 	}
+	float fromX[MAX_SLOTS];
+	for (int i = 0; i < mS.slots; ++i)
+		fromX[i] = mS.blob[i].pos.x;
 	for (int i = 0; i < mS.slots; ++i)
 	{
 		Input x = mS.winner >= 0 ? Input() : Input::fromBits(in[i].bits() | mS.buffered[i]);
@@ -415,6 +433,7 @@ void Match::step(const Input* in)
 		handleBlob(i, x);
 		if (mS.blob[i].squish > 0) mS.blob[i].squish--;
 	}
+	measureMoves(fromX);
 	if (mS.squishGround > 0) mS.squishGround--;
 
 	if (mS.running)
